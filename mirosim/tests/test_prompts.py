@@ -236,6 +236,11 @@ def test_null_or_empty_optional_answers_are_stripped_but_required_null_still_fai
     bad_raw = answer(answers={"pol_fair": None, "pol_stance": "oppose"})
     bad_payload, bad_reason, _ = validate_payload(bad_raw, spec_with_cond, SCHEMA, 150)
     assert bad_payload is None and bad_reason is not None
+    # 已命中的 variant.attributes / stimulus.kind 条件题（如价格题、危机题）返回 null/空串不得被跳过
+    attr_spec = json.loads(json.dumps(spec_with_cond))
+    attr_spec["measures"]["pol_fair"]["ask_if"] = "variant.attributes.price exists"
+    attr_payload, attr_reason, _ = validate_payload(answer(answers={"pol_fair": None, "pol_stance": "oppose"}), attr_spec, SCHEMA, 150)
+    assert attr_payload is None and attr_reason is not None
 
 
 def test_system_prompt_prioritizes_traits_over_occupation_stereotype():

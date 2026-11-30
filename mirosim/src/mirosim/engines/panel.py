@@ -191,11 +191,12 @@ def validate_payload(text: str, spec: dict, payload_schema: dict, max_chars: int
     if truncated:
         payload["quote"] = payload["quote"][:max_chars]
     if isinstance(payload.get("answers"), dict):
-        # 条件题（ask_if）与开放题（max_chars）在未触发/未作答时，部分模型会输出 null 或空串，先剔除再校验
+        # 依赖前题答案的条件题（_ON_ANSWER）与开放题（max_chars）在未触发/未作答时，
+        # 部分模型会输出 null 或空串，先剔除再校验；已命中的属性/危机类必填题不剔除
         cleaned = {}
         for mid, val in payload["answers"].items():
             m = spec["measures"].get(mid)
-            if m is not None and ("ask_if" in m or "max_chars" in m) and (val is None or val == ""):
+            if m is not None and ("max_chars" in m or _ON_ANSWER.match(m.get("ask_if", ""))) and (val is None or val == ""):
                 continue
             cleaned[mid] = val
         payload["answers"] = cleaned
