@@ -147,9 +147,19 @@ def render_markdown_report(
                 f"| `{field}` | {info['n']} | `{info['top_value']}` | {_fmt_pct(info['top_share'])} | {info['entropy_norm']:.3f} | {flag} |"
             )
 
+    gate_blockers: list[str] = []
+    if quality["placebo_gate"]["missing_noise_floor"]:
+        gate_blockers.append("安慰剂无有效配对，未能测出噪声底")
+    if quality["negative_control_gate"] is not None and not quality["negative_control_gate"]["passed"]:
+        gate_blockers.append("负对照闸门未通过")
+    if quality["replicate_stability"] is not None and not quality["replicate_stability"]["rank_consistent"]:
+        gate_blockers.append("重复间版本排序不一致")
+
     lines.extend(["", "## 版本比较", ""])
     if validity_level == "L0":
         lines.append("当前效度等级为 `L0`，按规范不输出版本排序表；仅用于定性排查理由、顾虑与质检问题。")
+    elif gate_blockers:
+        lines.append(f"质检闸门未通过（{'；'.join(gate_blockers)}），按规范不输出版本排序表，请先排查质检警示。")
     else:
         if validity_level == "L1":
             lines.append(f"说明：{NON_PREDICTIVE_NOTE}{CI_NOTE}")

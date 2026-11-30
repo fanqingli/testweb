@@ -95,13 +95,50 @@ def test_placebo_and_negative_control_gates():
     qm = assess_panel(mkt_rows, MKT_STIM, members, MEASURES, pack="marketing", primary_measure="mkt_appeal", seed=11, n_boot=200)
     assert qm["negative_control_gate"]["passed"] is True
 
-    # 负对照反超候选 -> 闸门失败
+    # 仅部分候选胜过负对照也应失败（必须所有候选都胜过负对照）
     for r in mkt_rows:
-        if r["variant_id"] == "NEG":
-            r["payload"]["answers"]["mkt_appeal"] = 5
-    qm_fail = assess_panel(mkt_rows, MKT_STIM, members, MEASURES, pack="marketing", primary_measure="mkt_appeal", seed=11, n_boot=200)
-    assert qm_fail["negative_control_gate"]["passed"] is False
-    assert any("负对照闸门未通过" in w for w in qm_fail["warnings"])
+        if r["variant_id"] == "B":
+            r["payload"]["answers"]["mkt_appeal"] = 1
+    qm_partial = assess_panel(mkt_rows, MKT_STIM, members, MEASURES, pack="marketing", primary_measure="mkt_appeal", seed=11, n_boot=200)
+    assert qm_partial["negative_control_gate"]["passed"] is False
+    assert any("负对照闸门未通过" in w for w in qm_partial["warnings"])
+    # 负对照闸门未通过时，即使请求 L1 也不发布排序表
+    mkt_exp = yaml.safe_load((EX / "experiment.marketing.yaml").read_text(encoding="utf-8"))
+    md_blocked, _ = render_markdown_report(
+        mkt_exp, MKT_STIM, {"model_id": "test"}, mkt_rows, members, MEASURES,
+        primary_measure="mkt_appeal", validity_level="L1", n_boot=200,
+    )
+    assert "质检闸门未通过" in md_blocked and "| 版本 | 标签 | 配对差（vs 基线） |" not in md_blocked
+
+
+def test_missing_placebo_pairs_and_baseline_candidate_in_ranking():
+    members = [{"persona_id": f"p_{i:06d}", "segment_id": "rider", "weight": 1.0} for i in range(8)]
+    # 有安慰剂版本但全部无效 -> 不能判为 above_noise_floor
+    rows = []
+    for m in members:
+        pid = m["persona_id"]
+        rows.append(_resp(pid, "S0", fair=2))
+        rows.append(_resp(pid, "A", fair=5))
+        rows.append(_resp(pid, "B", fair=3))
+        rows.append(_resp(pid, "B_PLACEBO", valid=False))
+    q = assess_panel(rows, POLICY_STIM, members, MEASURES, pack="policy", primary_measure="pol_fair", seed=7, n_boot=200)
+    assert q["placebo_gate"]["missing_noise_floor"] is True
+    assert all(not e["distinguishable"] for e in q["placebo_gate"]["effects"])
+
+    # 无 status_quo 的营销实验：A 作为基线候选，重复 1 中 A>B>C，重复 2 中 B>A>C，必须判为排序不一致
+    mkt_rows = []
+    for m in members:
+        pid = m["persona_id"]
+        for rep, scores in ((1, {"A": 5, "B": 3, "C": 1}), (2, {"A": 3, "B": 5, "C": 1})):
+            for vid, sc in scores.items():
+                r = _resp(pid, vid, rep=rep, fair=sc)
+                r["payload"]["answers"] = {"mkt_appeal": sc}
+                r["payload"]["behavior"] = "learn_more"
+                mkt_rows.append(r)
+    qm = assess_panel(mkt_rows, MKT_STIM, members, MEASURES, pack="marketing", primary_measure="mkt_appeal", seed=7, n_boot=200)
+    assert qm["replicate_stability"]["rankings"]["1"] == ["A", "B", "C"]
+    assert qm["replicate_stability"]["rankings"]["2"] == ["B", "A", "C"]
+    assert qm["replicate_stability"]["rank_consistent"] is False
 
 
 def test_report_trims_by_validity_level_and_flags_model_disagreement():

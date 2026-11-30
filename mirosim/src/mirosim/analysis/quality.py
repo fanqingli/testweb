@@ -54,12 +54,17 @@ def _pick_metric(entry: dict) -> tuple[float | None, list[float] | None]:
     return entry.get("mean_diff"), entry.get("ci95")
 
 
-def _ranking(effects: list[dict]) -> list[str]:
+def _ranking(tbl: dict, candidate_ids: set[str]) -> list[str]:
     scored = []
-    for e in effects:
+    for e in tbl["effects"]:
+        if e["variant"] not in candidate_ids:
+            continue
         diff, _ = _pick_metric(e)
         if diff is not None:
             scored.append((e["variant"], diff))
+    baseline = tbl.get("baseline")
+    if baseline in candidate_ids and scored:
+        scored.append((baseline, 0.0))
     return [vid for vid, _ in sorted(scored, key=lambda kv: (-kv[1], kv[0]))]
 
 
@@ -135,6 +140,7 @@ def assess_panel(
         contrast_table(responses, stimulus, primary_measure, seed=seed, n_boot=n_boot, weights=weights or None)
         if responses else {"measure": primary_measure, "baseline": None, "weighted": bool(weights), "effects": [], "noise_floor": []}
     )
+    has_placebo = bool(contrast["noise_floor"])
     noise_bound = None
     for nf in contrast["noise_floor"]:
         _, ci = _pick_metric(nf)
@@ -146,7 +152,12 @@ def assess_panel(
     for e in contrast["effects"]:
         diff, ci = _pick_metric(e)
         ci_ok = bool(ci is not None and (ci[0] > 0 or ci[1] < 0))
-        above_noise = True if noise_bound is None else bool(diff is not None and abs(diff) > noise_bound)
+        if not has_placebo:
+            above_noise = True
+        elif noise_bound is None:
+            above_noise = False
+        else:
+            above_noise = bool(diff is not None and abs(diff) > noise_bound)
         effect_gates.append({
             "variant": e["variant"],
             "baseline": e["baseline"],
@@ -156,11 +167,17 @@ def assess_panel(
             "above_noise_floor": above_noise,
             "distinguishable": ci_ok and above_noise,
         })
-    placebo_gate = {"noise_bound": round(noise_bound, 4) if noise_bound is not None else None, "effects": effect_gates}
+    placebo_gate = {
+        "has_placebo": has_placebo,
+        "noise_bound": round(noise_bound, 4) if noise_bound is not None else None,
+        "missing_noise_floor": has_placebo and noise_bound is None,
+        "effects": effect_gates,
+    }
 
     present = {r["variant_id"] for r in responses}
     neg_variants = [v["variant_id"] for v in stimulus["variants"] if v.get("role") == "negative_control" and v["variant_id"] in present]
     candidates = [v["variant_id"] for v in stimulus["variants"] if v.get("role") == "candidate" and v["variant_id"] in present]
+    candidate_set = set(candidates)
     negative_control_gate = None
     if neg_variants and candidates:
         checks = []
@@ -170,7 +187,7 @@ def assess_panel(
                 diff, ci = _pick_metric(c)
                 beat = bool(diff is not None and diff > 0 and ci is not None and ci[0] > 0)
                 checks.append({"candidate": cand, "negative_control": neg, "mean_diff": diff, "ci95": ci, "beats_negative": beat})
-        negative_control_gate = {"passed": any(x["beats_negative"] for x in checks), "checks": checks}
+        negative_control_gate = {"passed": all(x["beats_negative"] for x in checks), "checks": checks}
 
     replicates = sorted({r["replicate"] for r in responses})
     replicate_stability = None
@@ -179,7 +196,7 @@ def assess_panel(
         for rep in replicates:
             sub = [r for r in responses if r["replicate"] == rep]
             tbl = contrast_table(sub, stimulus, primary_measure, seed=seed, n_boot=min(n_boot, 200), weights=weights or None)
-            rep_rankings[rep] = _ranking(tbl["effects"])
+            rep_rankings[rep] = _ranking(tbl, candidate_set)
         unique_ranks = {tuple(rk) for rk in rep_rankings.values() if rk}
         replicate_stability = {
             "replicates": len(replicates),
@@ -198,7 +215,7 @@ def assess_panel(
             mw = {pid: w for pid, w in weights.items() if pid in pids} or None
             tbl = contrast_table(sub, stimulus, primary_measure, seed=seed, n_boot=n_boot, weights=mw)
             by_model_contrast[mm] = tbl
-            by_model_rank[mm] = _ranking(tbl["effects"])
+            by_model_rank[mm] = _ranking(tbl, candidate_set)
         non_empty = {tuple(rk) for rk in by_model_rank.values() if rk}
         model_agreement = {
             "models": model_members,
@@ -218,8 +235,10 @@ def assess_panel(
     low_segs = [sid for sid, info in segment_n_eff.items() if info["low_sample"]]
     if low_segs:
         warnings.append(f"以下分群有效样本量 n_eff < 30，只作定性描述、不报比例：{', '.join(low_segs)}。")
+    if placebo_gate["missing_noise_floor"]:
+        warnings.append("安慰剂版本无有效配对，无法测定噪声底，所有版本差异暂判为无法区分。")
     if negative_control_gate is not None and not negative_control_gate["passed"]:
-        warnings.append("负对照闸门未通过：没有任何候选版本显著高于负对照。")
+        warnings.append("负对照闸门未通过：存在候选版本未显著高于负对照。")
     if replicate_stability is not None and not replicate_stability["rank_consistent"]:
         warnings.append("重复间排序不一致，结论稳定性不足。")
     if model_agreement is not None and not model_agreement["consistent"]:
