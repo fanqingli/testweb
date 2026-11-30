@@ -196,6 +196,19 @@ class MockBackend:
         prompt = hashlib.sha256((system + user).encode()).hexdigest()
         if spec.get("probe"):
             return json.dumps({"choice": "AB"[int(u01(seed, prompt, "probe") * 2)], "why": "[mock]"}, ensure_ascii=False)
+        if spec.get("deliberation"):
+            stances = ("support", "conditional", "oppose", "indifferent")
+            priv = stances[int(u01(seed, prompt, "priv") * len(stances))]
+            pub = "conditional" if (priv == "oppose" and u01(seed, prompt, "comply") < 0.35) else priv
+            return json.dumps({
+                "private_stance": priv,
+                "private_note": "[mock]",
+                "want_to_speak": u01(seed, prompt, "want") < 0.85,
+                "speech": "[mock] 站在我的角度，我更关心落地后的实际影响。",
+                "addressed_to": None,
+                "public_stance": pub,
+                "condition": "需要明确细则" if pub == "conditional" else None,
+            }, ensure_ascii=False)
 
         def pick(key: str, n: int) -> int:
             return int(u01(seed, prompt, key) * n)

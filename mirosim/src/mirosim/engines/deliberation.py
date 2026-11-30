@@ -19,7 +19,8 @@ from pathlib import Path
 import yaml
 
 from mirosim import NOTICE, ROOT
-from mirosim.core.gateway import Gateway, MockBackend
+from mirosim.analysis.drift import _leaning_bucket
+from mirosim.core.gateway import Gateway
 from mirosim.core.rng import u01
 from mirosim.engines.panel import _first_json_object, load_personas
 from mirosim.persona.behavior import hard_params
@@ -115,10 +116,10 @@ def select_deliberation_participants(
                 break
         return picked
 
-    # 无 panel 反应时按 initial_leaning 轮流取人
+    # 无 panel 反应时按人物倾向分档轮流取人
     buckets_l: dict[str, list[dict]] = defaultdict(list)
     for p in ordered:
-        buckets_l[(p.get("psyche") or {}).get("initial_leaning", "neutral")].append(p)
+        buckets_l[_leaning_bucket(p)].append(p)
     picked = []
     keys = sorted(buckets_l.keys())
     while len(picked) < min(n, len(ordered)):
@@ -290,6 +291,23 @@ def run_deliberation(
     out_dir.mkdir(parents=True, exist_ok=True)
     run_id = f"{x['experiment_id']}_delib_{variant_id}"
 
+    # 输入锁：防止不同实验/版本/轮数/参会人复用同一输出目录覆盖旧结果
+    lock_spec = {
+        "experiment_id": x["experiment_id"],
+        "variant_id": variant_id,
+        "rounds": rounds,
+        "participants": [p["persona_id"] for p in participants],
+    }
+    lock_path = out_dir / "deliberation_lock.json"
+    if lock_path.is_file():
+        prev_lock = json.loads(lock_path.read_text(encoding="utf-8"))
+        if prev_lock != lock_spec:
+            raise ValueError(
+                f"输出目录 {out_dir} 已有不同研讨配置（已有 {prev_lock}，本次 {lock_spec}），请换用新目录。"
+            )
+    elif not gateway.replay:
+        lock_path.write_text(json.dumps(lock_spec, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
     public_speeches: list[dict] = []
     all_turns: list[dict] = []
     prev_private_stance: dict[str, str] = {}
@@ -320,22 +338,18 @@ def run_deliberation(
                 max_chars=hp["max_chars"],
             )
 
-            # 调用网关（MockBackend 走结构化研讨假输出，真实模型走 gateway.call）
-            if isinstance(gateway.backend, MockBackend):
-                raw_text = _mock_deliberation_response(p, rd, seed)
-                payload, err, truncated = _validate_turn_payload(raw_text, max_chars=hp["max_chars"])
-                call_id = f"mock_delib_{pid}_r{rd}"
-            else:
-                res = gateway.call(
-                    run_id=f"{run_id}_{pid}_r{rd}",
-                    purpose="deliberation_turn",
-                    system=sys_msg,
-                    user=usr_msg,
-                    ordinal=0,
-                    seed=seed,
-                )
-                call_id = "c_" + res.call_key[:16]
-                payload, err, truncated = _validate_turn_payload(res.text, max_chars=hp["max_chars"])
+            # 统一走 gateway.call，确保 MockBackend 与真实模型均写入 recording.jsonl 并支持 --replay
+            res = gateway.call(
+                run_id=f"{run_id}_{pid}_r{rd}",
+                purpose="deliberation_turn",
+                system=sys_msg,
+                user=usr_msg,
+                ordinal=0,
+                seed=seed,
+                spec={"deliberation": True},
+            )
+            call_id = "c_" + res.call_key[:16]
+            payload, err, truncated = _validate_turn_payload(res.text, max_chars=hp["max_chars"])
 
             speak_draw = u01(seed, "speak", pid, 1, rd)
             eligible_to_speak = speak_draw < hp["speak_propensity"]

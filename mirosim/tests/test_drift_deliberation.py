@@ -120,3 +120,37 @@ def test_select_participants_from_panel_and_cli_commands(tmp_path):
         "--backend", "mock",
     ]) == 0
     assert (delib_out / "deliberation_summary.json").is_file()
+    assert (delib_out / "recording.jsonl").is_file()
+    before_bytes = (delib_out / "transcript.jsonl").read_bytes()
+
+    # 默认 mock 运行支持 --replay 且回放逐字节一致
+    assert cli_main([
+        "run-deliberation",
+        "--experiment", str(EX / "experiment.policy.yaml"),
+        "--personas", str(EX / "personas"),
+        "--out", str(delib_out),
+        "--rounds", "2",
+        "--participants", "3",
+        "--backend", "mock",
+        "--replay",
+    ]) == 0
+    assert (delib_out / "transcript.jsonl").read_bytes() == before_bytes
+
+    # 复用同一输出目录跑不同版本应被输入锁拒绝，避免覆盖旧结果
+    assert cli_main([
+        "run-deliberation",
+        "--experiment", str(EX / "experiment.policy.yaml"),
+        "--personas", str(EX / "personas"),
+        "--out", str(delib_out),
+        "--variant", "A",
+        "--rounds", "2",
+        "--participants", "3",
+        "--backend", "mock",
+    ]) == 2
+
+
+def test_drift_uses_institutional_trust_when_initial_leaning_absent():
+    personas = load_personas(EX / "personas")
+    # 正式人物卡无 initial_leaning，3 张样例卡 institutional_trust 跨多档，不应误报「只有 1 档」
+    rep = check_library_drift(personas)
+    assert not any("只有 1 档" in w for w in rep["warnings"])

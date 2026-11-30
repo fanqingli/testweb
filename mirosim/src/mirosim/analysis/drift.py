@@ -33,6 +33,22 @@ def _percentile(vals: list[float], q: float) -> float:
     return s[idx]
 
 
+def _leaning_bucket(p: dict) -> str:
+    """人物卡不含骨架期 initial_leaning 时，按 institutional_trust 分档避免全落 unknown。"""
+    psyche = p.get("psyche") or {}
+    explicit = psyche.get("initial_leaning")
+    if explicit:
+        return str(explicit)
+    trust = (psyche.get("traits") or {}).get("institutional_trust")
+    if isinstance(trust, (int, float)):
+        if trust < 0.35:
+            return "skeptical"
+        if trust > 0.65:
+            return "supportive"
+        return "neutral"
+    return "unknown"
+
+
 def _persona_text(p: dict) -> str:
     ident = p.get("identity") or {}
     occ = ident.get("occupation") or {}
@@ -95,16 +111,14 @@ def check_library_drift(
             }
             continue
 
-        leanings = Counter(
-            (p.get("psyche") or {}).get("initial_leaning", "unknown") for p in group
-        )
+        leanings = Counter(_leaning_bucket(p) for p in group)
         if len(group) >= 3 and len(leanings) < 2:
-            warnings.append(f"分群 {sid} 的初始倾向只有 1 档（{dict(leanings)}），存在立场同质化风险。")
+            warnings.append(f"分群 {sid} 的倾向分布只有 1 档（{dict(leanings)}），存在立场同质化风险。")
 
         combos = Counter(
             (
                 (p.get("identity") or {}).get("region_tier", ""),
-                (p.get("psyche") or {}).get("initial_leaning", ""),
+                _leaning_bucket(p),
                 (p.get("psyche") or {}).get("motive_type", ""),
             )
             for p in group

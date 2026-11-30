@@ -524,24 +524,34 @@ def main(argv: list[str] | None = None) -> int:
         models_cfg = yaml.safe_load(args.models.read_text(encoding="utf-8"))
         tier = x.get("models", {}).get("persona_tier", "tier-economy")
         backend = from_tier(models_cfg, tier, require_key=not args.replay) if args.backend == "openai" else MockBackend()
+        budget = x.get("budget", {})
         gw = Gateway(
             backend,
             args.out / "recording.jsonl",
             replay=args.replay,
             params=getattr(backend, "key_params", None),
-            max_calls=x.get("budget", {}).get("max_calls"),
+            max_calls=budget.get("max_calls"),
+            max_input_tokens=budget.get("max_input_tokens"),
+            max_output_tokens=budget.get("max_output_tokens"),
         )
-        result = run_deliberation(
-            args.experiment,
-            args.personas,
-            args.out,
-            gw,
-            variant_id=args.variant,
-            rounds=args.rounds,
-            participants_n=args.participants,
-            panel_run_dir=args.panel_run,
-            memory_dir=args.memory,
-        )
+        try:
+            result = run_deliberation(
+                args.experiment,
+                args.personas,
+                args.out,
+                gw,
+                variant_id=args.variant,
+                rounds=args.rounds,
+                participants_n=args.participants,
+                panel_run_dir=args.panel_run,
+                memory_dir=args.memory,
+            )
+        except ValueError as e:
+            print(f"错误：{e}", file=sys.stderr)
+            return 2
+        except (BackendError, BudgetExceeded, Stopped) as e:
+            print(f"中断：{e}\n已完成的 {gw.recorded_calls} 次调用留在录制里，原样重跑会从断点接着做，不重复计费。", file=sys.stderr)
+            return 1
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if args.backend == "mock":
             print(MOCK_WARNING, file=sys.stderr)
