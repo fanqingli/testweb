@@ -241,9 +241,11 @@ def test_null_or_empty_optional_answers_are_stripped_but_required_null_still_fai
     attr_spec["measures"]["pol_fair"]["ask_if"] = "variant.attributes.price exists"
     attr_payload, attr_reason, _ = validate_payload(answer(answers={"pol_fair": None, "pol_stance": "oppose"}), attr_spec, SCHEMA, 150)
     assert attr_payload is None and attr_reason is not None
-    # noticed=false 时即便 answers 里带了 null 也不应被拒收，直接清空
+    # noticed=false 时即便 answers 里带了 null 也不应被拒收，直接清空；但缺少或错类型的 answers/behavior 仍须拒绝
     unnoticed, unnoticed_reason, _ = validate_payload(answer(noticed=False, answers={"pol_fair": None, "pol_stance": None}), attr_spec, SCHEMA, 150)
     assert unnoticed_reason is None and unnoticed["answers"] == {} and unnoticed["behavior"] == "none"
+    bad_unnoticed, bad_unnoticed_reason, _ = validate_payload(answer(noticed=False, answers="oops"), attr_spec, SCHEMA, 150)
+    assert bad_unnoticed is None and bad_unnoticed_reason is not None
 
 
 def test_system_prompt_prioritizes_traits_over_occupation_stereotype():
