@@ -19,11 +19,13 @@ import yaml
 
 from mirosim import NOTICE, ROOT
 from mirosim.analysis.contrast import contrast_table
+from mirosim.analysis.drift import check_library_drift, check_response_realism
 from mirosim.analysis.report import VALIDITY_LEVELS, render_markdown_report
 from mirosim.analysis.themes import assess_propagation_drift, code_responses
 from mirosim.core.gateway import BudgetExceeded, Gateway, MockBackend, Stopped
 from mirosim.core.manifest import ManifestMismatch
 from mirosim.core.openai_backend import BackendError, from_tier
+from mirosim.engines.deliberation import run_deliberation
 from mirosim.experiment.model_pool import assign_models
 from mirosim.experiment.sampling import segment_of
 from mirosim.engines.diffusion import run_diffusion
@@ -79,6 +81,23 @@ def main(argv: list[str] | None = None) -> int:
     th.add_argument("--experiment", required=True, type=Path)
     th.add_argument("--codebook", type=Path, default=None, help="可选：自定义主题词典 YAML/JSON")
     th.add_argument("--out", type=Path, default=None, help="可选：输出 JSON 路径；省略则打印到标准输出")
+    dr = sub.add_parser("check-drift", help="检查人物库漂移/脸谱化/雷同以及运行反应拟真度")
+    dr.add_argument("--personas", required=True, type=Path)
+    dr.add_argument("--frame", type=Path, default=None)
+    dr.add_argument("--run", type=Path, default=None, help="可选：同时检查一次运行的反应拟真度")
+    dr.add_argument("--out", type=Path, default=None)
+    delib = sub.add_parser("run-deliberation", help="运行多轮结构化研讨模式（私下立场与公开发言分离）")
+    delib.add_argument("--experiment", required=True, type=Path)
+    delib.add_argument("--personas", required=True, type=Path)
+    delib.add_argument("--out", required=True, type=Path)
+    delib.add_argument("--variant", default=None, help="指定讨论的版本编号；缺省取刺激物首个版本")
+    delib.add_argument("--rounds", type=int, default=3)
+    delib.add_argument("--participants", type=int, default=6)
+    delib.add_argument("--panel-run", type=Path, default=None, help="可选：从既有 panel 运行挑代表")
+    delib.add_argument("--memory", type=Path, default=None)
+    delib.add_argument("--replay", action="store_true")
+    delib.add_argument("--backend", choices=["mock", "openai"], default="mock")
+    delib.add_argument("--models", type=Path, default=ROOT / "config" / "model_tiers.yaml")
     skeletons = sub.add_parser("skeletons", help="按人群框架抽取人物骨架")
     skeletons.add_argument("--frame", required=True, type=Path)
     skeletons.add_argument("--personas", required=True, type=Path)
@@ -241,6 +260,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"assignments\tkept={kept}\tnew={len(assignments) - kept - reassigned}\treassigned={reassigned}")
         return 0
 
+    if args.cmd == "check-drift":
+        personas = load_personas(args.personas)
+        frame = yaml.safe_load(args.frame.read_text(encoding="utf-8")) if args.frame is not None else None
+        out_doc = {"notice": NOTICE, "library_drift": check_library_drift(personas, frame=frame)}
+        if args.run is not None and (args.run / "responses.jsonl").is_file():
+            responses = [json.loads(line) for line in (args.run / "responses.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+            members = (
+                [json.loads(line) for line in (args.run / "sample.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+                if (args.run / "sample.jsonl").is_file()
+                else None
+            )
+            out_doc["response_realism"] = check_response_realism(responses, sample_members=members)
+        text = json.dumps(out_doc, ensure_ascii=False, indent=2)
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(text + "\n", encoding="utf-8")
+        else:
+            print(text)
+        return 0
     if args.cmd == "skeletons":
         frame = yaml.safe_load(args.frame.read_text(encoding="utf-8"))
         personas = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(args.personas.glob("p_*.json"))]
@@ -480,6 +518,32 @@ def main(argv: list[str] | None = None) -> int:
             print(md)
         mock_models = [model["model_id"] for model in summary.get("models", {}).values()]
         if summary.get("model_id") == MockBackend.model_id or any(model.startswith("mock:") for model in mock_models):
+            print(MOCK_WARNING, file=sys.stderr)
+        return 0
+    elif args.cmd == "run-deliberation":
+        models_cfg = yaml.safe_load(args.models.read_text(encoding="utf-8"))
+        tier = x.get("models", {}).get("persona_tier", "tier-economy")
+        backend = from_tier(models_cfg, tier, require_key=not args.replay) if args.backend == "openai" else MockBackend()
+        gw = Gateway(
+            backend,
+            args.out / "recording.jsonl",
+            replay=args.replay,
+            params=getattr(backend, "key_params", None),
+            max_calls=x.get("budget", {}).get("max_calls"),
+        )
+        result = run_deliberation(
+            args.experiment,
+            args.personas,
+            args.out,
+            gw,
+            variant_id=args.variant,
+            rounds=args.rounds,
+            participants_n=args.participants,
+            panel_run_dir=args.panel_run,
+            memory_dir=args.memory,
+        )
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if args.backend == "mock":
             print(MOCK_WARNING, file=sys.stderr)
         return 0
     elif args.cmd == "themes":
