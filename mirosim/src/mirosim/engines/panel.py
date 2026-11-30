@@ -22,7 +22,7 @@ from mirosim.core.gateway import Gateway, Stopped
 from mirosim.core.rng import u01
 from mirosim.experiment.sampling import draw_sample
 from mirosim.persona.behavior import hard_params
-from mirosim.persona.memory import BASE_WORLD, MemoryStore, render_prior_attitude
+from mirosim.persona.memory import BASE_WORLD, MemoryStore, object_key_for_pack, render_prior_attitude
 from mirosim.persona.render import load_template, system_prompt
 
 K_EXPOSURE = 2.0   # docs/03 §3 的归一化系数
@@ -343,7 +343,7 @@ def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway:
         fork_seq = prior_seq if prior_seq is not None else store.current_seq()
         as_of = str(s["context"]["as_of_date"])
         top_k = int(x["memory"].get("top_k", 5))
-        primary_obj = f"{x['pack']}:{s['stimulus_id']}"
+        primary_obj = object_key_for_pack(x["pack"], s["stimulus_id"])
         query_objects = [primary_obj]
         for p in personas:
             pid = p["persona_id"]

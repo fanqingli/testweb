@@ -38,6 +38,7 @@ from mirosim.persona.memory import (
     BASE_WORLD,
     MINDSHARE_STAGES,
     MemoryStore,
+    object_key_for_pack,
     render_mindshare_context,
     render_prior_attitude,
 )
@@ -385,15 +386,23 @@ def _summarize_diffusion(
                     "mindshare_funnel": funnel,
                 }
                 if st in triggers_by_step:
+                    trig_id = triggers_by_step[st]["trigger_id"]
                     by_prior: dict[str, dict[str, int]] = defaultdict(lambda: {"n": 0, "converted": 0})
                     for r in st_rows:
                         if not (r.get("valid") and r["exposure"]["exposed"]):
                             continue
+                        if r.get("trigger_id") != trig_id:
+                            continue
                         ps = r.get("prior_stage") or "unaware"
+                        pl = r.get("payload") or {}
                         by_prior[ps]["n"] += 1
-                        if r.get("post_stage") in ("converted", "advocate"):
+                        if (
+                            ps not in ("converted", "advocate")
+                            and pl.get("noticed")
+                            and pl.get("behavior") in (_POSITIVE_BEHAVIORS | _ADVOCATE_BEHAVIORS)
+                        ):
                             by_prior[ps]["converted"] += 1
-                    entry["trigger_id"] = triggers_by_step[st]["trigger_id"]
+                    entry["trigger_id"] = trig_id
                     entry["conversion_by_prior_stage"] = {
                         k: {
                             "n": v["n"],
@@ -508,6 +517,8 @@ def run_diffusion(
     triggers_by_step: dict[int, dict] = {}
     for tr in triggers:
         st = int(tr["step"])
+        if st < 1 or st >= steps:
+            raise ValueError(f"trigger {tr['trigger_id']} 的 step={st} 超出有效范围 [1, {steps - 1}]（steps={steps}）")
         if st in triggers_by_step:
             raise ValueError(f"第 {st} 步配置了重复的 trigger")
         triggers_by_step[st] = tr
@@ -541,8 +552,15 @@ def run_diffusion(
     base_world = x["population"].get("base_world", BASE_WORLD)
     as_of = str(s["context"]["as_of_date"])
     top_k = int(x["memory"].get("top_k", 5))
-    primary_obj = f"{x['pack']}:{s['stimulus_id']}"
+    primary_obj = object_key_for_pack(x["pack"], s["stimulus_id"])
     obj_label = s["title"]
+
+    sandbox_dir = out_dir / "sandbox_memory"
+    if memory_dir is not None:
+        mem_resolved = Path(memory_dir).resolve()
+        sb_resolved = sandbox_dir.resolve()
+        if mem_resolved == sb_resolved or sb_resolved in mem_resolved.parents or mem_resolved in sb_resolved.parents:
+            raise ValueError(f"memory_dir ({memory_dir}) 不能与沙盒目录 ({sandbox_dir}) 重叠")
 
     base_memories: dict[str, list[dict]] = {p["persona_id"]: [] for p in personas}
     base_attitudes: dict[str, dict | None] = {p["persona_id"]: None for p in personas}
@@ -591,7 +609,6 @@ def run_diffusion(
         write_manifest(created_at)
 
     # 沙盒记忆目录：每次运行从锁定基线确定性重建，保证回放逐字节一致且不污染外部 memory_dir
-    sandbox_dir = out_dir / "sandbox_memory"
     if sandbox_dir.exists():
         shutil.rmtree(sandbox_dir)
     sandbox = MemoryStore(sandbox_dir, root=root)
@@ -660,6 +677,7 @@ def run_diffusion(
                 seen_direct: set[str] = set()
                 seen_any: set[str] = set()
                 last_event_by_pid: dict[str, str] = {}
+                cur_mindshare: dict[str, dict | None] = {pid: base_mindshare[pid] for pid in persona_by_id}
                 prev_step_rows: list[dict] = []
 
                 for st in range(steps):
@@ -711,7 +729,7 @@ def run_diffusion(
                     tasks: list[dict] = []
                     for p in personas:
                         pid = p["persona_id"]
-                        prior_ms = sandbox.get_mindshare(pid, branch_world, primary_obj, as_of_date=as_of)
+                        prior_ms = cur_mindshare[pid]
                         prior_stage = prior_ms["stage"] if prior_ms else "unaware"
 
                         if st == 0:
@@ -911,6 +929,7 @@ def run_diffusion(
                                 causes=nxt["causes"],
                                 step=st,
                             )
+                            cur_mindshare[pid] = ms_row
                             if pl.get("noticed"):
                                 takeaway = (pl.get("takeaway") or pl.get("inner_reaction") or "").strip()
                                 if takeaway:

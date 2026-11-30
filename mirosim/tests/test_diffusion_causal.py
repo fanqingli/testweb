@@ -1,12 +1,13 @@
 import json
 
+import pytest
 import yaml
 
 from mirosim import ROOT
 from mirosim.cli import main as cli_main
 from mirosim.core.gateway import Gateway, MockBackend
-from mirosim.engines.diffusion import run_diffusion
-from mirosim.persona.memory import BASE_WORLD, MemoryStore, render_mindshare_context
+from mirosim.engines.diffusion import _summarize_diffusion, run_diffusion
+from mirosim.persona.memory import BASE_WORLD, MemoryStore, object_key_for_pack, render_mindshare_context
 
 EX = ROOT / "examples"
 
@@ -270,3 +271,80 @@ def test_diffusion_trigger_conversion_contrasts_seeded_vs_unaware(tmp_path):
     assert any(st != "unaware" and v["rate"] == 1.0 for st, v in by_prior.items())
     if "unaware" in by_prior:
         assert by_prior["unaware"]["rate"] == 0.0
+
+
+def test_marketing_pack_diffusion_uses_valid_memory_object_key(tmp_path):
+    """marketing 包的记忆对象键映射为 product:*，不触发 memory_item schema 报错。"""
+    assert object_key_for_pack("marketing", "s_drink") == "product:s_drink"
+    exp = yaml.safe_load((EX / "experiment.marketing.yaml").read_text(encoding="utf-8"))
+    exp["design"]["mode"] = "diffusion"
+    exp["design"]["variants"] = [exp["design"].get("variants", ["A"])[0]] if exp["design"].get("variants") else ["A"]
+    exp["design"]["replicates"] = 1
+    exp["design"]["steps"] = 2
+    exp["design"]["exposure"] = "forced"
+    exp["budget"]["max_calls"] = 100
+    exp_path = tmp_path / "exp_mkt.yaml"
+    exp_path.write_text(yaml.safe_dump(exp, allow_unicode=True), encoding="utf-8")
+
+    out = tmp_path / "run_mkt"
+    gw = Gateway(MockBackend(), out / "recording.jsonl", max_calls=100)
+    summary = run_diffusion(exp_path, EX / "personas", out, gw)
+    assert summary["steps"] == 2
+
+
+def test_diffusion_rejects_out_of_range_trigger_and_overlapping_sandbox(tmp_path):
+    exp_path = _small_policy_experiment(
+        tmp_path,
+        triggers=[{"step": 3, "trigger_id": "tr_oob", "content": "越界触发", "exposure": "all"}],
+        steps=3,
+    )
+    gw = Gateway(MockBackend(), tmp_path / "rec1.jsonl", max_calls=50)
+    with pytest.raises(ValueError, match="超出有效范围"):
+        run_diffusion(exp_path, EX / "personas", tmp_path / "out1", gw)
+
+    exp_ok = _small_policy_experiment(tmp_path, steps=2)
+    out2 = tmp_path / "out2"
+    gw2 = Gateway(MockBackend(), out2 / "rec2.jsonl", max_calls=50)
+    with pytest.raises(ValueError, match="不能与沙盒目录"):
+        run_diffusion(exp_ok, EX / "personas", out2, gw2, memory_dir=out2 / "sandbox_memory")
+
+
+def test_trigger_summary_excludes_peer_only_and_prior_conversions():
+    """受限 trigger 不统计仅收到 peer 的人物，也不把触发前已转化者计入新增转化。"""
+    rows = [
+        # 收到 trigger 且从 mindshare 新转化 -> 计入分母和分子
+        {
+            "variant_id": "A", "replicate": 1, "step": 1, "persona_id": "p1",
+            "source_kind": "trigger", "trigger_id": "tr1", "valid": True,
+            "exposure": {"exposed": True}, "prior_stage": "mindshare", "post_stage": "converted",
+            "payload": {"noticed": True, "behavior": "comply", "answers": {}},
+        },
+        # 同一步仅收到 peer 转述，未收到 trigger -> 不应计入 trigger 统计
+        {
+            "variant_id": "A", "replicate": 1, "step": 1, "persona_id": "p2",
+            "source_kind": "peer", "trigger_id": None, "valid": True,
+            "exposure": {"exposed": True}, "prior_stage": "unaware", "post_stage": "converted",
+            "payload": {"noticed": True, "behavior": "comply", "answers": {}},
+        },
+        # 触发前已转化，当步未注意 trigger -> 计入分母但不算新增转化
+        {
+            "variant_id": "A", "replicate": 1, "step": 1, "persona_id": "p3",
+            "source_kind": "trigger", "trigger_id": "tr1", "valid": True,
+            "exposure": {"exposed": True}, "prior_stage": "converted", "post_stage": "converted",
+            "payload": {"noticed": False, "behavior": "none", "answers": {}},
+        },
+    ]
+    summary = _summarize_diffusion(
+        rows,
+        [],
+        variant_ids=["A"],
+        replicates=1,
+        steps=2,
+        total_personas=3,
+        primary_measure="pol_fair",
+        triggers_by_step={1: {"trigger_id": "tr1"}},
+    )
+    by_prior = summary["cells"][0]["steps"][1]["conversion_by_prior_stage"]
+    assert "unaware" not in by_prior
+    assert by_prior["mindshare"] == {"n": 1, "converted_n": 1, "rate": 1.0}
+    assert by_prior["converted"] == {"n": 1, "converted_n": 0, "rate": 0.0}

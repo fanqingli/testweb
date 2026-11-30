@@ -19,6 +19,19 @@ from jsonschema import Draft202012Validator
 from mirosim import ROOT
 
 BASE_WORLD = "w_base"
+_PACK_OBJECT_PREFIX = {
+    "policy": "policy",
+    "brand": "brand",
+    "marketing": "product",
+}
+
+
+def object_key_for_pack(pack: str, stimulus_id: str) -> str:
+    """将场景包与刺激物编号映射为符合 memory_item.schema.json 的对象键。"""
+    prefix = _PACK_OBJECT_PREFIX.get(pack, "topic")
+    return f"{prefix}:{stimulus_id}"
+
+
 MINDSHARE_STAGES = (
     "unaware",
     "aware",
