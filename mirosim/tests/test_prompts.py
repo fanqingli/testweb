@@ -53,15 +53,19 @@ def test_system_prompt_handles_missing_optional_fields():
 def test_system_prompt_renders_region_motive_and_intensity_without_leaking_codes():
     p = json.loads(json.dumps(OFFICE))
     p["identity"]["home_region"] = "sichuan_chongqing"
-    p["identity"]["residence_region"] = "shanghai"
+    p["identity"]["residence_region"] = "guangdong"
     p["psyche"]["motive_type"] = "cautious"
     p["psyche"]["expression"]["expression_intensity"] = 0.8
     text = system(p)
-    assert "老家川渝，现在在上海的新一线城市生活" in text
+    assert "老家川渝，现在在广东的新一线城市生活" in text
     assert CFG["persona_text"]["motive_type"]["cautious"] in text
     assert "说话很直" in text and "习惯性折中" in text
-    for code in ("sichuan_chongqing", "shanghai", "cautious"):
+    for code in ("sichuan_chongqing", "guangdong", "cautious"):
         assert code not in text
+    # 单一城市地域（上海）不拼出“上海的二线/新一线城市”
+    p["identity"]["residence_region"] = "shanghai"
+    sh = system(p)
+    assert "老家川渝，现在在上海生活" in sh and "上海的" not in sh
     # 同籍贯与现居地、低表达强度
     p["identity"]["residence_region"] = "sichuan_chongqing"
     p["psyche"]["expression"]["expression_intensity"] = 0.2

@@ -19,15 +19,23 @@ def load_template(root: Path, name: str) -> jinja2.Template:
     return _ENV.from_string(found.group(1))
 
 
+_SINGLE_CITY_REGIONS = {"shanghai"}
+
+
 def _location_text(identity: dict, text_cfg: dict) -> str:
     tier = text_cfg["region_tier"][identity["region_tier"]]
     regions = text_cfg.get("region", {})
-    home = regions[identity["home_region"]] if identity.get("home_region") else None
-    residence = regions[identity["residence_region"]] if identity.get("residence_region") else None
-    if home and residence:
-        return f"老家{home}，现居{tier}" if home == residence else f"老家{home}，现在在{residence}的{tier}生活"
+    home_code = identity.get("home_region")
+    res_code = identity.get("residence_region")
+    home = regions[home_code] if home_code else None
+    residence = regions[res_code] if res_code else None
     if residence:
-        return f"现在在{residence}的{tier}生活"
+        place = residence if res_code in _SINGLE_CITY_REGIONS else f"{residence}的{tier}"
+        if home:
+            if home == residence:
+                return f"老家{home}，现居{residence}" if res_code in _SINGLE_CITY_REGIONS else f"老家{home}，现居{tier}"
+            return f"老家{home}，现在在{place}生活"
+        return f"现在在{place}生活"
     if home:
         return f"老家{home}，住在{tier}"
     return f"住在{tier}"
