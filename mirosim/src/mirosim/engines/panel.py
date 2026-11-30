@@ -190,6 +190,15 @@ def validate_payload(text: str, spec: dict, payload_schema: dict, max_chars: int
     truncated = max_chars is not None and isinstance(payload.get("quote"), str) and len(payload["quote"]) > max_chars
     if truncated:
         payload["quote"] = payload["quote"][:max_chars]
+    if isinstance(payload.get("answers"), dict):
+        # 条件题（ask_if）与开放题（max_chars）在未触发/未作答时，部分模型会输出 null 或空串，先剔除再校验
+        cleaned = {}
+        for mid, val in payload["answers"].items():
+            m = spec["measures"].get(mid)
+            if m is not None and ("ask_if" in m or "max_chars" in m) and (val is None or val == ""):
+                continue
+            cleaned[mid] = val
+        payload["answers"] = cleaned
     for e in Draft202012Validator(payload_schema).iter_errors(payload):
         return None, f"{'/'.join(map(str, e.absolute_path))}: {e.message}", False
     if not payload["noticed"]:
