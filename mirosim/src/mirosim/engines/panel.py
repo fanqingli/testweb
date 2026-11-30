@@ -190,7 +190,9 @@ def validate_payload(text: str, spec: dict, payload_schema: dict, max_chars: int
     truncated = max_chars is not None and isinstance(payload.get("quote"), str) and len(payload["quote"]) > max_chars
     if truncated:
         payload["quote"] = payload["quote"][:max_chars]
-    if isinstance(payload.get("answers"), dict):
+    if payload.get("noticed") is False:
+        payload["answers"], payload["behavior"] = {}, "none"
+    elif isinstance(payload.get("answers"), dict):
         # 依赖前题答案的条件题（_ON_ANSWER）与开放题（max_chars）在未触发/未作答时，
         # 部分模型会输出 null 或空串，先剔除再校验；已命中的属性/危机类必填题不剔除
         cleaned = {}
@@ -203,7 +205,6 @@ def validate_payload(text: str, spec: dict, payload_schema: dict, max_chars: int
     for e in Draft202012Validator(payload_schema).iter_errors(payload):
         return None, f"{'/'.join(map(str, e.absolute_path))}: {e.message}", False
     if not payload["noticed"]:
-        payload["answers"], payload["behavior"] = {}, "none"
         return payload, None, truncated
     if payload["behavior"] not in spec["behavior_options"]:
         return None, f"behavior={payload['behavior']} 不在选项内", False
