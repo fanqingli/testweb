@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from mirosim import NOTICE
 from mirosim.analysis.quality import assess_panel
+from mirosim.analysis.themes import assess_propagation_drift, code_responses
 
 VALIDITY_LEVELS = ("L0", "L1", "L2", "L3")
 CI_NOTE = "区间反映人物抽样与模型采样带来的波动，不是对真实人群的推断区间。"
@@ -69,6 +70,8 @@ def render_markdown_report(
     validity_level: str = "L0",
     n_boot: int = 1000,
     quotes_per_variant: int = 2,
+    codebook: list[dict] | None = None,
+    causal_events: list[dict] | None = None,
 ) -> tuple[str, dict]:
     """返回 (markdown_text, quality_dict)。"""
     if validity_level not in VALIDITY_LEVELS:
@@ -191,6 +194,49 @@ def render_markdown_report(
             lines.extend(["| 模型成员 | 排序（高到低） |", "|---|---|"])
             for mm, rk in ma["rankings"].items():
                 lines.append(f"| `{mm}` | {' > '.join(rk) if rk else '—'} |")
+
+    themes_res = code_responses(responses, experiment["pack"], codebook=codebook)
+    overall_themes = themes_res["overall"]
+    if overall_themes["n_items"] > 0:
+        lines.extend([
+            "",
+            "## 主要理由与主题分布（带证据回查）",
+            "",
+            "| 主题 | 命中数 | 占比 | 代表性原文证据 |",
+            "|---|---:|---:|---|",
+        ])
+        for th in overall_themes["themes"][:8]:
+            ev_txt = "—"
+            if th["evidences"]:
+                ev = th["evidences"][0]
+                snippet = ev["evidence"].replace("\n", " ").replace("|", "/")
+                ev_txt = f"[模拟人物 `{ev['persona_id']}` / `{ev['item_id']}`] 「{snippet}」"
+            lines.append(f"| {th['label']} (`{th['theme_id']}`) | {th['count']} | {_fmt_pct(th['rate'])} | {ev_txt} |")
+        for w in overall_themes["warnings"]:
+            lines.append("")
+            lines.append(f"- 主题编码警示：{w}")
+
+    if causal_events:
+        drift = assess_propagation_drift(stimulus, causal_events)
+        if drift["total_share_edges"] > 0:
+            lines.extend([
+                "",
+                "## 传播说法变形摘要",
+                "",
+                "| 版本 | 转述条数 | 变形条数 | 变形率 | 代表性变形原话 |",
+                "|---|---:|---:|---:|---|",
+            ])
+            for vid, info in drift["by_variant"].items():
+                ex_txt = "—"
+                for st in info["steps"]:
+                    if st["examples"]:
+                        ex = st["examples"][0]
+                        sh = ex["share_text"].replace("\n", " ").replace("|", "/")
+                        ex_txt = f"[第{st['step']}步 模拟人物 `{ex['from_persona_id']}` / `{ex['event_id']}`] 「{sh}」"
+                        break
+                lines.append(
+                    f"| `{vid}` | {info['total_shares']} | {info['total_drifted']} | {_fmt_pct(info['overall_drift_rate'])} | {ex_txt} |"
+                )
 
     lines.extend(["", "## 代表性原话", ""])
     for v in stimulus["variants"]:
