@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--rpm", type=float, default=None, help="每分钟最多发多少次调用，缺省不限")
     run.add_argument("--models", type=Path, default=ROOT / "config" / "model_tiers.yaml",
                      help="模型配置文件，缺省为 config/model_tiers.yaml")
+    run.add_argument("--memory", type=Path, default=None, help="可选：长期记忆目录，按世界线与 as_of_date 只读检索")
     con = sub.add_parser("contrast", help="对一次运行做配对比较")
     con.add_argument("--run", required=True, type=Path)
     con.add_argument("--experiment", required=True, type=Path)
@@ -401,7 +402,8 @@ def main(argv: list[str] | None = None) -> int:
                               max_calls=budget["max_calls"], max_input_tokens=budget.get("max_input_tokens"),
                               max_output_tokens=budget.get("max_output_tokens"), requests_per_minute=args.rpm)
         try:
-            result = run_panel(args.experiment, args.personas, args.out, gateway, concurrency=args.concurrency)
+            result = run_panel(args.experiment, args.personas, args.out, gateway, concurrency=args.concurrency,
+                               memory_dir=args.memory)
         except ManifestMismatch as e:
             print(f"错误：{e}", file=sys.stderr)
             return 2
