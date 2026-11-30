@@ -22,6 +22,7 @@ from mirosim.core.gateway import Gateway, Stopped
 from mirosim.core.rng import u01
 from mirosim.experiment.sampling import draw_sample
 from mirosim.persona.behavior import hard_params
+from mirosim.persona.memory import BASE_WORLD, MemoryStore, render_prior_attitude
 from mirosim.persona.render import load_template, system_prompt
 
 K_EXPOSURE = 2.0   # docs/03 §3 的归一化系数
@@ -116,14 +117,14 @@ def exposure(seed: int, persona: dict, replicate: int, mode: str, plan: list[dic
 
 
 def user_prompt(template, stimulus: dict, variant: dict, channel: str | None, channel_cfg: dict, spec: dict,
-                max_chars: int) -> str:
+                max_chars: int, *, memories: list[dict] | None = None, prior_attitude: dict | None = None) -> str:
     """版本的编号、标签、角色不进提示词：安慰剂的提示词必须与其对应版本逐字相同。"""
     content = (variant.get("renderings") or {}).get(channel, variant["content"]) if channel else variant["content"]
     # 刺激物原文在收拾完模板空行之后才填入：原文里的空行是刺激物的一部分，不能动
     slots = {"\x00background\x00": stimulus["context"]["background"].strip(), "\x00variant\x00": content.strip()}
     text = template.render(
         as_of_date=str(stimulus["context"]["as_of_date"]),
-        memories=[], prior_attitude=None, peer_signal=None,  # 记忆、原有态度、同伴信号尚未接入
+        memories=memories or [], prior_attitude=prior_attitude, peer_signal=None,
         background="\x00background\x00",
         channel_phrase=f"在「{channel_cfg.get(channel, channel)}」" if channel else "",
         variant_content="\x00variant\x00",
@@ -249,7 +250,7 @@ def in_order(work, items: list, concurrency: int, on_fail=None) -> list:
 
 
 def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway: Gateway, root: Path = ROOT,
-              concurrency: int = 1) -> dict:
+              concurrency: int = 1, memory_dir: Path | None = None) -> dict:
     experiment_path, out_dir = Path(experiment_path), Path(out_dir)
     x = _yaml(experiment_path)
     if x["design"]["mode"] != "panel":
@@ -314,6 +315,41 @@ def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway:
         locked["inputs"]["persona_model_assignment_hash"] = manifest.sha_json(
             {p["persona_id"]: assignments[p["persona_id"]] for p in personas})
 
+    persona_memories: dict[str, list[dict]] = {}
+    persona_priors: dict[str, dict | None] = {}
+    if memory_dir is not None and x.get("memory", {}).get("read"):
+        store = MemoryStore(memory_dir, root=root)
+        base_world = x["population"].get("base_world", BASE_WORLD)
+        # 续跑或回放时沿用原清单记录的 fork_seq，保证基准世界之后新增的记忆不破坏旧运行复现
+        existing_manifest = out_dir / "manifest.json"
+        prior_seq = None
+        if existing_manifest.is_file():
+            prev_inputs = json.loads(existing_manifest.read_text(encoding="utf-8")).get("inputs", {})
+            if prev_inputs.get("memory_base_world") == base_world and isinstance(prev_inputs.get("memory_fork_seq"), int):
+                prior_seq = prev_inputs["memory_fork_seq"]
+        fork_seq = prior_seq if prior_seq is not None else store.current_seq()
+        as_of = str(s["context"]["as_of_date"])
+        top_k = int(x["memory"].get("top_k", 5))
+        primary_obj = f"{x['pack']}:{s['stimulus_id']}"
+        query_objects = [primary_obj]
+        for p in personas:
+            pid = p["persona_id"]
+            persona_memories[pid] = store.retrieve(
+                pid, base_world, as_of_date=as_of, query_objects=query_objects,
+                query_text=s["title"], top_k=top_k, at_seq=fork_seq,
+            )
+            att = store.get_attitude(pid, base_world, primary_obj, as_of_date=as_of, at_seq=fork_seq)
+            persona_priors[pid] = render_prior_attitude(att)
+        locked["inputs"]["memory_base_world"] = base_world
+        locked["inputs"]["memory_fork_seq"] = fork_seq
+        locked["inputs"]["memory_snapshot_hash"] = manifest.sha_json({
+            "memories": {
+                pid: [(m["memory_id"], m["occurred_on"], m["content"]) for m in ms]
+                for pid, ms in sorted(persona_memories.items())
+            },
+            "priors": {pid: pr for pid, pr in sorted(persona_priors.items())},
+        })
+
     def write_manifest(created_at: str) -> None:
         m = manifest.build(locked=locked, experiment=x, root=root, gateway=gateway, statuses=statuses, created_at=created_at)
         (out_dir / "manifest.json").write_text(manifest.dump(m), encoding="utf-8")
@@ -342,7 +378,10 @@ def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway:
         if exp["exposed"]:
             max_chars = hard_params(p, behavior_cfg)["max_chars"]
             system = system_prompt(templates["persona_system"], p, behavior_cfg, text_cfg, s["context"]["as_of_date"])
-            user = user_prompt(templates["panel_reaction"], s, by_id[vid], exp["channel"], channel_cfg, specs[vid], max_chars)
+            user = user_prompt(
+                templates["panel_reaction"], s, by_id[vid], exp["channel"], channel_cfg, specs[vid], max_chars,
+                memories=persona_memories.get(pid), prior_attitude=persona_priors.get(pid),
+            )
             reason = None
             for attempt in range(MAX_ATTEMPTS):
                 retry = f"\n\n你上一次的输出不合格：{reason}。请重新只输出一个 JSON 对象。" if attempt else ""
