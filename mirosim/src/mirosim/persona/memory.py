@@ -19,6 +19,37 @@ from jsonschema import Draft202012Validator
 from mirosim import ROOT
 
 BASE_WORLD = "w_base"
+_PACK_OBJECT_PREFIX = {
+    "policy": "policy",
+    "brand": "brand",
+    "marketing": "product",
+}
+
+
+def object_key_for_pack(pack: str, stimulus_id: str) -> str:
+    """将场景包与刺激物编号映射为符合 memory_item.schema.json 的对象键。"""
+    prefix = _PACK_OBJECT_PREFIX.get(pack, "topic")
+    return f"{prefix}:{stimulus_id}"
+
+
+MINDSHARE_STAGES = (
+    "unaware",
+    "aware",
+    "mindshare",
+    "consideration",
+    "converted",
+    "advocate",
+    "resistant",
+)
+_STAGE_TEXT = {
+    "unaware": "你之前没怎么听说过它",
+    "aware": "你之前见过或听说过它，但还没多想",
+    "mindshare": "你心里对它已经有了一定印象",
+    "consideration": "你之前留意过它，正在心里掂量要不要进一步行动",
+    "converted": "你之前已经决定接受、尝试或采取了正向行动",
+    "advocate": "你之前对它挺认可，甚至愿意推荐给身边人",
+    "resistant": "你之前对它已经有明显抵触或反感",
+}
 _VALENCE_TEXT = {
     -2: "你原本对它很反感",
     -1: "你原本对它有些不满或怀疑",
@@ -53,6 +84,28 @@ def render_prior_attitude(att: dict | None) -> dict | None:
     }
 
 
+def render_mindshare_context(ms: dict | None) -> str | None:
+    """把对象级心智状态转成自然的口语提示，用于后续波次或触发时刻的因果延续。"""
+    if ms is None or ms.get("stage") == "unaware":
+        return None
+    stage = ms["stage"]
+    parts = [_STAGE_TEXT.get(stage, "你之前听说过它")]
+    fam = float(ms.get("familiarity", 0.0))
+    if fam >= 0.7:
+        parts.append("对它已经比较熟悉")
+    elif fam >= 0.35:
+        parts.append("对它有点印象")
+    trust = float(ms.get("trust", 0.0))
+    if trust >= 0.4:
+        parts.append("整体比较信得过")
+    elif trust <= -0.4:
+        parts.append("整体不太信任")
+    imps = [str(x).strip() for x in (ms.get("impressions") or []) if str(x).strip()]
+    if imps:
+        parts.append("记住的主要印象是：" + "；".join(imps[-3:]))
+    return "，".join(parts) + "。"
+
+
 class MemoryStore:
     """基于本地目录的只追加记忆与世界线存储。"""
 
@@ -62,6 +115,7 @@ class MemoryStore:
         self._worlds_path = self.dir / "worlds.json"
         self._memories_path = self.dir / "memories.jsonl"
         self._attitudes_path = self.dir / "attitudes.jsonl"
+        self._mindshare_path = self.dir / "mindshare.jsonl"
         schema = json.loads((root / "schemas" / "memory_item.schema.json").read_text(encoding="utf-8"))
         self._validator = Draft202012Validator(schema)
         if not self._worlds_path.is_file():
@@ -317,6 +371,88 @@ class MemoryStore:
         matches.sort(key=lambda r: (r["occurred_on"], r["seq"]))
         return matches[-1]
 
+    def record_mindshare(
+        self,
+        *,
+        persona_id: str,
+        world_id: str,
+        obj: str,
+        stage: str,
+        familiarity: float,
+        trust: float,
+        occurred_on: str,
+        object_label: str | None = None,
+        impressions: list[str] | None = None,
+        causes: list[dict] | None = None,
+        step: int | None = None,
+    ) -> dict:
+        info = self.world_info(world_id)
+        if info["status"] != "active":
+            raise ValueError(f"世界线 {world_id} 已封存，不能写入心智状态")
+        if stage not in MINDSHARE_STAGES:
+            raise ValueError(f"未知心智阶段：{stage}，允许值：{MINDSHARE_STAGES}")
+        dedup_imps: list[str] = []
+        for imp in impressions or []:
+            s = str(imp).strip()
+            if s and s not in dedup_imps:
+                dedup_imps.append(s)
+        seq = self._alloc_seq()
+        row = {
+            "persona_id": persona_id,
+            "world_id": world_id,
+            "seq": seq,
+            "object": obj,
+            "object_label": object_label or obj.split(":", 1)[-1],
+            "stage": stage,
+            "familiarity": round(max(0.0, min(1.0, float(familiarity))), 4),
+            "trust": round(max(-1.0, min(1.0, float(trust))), 4),
+            "occurred_on": str(occurred_on)[:10],
+            "impressions": dedup_imps[-5:],
+            "causes": list(causes or []),
+            "step": step,
+        }
+        self._append_jsonl(self._mindshare_path, row)
+        return row
+
+    def mindshare_history(
+        self,
+        persona_id: str,
+        world_id: str,
+        obj: str,
+        *,
+        as_of_date: str | None = None,
+        at_seq: int | None = None,
+    ) -> list[dict]:
+        bounds = self._lineage(world_id, at_seq=at_seq)
+        cutoff = _parse_date(as_of_date) if as_of_date is not None else None
+        matches = []
+        for row in self._read_jsonl(self._mindshare_path):
+            if row["persona_id"] != persona_id or row["object"] != obj:
+                continue
+            wid = row["world_id"]
+            if wid not in bounds:
+                continue
+            limit = bounds[wid]
+            if limit is not None and row["seq"] > limit:
+                continue
+            if cutoff is not None and _parse_date(row["occurred_on"]) > cutoff:
+                continue
+            matches.append(row)
+        matches.sort(key=lambda r: (r["occurred_on"], r["seq"]))
+        return matches
+
+    def get_mindshare(
+        self,
+        persona_id: str,
+        world_id: str,
+        obj: str,
+        *,
+        as_of_date: str | None = None,
+        at_seq: int | None = None,
+    ) -> dict | None:
+        hist = self.mindshare_history(persona_id, world_id, obj, as_of_date=as_of_date, at_seq=at_seq)
+        return hist[-1] if hist else None
+
     def commit_branch(
         self,
         branch_id: str,
@@ -403,5 +539,27 @@ class MemoryStore:
                 )
             )
 
+        branch_ms = [m for m in self._read_jsonl(self._mindshare_path) if m["world_id"] == branch_id]
+        latest_ms: dict[tuple[str, str], dict] = {}
+        for m in branch_ms:
+            latest_ms[(m["persona_id"], m["object"])] = m
+        committed_mindshare = []
+        for (pid, obj), m in sorted(latest_ms.items()):
+            committed_mindshare.append(
+                self.record_mindshare(
+                    persona_id=pid,
+                    world_id=target_world,
+                    obj=obj,
+                    object_label=m.get("object_label"),
+                    stage=m["stage"],
+                    familiarity=m["familiarity"],
+                    trust=m["trust"],
+                    occurred_on=occurred_on or m["occurred_on"],
+                    impressions=m.get("impressions"),
+                    causes=[{"type": "committed_branch", "branch_id": branch_id, "source_seq": m["seq"]}],
+                    step=m.get("step"),
+                )
+            )
+
         self.archive_world(branch_id)
-        return {"memories": committed_memories, "attitudes": committed_attitudes}
+        return {"memories": committed_memories, "attitudes": committed_attitudes, "mindshare": committed_mindshare}

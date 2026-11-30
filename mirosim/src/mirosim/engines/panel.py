@@ -22,7 +22,7 @@ from mirosim.core.gateway import Gateway, Stopped
 from mirosim.core.rng import u01
 from mirosim.experiment.sampling import draw_sample
 from mirosim.persona.behavior import hard_params
-from mirosim.persona.memory import BASE_WORLD, MemoryStore, render_prior_attitude
+from mirosim.persona.memory import BASE_WORLD, MemoryStore, object_key_for_pack, render_prior_attitude
 from mirosim.persona.render import load_template, system_prompt
 
 K_EXPOSURE = 2.0   # docs/03 §3 的归一化系数
@@ -117,16 +117,29 @@ def exposure(seed: int, persona: dict, replicate: int, mode: str, plan: list[dic
 
 
 def user_prompt(template, stimulus: dict, variant: dict, channel: str | None, channel_cfg: dict, spec: dict,
-                max_chars: int, *, memories: list[dict] | None = None, prior_attitude: dict | None = None) -> str:
+                max_chars: int, *, memories: list[dict] | None = None, prior_attitude: dict | None = None,
+                peer_signal: str | None = None, variant_override: str | None = None,
+                channel_phrase_override: str | None = None) -> str:
     """版本的编号、标签、角色不进提示词：安慰剂的提示词必须与其对应版本逐字相同。"""
-    content = (variant.get("renderings") or {}).get(channel, variant["content"]) if channel else variant["content"]
+    if variant_override is not None:
+        content = variant_override
+    else:
+        content = (variant.get("renderings") or {}).get(channel, variant["content"]) if channel else variant["content"]
     # 刺激物原文在收拾完模板空行之后才填入：原文里的空行是刺激物的一部分，不能动
     slots = {"\x00background\x00": stimulus["context"]["background"].strip(), "\x00variant\x00": content.strip()}
+    if peer_signal is not None:
+        slots["\x00peer\x00"] = peer_signal.strip()
+    channel_phrase = (
+        channel_phrase_override
+        if channel_phrase_override is not None
+        else (f"在「{channel_cfg.get(channel, channel)}」" if channel else "")
+    )
     text = template.render(
         as_of_date=str(stimulus["context"]["as_of_date"]),
-        memories=memories or [], prior_attitude=prior_attitude, peer_signal=None,
+        memories=memories or [], prior_attitude=prior_attitude,
+        peer_signal="\x00peer\x00" if peer_signal is not None else None,
         background="\x00background\x00",
-        channel_phrase=f"在「{channel_cfg.get(channel, channel)}」" if channel else "",
+        channel_phrase=channel_phrase,
         variant_content="\x00variant\x00",
         measures=[{"id": mid, "q": m["q"], "format_hint": format_hint(m)} for mid, m in spec["measures"].items()],
         behavior_options=spec["behavior_labels"],
@@ -330,7 +343,7 @@ def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway:
         fork_seq = prior_seq if prior_seq is not None else store.current_seq()
         as_of = str(s["context"]["as_of_date"])
         top_k = int(x["memory"].get("top_k", 5))
-        primary_obj = f"{x['pack']}:{s['stimulus_id']}"
+        primary_obj = object_key_for_pack(x["pack"], s["stimulus_id"])
         query_objects = [primary_obj]
         for p in personas:
             pid = p["persona_id"]

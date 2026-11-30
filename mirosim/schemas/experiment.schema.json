@@ -135,6 +135,40 @@
           "description": "仅 diffusion：传播步数",
           "minimum": 1
         },
+        "fanout": {
+          "type": "integer",
+          "description": "仅 diffusion：单人单步最多转述人数，缺省 3",
+          "minimum": 1
+        },
+        "triggers": {
+          "type": "array",
+          "description": "仅 diffusion：在指定步注入的波次刺激或触发事件（如大促、政策生效节点），检验前期心智沉淀对最终转化的因果作用",
+          "items": {
+            "type": "object",
+            "required": ["step", "trigger_id", "content"],
+            "additionalProperties": false,
+            "properties": {
+              "step": {"type": "integer", "minimum": 1},
+              "trigger_id": {"type": "string", "minLength": 1},
+              "label": {"type": "string"},
+              "content": {"type": "string", "minLength": 1},
+              "exposure": {"enum": ["all", "aware_only", "natural"]},
+              "channel": {"type": "string"},
+              "channel_plan": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["channel", "reach"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "channel": {"type": "string"},
+                    "reach": {"type": "number", "minimum": 0, "maximum": 1}
+                  }
+                }
+              }
+            }
+          }
+        },
         "baseline": {
           "type": "boolean",
           "description": "品牌包：是否先做一次不含刺激物的基线调用（版本 BASE），取得事前态度。档案里已有态度的人物跳过。"

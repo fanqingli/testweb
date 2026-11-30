@@ -25,6 +25,7 @@ from mirosim.core.manifest import ManifestMismatch
 from mirosim.core.openai_backend import BackendError, from_tier
 from mirosim.experiment.model_pool import assign_models
 from mirosim.experiment.sampling import segment_of
+from mirosim.engines.diffusion import run_diffusion
 from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.persona.probe import load_probes, run_probes, score
@@ -47,6 +48,19 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--models", type=Path, default=ROOT / "config" / "model_tiers.yaml",
                      help="模型配置文件，缺省为 config/model_tiers.yaml")
     run.add_argument("--memory", type=Path, default=None, help="可选：长期记忆目录，按世界线与 as_of_date 只读检索")
+    diff = sub.add_parser("run-diffusion", help="跑一次多步传播与因果心智推演实验")
+    diff.add_argument("--experiment", required=True, type=Path)
+    diff.add_argument("--personas", required=True, type=Path)
+    diff.add_argument("--out", required=True, type=Path)
+    diff.add_argument("--steps", type=int, default=None, help="覆盖实验配置中的传播步数")
+    diff.add_argument("--fanout", type=int, default=None, help="覆盖单人单步最多转述人数")
+    diff.add_argument("--triggers", type=Path, default=None, help="可选：YAML/JSON 触发事件文件（波次刺激或转化节点）")
+    diff.add_argument("--replay", action="store_true", help="只读录制，不发调用")
+    diff.add_argument("--backend", choices=["mock", "openai"], default="mock")
+    diff.add_argument("--concurrency", type=int, default=1)
+    diff.add_argument("--rpm", type=float, default=None)
+    diff.add_argument("--models", type=Path, default=ROOT / "config" / "model_tiers.yaml")
+    diff.add_argument("--memory", type=Path, default=None, help="可选：长期记忆目录（只读基线，分支演化写入沙盒）")
     con = sub.add_parser("contrast", help="对一次运行做配对比较")
     con.add_argument("--run", required=True, type=Path)
     con.add_argument("--experiment", required=True, type=Path)
@@ -346,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     x = yaml.safe_load(args.experiment.read_text(encoding="utf-8"))
-    if args.cmd == "run-panel":
+    if args.cmd in ("run-panel", "run-diffusion"):
         if args.concurrency < 1 or (args.rpm is not None and args.rpm <= 0):
             ap.error("--concurrency 至少为 1，--rpm 必须大于 0")
         pool_members = x["models"].get("persona_pool")
@@ -402,9 +416,26 @@ def main(argv: list[str] | None = None) -> int:
                               max_calls=budget["max_calls"], max_input_tokens=budget.get("max_input_tokens"),
                               max_output_tokens=budget.get("max_output_tokens"), requests_per_minute=args.rpm)
         try:
-            result = run_panel(args.experiment, args.personas, args.out, gateway, concurrency=args.concurrency,
-                               memory_dir=args.memory)
-        except ManifestMismatch as e:
+            if args.cmd == "run-panel":
+                result = run_panel(args.experiment, args.personas, args.out, gateway, concurrency=args.concurrency,
+                                   memory_dir=args.memory)
+            else:
+                triggers_override = None
+                if args.triggers is not None:
+                    raw_tr = yaml.safe_load(args.triggers.read_text(encoding="utf-8"))
+                    triggers_override = raw_tr["triggers"] if isinstance(raw_tr, dict) and "triggers" in raw_tr else list(raw_tr)
+                result = run_diffusion(
+                    args.experiment,
+                    args.personas,
+                    args.out,
+                    gateway,
+                    concurrency=args.concurrency,
+                    memory_dir=args.memory,
+                    steps_override=args.steps,
+                    fanout_override=args.fanout,
+                    triggers_override=triggers_override,
+                )
+        except (ManifestMismatch, ValueError) as e:
             print(f"错误：{e}", file=sys.stderr)
             return 2
         except (BackendError, BudgetExceeded, Stopped) as e:
