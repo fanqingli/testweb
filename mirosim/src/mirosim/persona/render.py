@@ -19,6 +19,39 @@ def load_template(root: Path, name: str) -> jinja2.Template:
     return _ENV.from_string(found.group(1))
 
 
+_SINGLE_CITY_REGIONS = {"shanghai"}
+
+
+def _location_text(identity: dict, text_cfg: dict) -> str:
+    tier = text_cfg["region_tier"][identity["region_tier"]]
+    regions = text_cfg.get("region", {})
+    home_code = identity.get("home_region")
+    res_code = identity.get("residence_region")
+    home = regions[home_code] if home_code else None
+    residence = regions[res_code] if res_code else None
+    if residence:
+        place = residence if res_code in _SINGLE_CITY_REGIONS else f"{residence}的{tier}"
+        if home:
+            if home == residence:
+                return f"老家{home}，现居{residence}" if res_code in _SINGLE_CITY_REGIONS else f"老家{home}，现居{tier}"
+            return f"老家{home}，现在在{place}生活"
+        return f"现在在{place}生活"
+    if home:
+        return f"老家{home}，住在{tier}"
+    return f"住在{tier}"
+
+
+def _intensity_text(expression: dict) -> str:
+    val = expression.get("expression_intensity")
+    if val is None:
+        return ""
+    if val <= 0.3:
+        return "平时说话比较含蓄，不满多半憋在心里或点到为止"
+    if val >= 0.7:
+        return "平时说话很直，心里怎么想嘴上就怎么说，不太藏着掖着"
+    return ""
+
+
 def system_prompt(template: jinja2.Template, persona: dict, behavior_cfg: dict, text_cfg: dict, as_of_date) -> str:
     """同一人物、同一时间锚点下逐字节不变。四字母类型不进提示词，只给由轴分值渲染的行为描述。"""
     identity, psyche, situation = persona["identity"], persona["psyche"], persona["situation"]
@@ -39,7 +72,7 @@ def system_prompt(template: jinja2.Template, persona: dict, behavior_cfg: dict, 
         age=int(str(as_of_date)[:4]) - identity["birth_year"],  # 用刺激物的时间锚点，不用系统当前日期
         gender_text=text_cfg["gender"][identity["gender"]],
         education_text=text_cfg["education"][identity["education"]],
-        region_text=text_cfg["region_tier"][identity["region_tier"]],
+        location_text=_location_text(identity, text_cfg),
         household_text=household_text,
         occupation_text=f"{job['title']}（{employment}）" if employment else job["title"],
         years=job.get("years"),
@@ -48,8 +81,10 @@ def system_prompt(template: jinja2.Template, persona: dict, behavior_cfg: dict, 
         stakes=situation.get("stakes", []),
         constraints=situation.get("constraints", []),
         soft_lines=soft_text(persona, behavior_cfg),
+        motive_text=text_cfg["motive_type"][psyche["motive_type"]],
         values_text="、".join(text_cfg["values"][v] for v in psyche["values_top3"]),
         language_style=psyche["expression"]["language_style"],
+        intensity_text=_intensity_text(psyche["expression"]),
         catchphrase=psyche["expression"].get("catchphrase"),
         knows_text="；".join(bounds.get("knows", [])) or "自己日常接触到的事",
         does_not_know_text="；".join(bounds.get("does_not_know", [])) or "自己日常接触不到的事",

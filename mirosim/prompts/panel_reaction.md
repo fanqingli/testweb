@@ -25,7 +25,7 @@
 1. noticed：这东西你会停下来看吗？true 或 false。跟你没关系、你平时就不看这类东西的，就是 false。
 2. takeaway：用你自己的话说，它讲的是什么。只写你看懂的部分，看岔了也照你看到的写。noticed 为 false 时写你扫一眼的印象，可以为空。
 3. inner_reaction：你心里第一下的念头。这是不会说出口的那句。
-4. answers：逐项回答下面的问题。数字题只填数字；拿不准的填 "dk"；标了条件而你不符合的不填。
+4. answers：逐项回答下面的问题，答案要跟上面的 inner_reaction 对得上——不要心里不信或吃亏，嘴上却往中间靠或默认选「有条件支持」。数字题只填数字；拿不准的填 "dk"；标了条件而你不符合的不填。
 {% for m in measures %}   - {{ m.id }}：{{ m.q }} {{ m.format_hint }}
 {% endfor %}5. behavior：接下来你实际最可能做的一件事，从下面选一个代号。说的是你真会做的，不是应该做的。
 {% for k, v in behavior_options.items() %}   - {{ k }}：{{ v }}
