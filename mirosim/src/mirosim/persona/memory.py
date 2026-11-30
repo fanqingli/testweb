@@ -335,9 +335,12 @@ class MemoryStore:
         self.world_info(target_world)
 
         branch_mems = [m for m in self._read_jsonl(self._memories_path) if m["world_id"] == branch_id]
-        branch_ids = {m["memory_id"] for m in branch_mems}
+        by_id = {m["memory_id"]: m for m in branch_mems}
         superseded = {m["supersedes"] for m in branch_mems if m.get("supersedes")}
-        committed_memories = []
+
+        # 先构造全部待提交条目并完成前置校验，避免中途失败留下部分写入
+        pending: list[tuple[dict, dict, str | None]] = []
+        visible_cache: dict[str, set[str]] = {}
         for m in branch_mems:
             if m["memory_id"] in superseded:
                 continue
@@ -346,9 +349,23 @@ class MemoryStore:
                 src["run_id"] = run_id or m["source"]["run_id"]
             if m.get("source", {}).get("response_id"):
                 src["response_id"] = m["source"]["response_id"]
-            # 若分支条目更正的是父/目标世界里的旧记忆，提交时保留 supersedes 链接
-            sup = m.get("supersedes")
-            keep_sup = sup if (sup and sup not in branch_ids) else None
+            # 沿分支内 supersedes 链向上追溯；若最终指向目标世界中的旧记忆，提交时保留该更正链接
+            cur_sup = m.get("supersedes")
+            seen_sup: set[str] = set()
+            while cur_sup and cur_sup in by_id and cur_sup not in seen_sup:
+                seen_sup.add(cur_sup)
+                cur_sup = by_id[cur_sup].get("supersedes")
+            keep_sup = cur_sup if (cur_sup and cur_sup not in by_id) else None
+            if keep_sup is not None:
+                pid = m["persona_id"]
+                if pid not in visible_cache:
+                    visible_cache[pid] = {x["memory_id"] for x in self.visible_memories(pid, target_world)}
+                if keep_sup not in visible_cache[pid]:
+                    raise ValueError(f"supersedes 指向的记忆在目标世界 {target_world} 不可见或已被取代：{keep_sup}")
+            pending.append((m, src, keep_sup))
+
+        committed_memories = []
+        for m, src, keep_sup in pending:
             committed_memories.append(
                 self.append_memory(
                     persona_id=m["persona_id"],

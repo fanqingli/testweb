@@ -143,14 +143,74 @@ def test_panel_injects_retrieved_memories_and_prior_attitude_and_locks_snapshot(
     assert all("未来发生的事件" not in u for u in rider_users)
     assert all("【你原本对「配送时限规定」的看法】" in u and "总觉得最后还是骑手背锅" in u for u in rider_users)
 
-    # 记忆库新增相关条目后，同一输出目录的输入锁会拒绝复用
+    # 基准世界之后新增记忆，原目录回放仍沿用原 memory_fork_seq，可逐字节复现
     store.append_memory(
         persona_id="p_0a31f7", world_id=BASE_WORLD, kind="experience",
         occurred_on="2026-10-01", content="十月站点又加了一条考核扣分。",
         valence=-1, importance=8, objects=["policy:s_delivery_time_limit"],
     )
+    run_panel(
+        EX / "experiment.policy.yaml", EX / "personas", out,
+        Gateway(MockBackend(), out / "recording.jsonl", replay=True), memory_dir=tmp_path / "mem",
+    )
+
+    # 若记忆日期被篡改（即使 memory_id 相同），输入锁必须拒绝复用同一输出目录
+    mem_file = tmp_path / "mem" / "memories.jsonl"
+    mem_file.write_text(mem_file.read_text(encoding="utf-8").replace("2026-09-01", "2026-09-03"), encoding="utf-8")
     with pytest.raises(ManifestMismatch):
         run_panel(
             EX / "experiment.policy.yaml", EX / "personas", out,
             Gateway(MockBackend(), out / "recording.jsonl", replay=True), memory_dir=tmp_path / "mem",
         )
+
+
+def test_commit_branch_chains_supersedes_and_avoids_partial_writes(tmp_path):
+    store = MemoryStore(tmp_path / "mem")
+    orig = store.append_memory(
+        persona_id="p_0a31f7", world_id=BASE_WORLD, kind="experience",
+        occurred_on="2026-05-01", content="旧说法一。",
+        valence=-1, importance=6, objects=["policy:s_delivery_time_limit"],
+    )
+    store.fork_world("w_chain", parent=BASE_WORLD)
+    step1 = store.append_memory(
+        persona_id="p_0a31f7", world_id="w_chain", kind="experience",
+        occurred_on="2026-06-01", content="分支第一次更正。",
+        valence=0, importance=6, objects=["policy:s_delivery_time_limit"], supersedes=orig["memory_id"],
+    )
+    store.append_memory(
+        persona_id="p_0a31f7", world_id="w_chain", kind="experience",
+        occurred_on="2026-06-02", content="分支第二次更正。",
+        valence=1, importance=7, objects=["policy:s_delivery_time_limit"], supersedes=step1["memory_id"],
+    )
+    store.commit_branch("w_chain")
+    vis = store.visible_memories("p_0a31f7", BASE_WORLD)
+    assert [m["content"] for m in vis] == ["分支第二次更正。"]
+
+    # 若目标世界已先取代了某条记忆，分支再提交同一更正必须整批失败且不留部分写入
+    base2 = store.append_memory(
+        persona_id="p_7c20de", world_id=BASE_WORLD, kind="experience",
+        occurred_on="2026-07-01", content="待冲突条目。",
+        valence=0, importance=5, objects=["policy:s_delivery_time_limit"],
+    )
+    store.fork_world("w_conflict", parent=BASE_WORLD)
+    # 基准世界先更正了 base2
+    store.append_memory(
+        persona_id="p_7c20de", world_id=BASE_WORLD, kind="experience",
+        occurred_on="2026-07-02", content="基准世界已先更正。",
+        valence=1, importance=5, objects=["policy:s_delivery_time_limit"], supersedes=base2["memory_id"],
+    )
+    # 分支先写一条普通记忆，再写一条冲突更正
+    store.append_memory(
+        persona_id="p_7c20de", world_id="w_conflict", kind="experience",
+        occurred_on="2026-07-03", content="不该被部分提交的条目。",
+        valence=0, importance=5, objects=["policy:s_delivery_time_limit"],
+    )
+    store.append_memory(
+        persona_id="p_7c20de", world_id="w_conflict", kind="experience",
+        occurred_on="2026-07-04", content="冲突更正。",
+        valence=-1, importance=5, objects=["policy:s_delivery_time_limit"], supersedes=base2["memory_id"],
+    )
+    before = store.visible_memories("p_7c20de", BASE_WORLD)
+    with pytest.raises(ValueError, match="不可见或已被取代"):
+        store.commit_branch("w_conflict")
+    assert store.visible_memories("p_7c20de", BASE_WORLD) == before

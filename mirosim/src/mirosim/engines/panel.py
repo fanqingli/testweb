@@ -320,7 +320,14 @@ def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway:
     if memory_dir is not None and x.get("memory", {}).get("read"):
         store = MemoryStore(memory_dir, root=root)
         base_world = x["population"].get("base_world", BASE_WORLD)
-        fork_seq = store.current_seq()
+        # 续跑或回放时沿用原清单记录的 fork_seq，保证基准世界之后新增的记忆不破坏旧运行复现
+        existing_manifest = out_dir / "manifest.json"
+        prior_seq = None
+        if existing_manifest.is_file():
+            prev_inputs = json.loads(existing_manifest.read_text(encoding="utf-8")).get("inputs", {})
+            if prev_inputs.get("memory_base_world") == base_world and isinstance(prev_inputs.get("memory_fork_seq"), int):
+                prior_seq = prev_inputs["memory_fork_seq"]
+        fork_seq = prior_seq if prior_seq is not None else store.current_seq()
         as_of = str(s["context"]["as_of_date"])
         top_k = int(x["memory"].get("top_k", 5))
         primary_obj = f"{x['pack']}:{s['stimulus_id']}"
@@ -334,8 +341,12 @@ def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway:
             att = store.get_attitude(pid, base_world, primary_obj, as_of_date=as_of, at_seq=fork_seq)
             persona_priors[pid] = render_prior_attitude(att)
         locked["inputs"]["memory_base_world"] = base_world
+        locked["inputs"]["memory_fork_seq"] = fork_seq
         locked["inputs"]["memory_snapshot_hash"] = manifest.sha_json({
-            "memories": {pid: [m["memory_id"] for m in ms] for pid, ms in sorted(persona_memories.items())},
+            "memories": {
+                pid: [(m["memory_id"], m["occurred_on"], m["content"]) for m in ms]
+                for pid, ms in sorted(persona_memories.items())
+            },
             "priors": {pid: pr for pid, pr in sorted(persona_priors.items())},
         })
 
