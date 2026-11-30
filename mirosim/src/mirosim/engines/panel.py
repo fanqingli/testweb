@@ -117,16 +117,29 @@ def exposure(seed: int, persona: dict, replicate: int, mode: str, plan: list[dic
 
 
 def user_prompt(template, stimulus: dict, variant: dict, channel: str | None, channel_cfg: dict, spec: dict,
-                max_chars: int, *, memories: list[dict] | None = None, prior_attitude: dict | None = None) -> str:
+                max_chars: int, *, memories: list[dict] | None = None, prior_attitude: dict | None = None,
+                peer_signal: str | None = None, variant_override: str | None = None,
+                channel_phrase_override: str | None = None) -> str:
     """版本的编号、标签、角色不进提示词：安慰剂的提示词必须与其对应版本逐字相同。"""
-    content = (variant.get("renderings") or {}).get(channel, variant["content"]) if channel else variant["content"]
+    if variant_override is not None:
+        content = variant_override
+    else:
+        content = (variant.get("renderings") or {}).get(channel, variant["content"]) if channel else variant["content"]
     # 刺激物原文在收拾完模板空行之后才填入：原文里的空行是刺激物的一部分，不能动
     slots = {"\x00background\x00": stimulus["context"]["background"].strip(), "\x00variant\x00": content.strip()}
+    if peer_signal is not None:
+        slots["\x00peer\x00"] = peer_signal.strip()
+    channel_phrase = (
+        channel_phrase_override
+        if channel_phrase_override is not None
+        else (f"在「{channel_cfg.get(channel, channel)}」" if channel else "")
+    )
     text = template.render(
         as_of_date=str(stimulus["context"]["as_of_date"]),
-        memories=memories or [], prior_attitude=prior_attitude, peer_signal=None,
+        memories=memories or [], prior_attitude=prior_attitude,
+        peer_signal="\x00peer\x00" if peer_signal is not None else None,
         background="\x00background\x00",
-        channel_phrase=f"在「{channel_cfg.get(channel, channel)}」" if channel else "",
+        channel_phrase=channel_phrase,
         variant_content="\x00variant\x00",
         measures=[{"id": mid, "q": m["q"], "format_hint": format_hint(m)} for mid, m in spec["measures"].items()],
         behavior_options=spec["behavior_labels"],
