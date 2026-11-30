@@ -99,6 +99,15 @@ DEFAULT_CODEBOOKS: dict[str, list[dict]] = {
 }
 
 _NEGATIVE_DRIFT_CUES = ("取消", "全罚", "彻底", "骗局", "跑路", "肯定涨价", "全停", "倒闭", "必亏", "坑人")
+_POLARITY_REVERSALS = (
+    ("免罚", ("罚款", "必罚", "照罚", "照样罚", "扣钱", "罚钱")),
+    ("不罚", ("罚款", "必罚", "照罚", "罚钱")),
+    ("不扣", ("扣钱", "照扣", "照样扣")),
+    ("不涨价", ("涨价", "加价")),
+    ("免费", ("收费", "加钱")),
+    ("过渡期", ("立刻执行", "马上执行", "直接罚")),
+)
+_ENUM_ANSWER_VALUES = frozenset({"support", "conditional", "oppose", "indifferent", "dk", "yes", "no", "none"})
 _STOP_RE = re.compile(r"[\s,，。、；;：:？?！!（）()「」\"'【】\[\]\-—…]+")
 
 
@@ -116,24 +125,36 @@ def verify_evidence(text: str, evidence: str | None) -> bool:
     return bool(ev) and (ev in text)
 
 
-def _extract_response_text(rec: dict, fields: tuple[str, ...] = ("reasons", "quote", "takeaway")) -> str:
+def _extract_response_segments(
+    rec: dict,
+    fields: tuple[str, ...] = ("reasons", "quote", "takeaway", "open_answers"),
+) -> list[str]:
+    """按原始字段独立提取文本片段，避免证据摘录跨字段拼接。"""
     pl = rec.get("payload") or {}
-    parts: list[str] = []
+    segs: list[str] = []
     for f in fields:
         if f == "reasons":
             for r in pl.get("reasons") or []:
                 s = str(r).strip()
                 if s:
-                    parts.append(s)
+                    segs.append(s)
+        elif f == "open_answers":
+            for val in (pl.get("answers") or {}).values():
+                if isinstance(val, str):
+                    s = val.strip()
+                    if s and s.lower() not in _ENUM_ANSWER_VALUES:
+                        segs.append(s)
         elif f in ("quote", "takeaway", "inner_reaction"):
             s = str(pl.get(f) or "").strip()
             if s:
-                parts.append(s)
+                segs.append(s)
         else:
             val = (pl.get("answers") or {}).get(f)
-            if isinstance(val, str) and val.strip() and val != "dk":
-                parts.append(val.strip())
-    return "；".join(parts)
+            if isinstance(val, str):
+                s = val.strip()
+                if s and s.lower() not in _ENUM_ANSWER_VALUES:
+                    segs.append(s)
+    return segs
 
 
 def _snippet_around(text: str, kw: str, radius: int = 12) -> str:
@@ -166,28 +187,41 @@ def code_texts_offline(
     rejected_evidence = 0
 
     for item in items:
-        text = str(item.get("text") or "").strip()
+        raw_segs = item.get("segments")
+        if raw_segs is not None:
+            segs = [str(s).strip() for s in raw_segs if str(s).strip()]
+        else:
+            t = str(item.get("text") or "").strip()
+            segs = [t] if t else []
+
         hits: list[dict] = []
-        if not text:
+        if not segs:
             hits.append({"theme_id": "none", "evidence": ""})
         else:
             scored: list[tuple[int, str, str]] = []
             for entry in codebook:
                 tid = entry["theme_id"]
                 kws = [k for k in (entry.get("keywords") or []) if k]
-                matched = [k for k in kws if k in text]
-                if matched:
-                    ev = _snippet_around(text, matched[0])
-                    if verify_evidence(text, ev):
-                        scored.append((len(matched), tid, ev))
-                    else:
-                        rejected_evidence += 1
+                matched_kws: set[str] = set()
+                first_ev = ""
+                for seg in segs:
+                    for k in kws:
+                        if k in seg:
+                            matched_kws.add(k)
+                            if not first_ev:
+                                cand = _snippet_around(seg, k)
+                                if verify_evidence(seg, cand):
+                                    first_ev = cand
+                                else:
+                                    rejected_evidence += 1
+                if matched_kws and first_ev:
+                    scored.append((len(matched_kws), tid, first_ev))
             scored.sort(key=lambda t: (-t[0], t[1]))
             for _, tid, ev in scored[:max_themes_per_item]:
                 if tid in valid_ids:
                     hits.append({"theme_id": tid, "evidence": ev})
             if not hits:
-                ev = text[:24]
+                ev = segs[0][:24]
                 hits.append({"theme_id": "other", "evidence": ev})
 
         for h in hits:
@@ -306,7 +340,7 @@ def code_responses(
     pack: str,
     *,
     codebook: list[dict] | None = None,
-    fields: tuple[str, ...] = ("reasons", "quote", "takeaway"),
+    fields: tuple[str, ...] = ("reasons", "quote", "takeaway", "open_answers"),
 ) -> dict:
     """对 panel/diffusion 的有效反应做主题编码，返回整体与分版本汇总。"""
     cb = get_codebook(pack, codebook)
@@ -314,12 +348,13 @@ def code_responses(
     for r in responses:
         if not (r.get("valid") and (r.get("payload") or {}).get("noticed")):
             continue
-        text = _extract_response_text(r, fields=fields)
+        segs = _extract_response_segments(r, fields=fields)
         items.append({
             "item_id": r["response_id"],
             "persona_id": r["persona_id"],
             "variant_id": r["variant_id"],
-            "text": text,
+            "segments": segs,
+            "text": "；".join(segs),
         })
     overall = code_texts_offline(items, cb)
     by_variant: dict[str, dict] = {}
@@ -375,7 +410,14 @@ def assess_propagation_drift(
                 overlap = len(src_bg & sh_bg) / len(sh_bg) if (src_bg and sh_bg) else 0.0
                 fidelities.append(overlap)
                 neg_cue = next((cue for cue in _NEGATIVE_DRIFT_CUES if cue in sh and cue not in src_text), None)
-                is_drifted = (overlap < fidelity_threshold) or (neg_cue is not None)
+                rev_cue = None
+                for pos_phrase, neg_phrases in _POLARITY_REVERSALS:
+                    if pos_phrase in src_text and pos_phrase not in sh:
+                        hit = next((np for np in neg_phrases if np in sh), None)
+                        if hit:
+                            rev_cue = f"polarity_reversal:{pos_phrase}->{hit}"
+                            break
+                is_drifted = (overlap < fidelity_threshold) or (neg_cue is not None) or (rev_cue is not None)
                 if is_drifted:
                     drifted_n += 1
                     drifted_examples.append({
@@ -384,7 +426,7 @@ def assess_propagation_drift(
                         "to_persona_id": e["to_persona_id"],
                         "share_text": sh,
                         "fidelity": round(overlap, 4),
-                        "drift_cue": neg_cue or "low_overlap",
+                        "drift_cue": rev_cue or neg_cue or "low_overlap",
                     })
             total_drifted += drifted_n
             total_n += len(st_edges)

@@ -452,7 +452,10 @@ def main(argv: list[str] | None = None) -> int:
         responses = [json.loads(line) for line in (args.run / "responses.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
         stimulus = yaml.safe_load((ROOT / x["stimulus"]).read_text(encoding="utf-8"))
         members = [json.loads(line) for line in (args.run / "sample.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
-        summary = json.loads((args.run / "summary.json").read_text(encoding="utf-8"))
+        summary_path = args.run / "summary.json"
+        if not summary_path.is_file() and (args.run / "diffusion_summary.json").is_file():
+            summary_path = args.run / "diffusion_summary.json"
+        summary = json.loads(summary_path.read_text(encoding="utf-8"))
         measures_cfg = yaml.safe_load((ROOT / "config" / "measures.yaml").read_text(encoding="utf-8"))
         if args.measure not in measures_cfg[x["pack"]]["measures"]:
             print(f"错误：场景包 {x['pack']} 中没有量表项 {args.measure}", file=sys.stderr)

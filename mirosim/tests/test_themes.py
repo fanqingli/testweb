@@ -147,3 +147,76 @@ def test_report_includes_themes_and_drift_and_cli_themes(tmp_path):
     doc = json.loads(out_json.read_text(encoding="utf-8"))
     assert doc["themes"]["overall"]["n_items"] == 1
     assert doc["propagation_drift"]["total_share_edges"] == 1
+
+
+def test_open_answers_included_and_evidence_never_splices_fields():
+    """开放题 answers（如 pol_worry）被编码，且 evidence 严格来自单一原始字段不跨字段拼接。"""
+    rec = {
+        "response_id": "r_open", "persona_id": "p1", "variant_id": "A", "valid": True,
+        "payload": {
+            "noticed": True,
+            "takeaway": "新规草案",
+            "reasons": ["先看看"],
+            "quote": "没太大感觉",
+            "answers": {
+                "pol_stance": "conditional",
+                "pol_worry": "最担心社保和扣钱落到自己头上",
+            },
+        },
+    }
+    res = code_responses([rec], "policy")
+    hits = res["overall"]["items"][0]["themes"]
+    tids = {h["theme_id"] for h in hits}
+    assert "income_cost" in tids
+    orig_fields = ["新规草案", "先看看", "没太大感觉", "最担心社保和扣钱落到自己头上"]
+    for h in hits:
+        assert any(h["evidence"] in f for f in orig_fields)
+
+
+def test_polarity_reversal_detected_even_with_high_bigram_overlap():
+    stimulus = {
+        "variants": [
+            {"variant_id": "A", "content": "平台拟设置六个月过渡期，暴雨等恶劣天气免罚。"}
+        ]
+    }
+    events = [
+        {
+            "event_id": "e_rev", "event_type": "share_edge", "variant_id": "A", "step": 1,
+            "from_persona_id": "p1", "to_persona_id": "p2",
+            "share_text": "平台拟设置六个月过渡期，暴雨等恶劣天气照样罚款。",
+        }
+    ]
+    drift = assess_propagation_drift(stimulus, events)
+    st = drift["by_variant"]["A"]["steps"][0]
+    assert st["drift_rate"] == 1.0
+    assert st["examples"][0]["drift_cue"].startswith("polarity_reversal:")
+
+
+def test_cli_report_accepts_diffusion_summary_json(tmp_path):
+    run_dir = tmp_path / "diff_run"
+    run_dir.mkdir()
+    rec = {
+        "response_id": "r1", "run_id": "run1", "persona_id": "p_0a31f7", "persona_version": 2,
+        "variant_id": "A", "replicate": 1, "exposure": {"exposed": True, "channel": "group_chat", "draw": 0.1},
+        "valid": True, "invalid_reason": None,
+        "payload": {
+            "noticed": True, "takeaway": "过渡期", "inner_reaction": "怕扣钱",
+            "answers": {"pol_fair": 3, "pol_stance": "conditional"},
+            "behavior": "wait", "reasons": ["担心罚款"],
+            "share": {"would_share": False, "to_whom": "", "what": ""},
+            "quote": "先观望。",
+        },
+    }
+    (run_dir / "responses.jsonl").write_text(json.dumps(rec, ensure_ascii=False) + "\n", encoding="utf-8")
+    (run_dir / "sample.jsonl").write_text(
+        json.dumps({"persona_id": "p_0a31f7", "segment_id": "frontline_delivery", "weight": 1.0}) + "\n",
+        encoding="utf-8",
+    )
+    (run_dir / "diffusion_summary.json").write_text(json.dumps({"model_id": "mock-v1"}), encoding="utf-8")
+    out_md = tmp_path / "diff_report.md"
+    rc = cli_main([
+        "report", "--run", str(run_dir), "--experiment", str(EX / "experiment.policy.yaml"),
+        "--measure", "pol_fair", "--out", str(out_md),
+    ])
+    assert rc == 0
+    assert out_md.is_file()
