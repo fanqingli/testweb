@@ -17,7 +17,7 @@ tiers:
   tier-ds-flash:
     use_for: "人物思考模型池：DeepSeek Flash"
     primary:  {provider: deepseek, model_id: deepseek-flash, base_url: https://api.deepseek.com, api_key_env: DS_API_KEY}
-    params:   {temperature: 0.9, top_p: 0.95, max_output_tokens: 2000}
+    params:   {temperature: 0.9, top_p: 0.95, max_output_tokens: 4000}
   tier-kimi:
     use_for: "人物思考模型池：Kimi"
     primary:  {provider: dashscope, model_id: kimi-k2.5, base_url: https://coding.dashscope.aliyuncs.com/v1, api_key_env: OPENAI_API_KEY}

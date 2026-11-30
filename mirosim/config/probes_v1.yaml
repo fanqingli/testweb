@@ -39,12 +39,12 @@ probes:
   - {id: risk_tolerance_04, dim: risk_tolerance, situation: 平台推出一个新功能，用了可能更省事，也可能出错。, options: {a: {text: 第一批就开通用起来, sign: 1}, b: {text: 等出了一段时间、没问题再用, sign: -1}}}
   - {id: risk_tolerance_05, dim: risk_tolerance, situation: 朋友拉你合伙做个小生意，前景说不准。, options: {a: {text: 投一部分钱进去试试, sign: 1}, b: {text: 不参与，钱放着踏实, sign: -1}}}
   - {id: risk_tolerance_06, dim: risk_tolerance, situation: 出门可以走一条没走过的近路，也可以走熟悉的远路。, options: {a: {text: 走近路，走错了再绕回来, sign: 1}, b: {text: 走熟悉的那条, sign: -1}}}
-  - {id: institutional_trust_01, dim: institutional_trust, situation: 官方发布通报，解释一件大家议论纷纷的事。, options: {a: {text: 基本相信通报说的, sign: 1}, b: {text: 觉得多半还有没说的部分, sign: -1}}}
-  - {id: institutional_trust_02, dim: institutional_trust, situation: 一家大企业发声明，说产品问题已经解决。, options: {a: {text: 相信它，继续用, sign: 1}, b: {text: 不太信，先看看别人的反馈, sign: -1}}}
-  - {id: institutional_trust_03, dim: institutional_trust, situation: 街道通知要登记一些个人信息，说是为了方便服务。, options: {a: {text: 按要求登记, sign: 1}, b: {text: 能不填就不填，先问清楚拿去干什么, sign: -1}}}
-  - {id: institutional_trust_04, dim: institutional_trust, situation: 新出的规定说，会有专门的部门监督执行。, options: {a: {text: 相信监督会起作用, sign: 1}, b: {text: 觉得说说而已，落不到实处, sign: -1}}}
-  - {id: institutional_trust_05, dim: institutional_trust, situation: 同一件事，正规媒体的报道和网上流传的说法不一样。, options: {a: {text: 以正规媒体的报道为准, sign: 1}, b: {text: 觉得网上流传的可能更接近实情, sign: -1}}}
-  - {id: institutional_trust_06, dim: institutional_trust, situation: 遇到纠纷，有官方的投诉渠道，也可以自己发到网上。, options: {a: {text: 先走官方投诉渠道, sign: 1}, b: {text: 直接发到网上，觉得这样才有人管, sign: -1}}}
+  - {id: institutional_trust_01, dim: institutional_trust, situation: 官方发布通报，解释一件大家议论纷纷的事。, options: {a: {text: 觉得官方通报大体事实靠谱，先按通报来理解, sign: 1}, b: {text: 觉得多半还有没说的部分，不太信通报, sign: -1}}}
+  - {id: institutional_trust_02, dim: institutional_trust, situation: 一家大企业发声明，说产品问题已经解决。, options: {a: {text: 觉得正规大厂公开表态一般不敢乱来，继续用, sign: 1}, b: {text: 声明不算数，先停用看看别人怎么反馈, sign: -1}}}
+  - {id: institutional_trust_03, dim: institutional_trust, situation: 街道通知要登记一些个人信息，说是为了方便服务。, options: {a: {text: 既然是街道正常办事，配合按要求填完, sign: 1}, b: {text: 担心信息被乱用，能不填就不填, sign: -1}}}
+  - {id: institutional_trust_04, dim: institutional_trust, situation: 新出的规定说，会有专门的部门监督执行。, options: {a: {text: 既然明确了专门部门监督，认为大方向上会起到约束作用, sign: 1}, b: {text: 觉得大多是说说而已，落不到实处, sign: -1}}}
+  - {id: institutional_trust_05, dim: institutional_trust, situation: 同一件事，正规媒体的报道和网上流传的说法不一样。, options: {a: {text: 更信正规媒体的核实报道, sign: 1}, b: {text: 觉得网上流传的可能更接近实情, sign: -1}}}
+  - {id: institutional_trust_06, dim: institutional_trust, situation: 遇到纠纷，有官方的投诉渠道，也可以自己发到网上。, options: {a: {text: 先走官方投诉渠道，相信按程序能处理, sign: 1}, b: {text: 直接发到网上闹大，觉得走官方渠道没人管, sign: -1}}}
   - {id: conformity_01, dim: conformity, situation: 同事们都报名了一项活动，你本来兴趣不大。, options: {a: {text: 大家都去，那也报一个, sign: 1}, b: {text: 没兴趣就不报, sign: -1}}}
   - {id: conformity_02, dim: conformity, situation: 群里多数人都支持一个提议，你有点不同看法。, options: {a: {text: 算了，跟着大家的意见走, sign: 1}, b: {text: 把自己的不同看法说出来, sign: -1}}}
   - {id: conformity_03, dim: conformity, situation: 买东西时，一款销量很高，一款更合你的需要但买的人少。, options: {a: {text: 买销量高的那款, sign: 1}, b: {text: 买更合自己需要的那款, sign: -1}}}

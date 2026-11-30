@@ -183,11 +183,12 @@ def test_assign_models_atomic_replace_preserves_previous_file(tmp_path, monkeypa
 
 def test_model_pool_tiers_work_without_fallback():
     config = yaml.safe_load((ROOT / "config" / "model_tiers.yaml").read_text(encoding="utf-8"))
-    expected = {"ds_flash": "deepseek-flash", "kimi": "kimi-k2.5", "minimax": "MiniMax-M2.5"}
+    expected = {"ds_flash": ("deepseek-flash", 4000), "kimi": ("kimi-k2.5", 2000), "minimax": ("MiniMax-M2.5", 2000)}
     for item in config["persona_pool"]:
         backend = from_tier(config, item["tier"], require_key=False)
-        assert backend.model_id == expected[item["member"]]
-        assert backend.params["max_tokens"] == 2000
+        model_id, max_tokens = expected[item["member"]]
+        assert backend.model_id == model_id
+        assert backend.params["max_tokens"] == max_tokens
 
 
 def test_multi_backend_gateway_uses_member_keys_and_shared_budget(tmp_path):
