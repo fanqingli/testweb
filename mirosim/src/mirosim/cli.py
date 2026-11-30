@@ -19,6 +19,7 @@ import yaml
 
 from mirosim import NOTICE, ROOT
 from mirosim.analysis.contrast import contrast_table
+from mirosim.analysis.report import VALIDITY_LEVELS, render_markdown_report
 from mirosim.core.gateway import BudgetExceeded, Gateway, MockBackend, Stopped
 from mirosim.core.manifest import ManifestMismatch
 from mirosim.core.openai_backend import BackendError, from_tier
@@ -50,6 +51,13 @@ def main(argv: list[str] | None = None) -> int:
     con.add_argument("--experiment", required=True, type=Path)
     con.add_argument("--measure", required=True)
     con.add_argument("--by-model", action="store_true")
+    rep = sub.add_parser("report", help="对一次群体反应运行产出质检与按效度等级裁剪的 Markdown 报告")
+    rep.add_argument("--run", required=True, type=Path)
+    rep.add_argument("--experiment", required=True, type=Path)
+    rep.add_argument("--measure", required=True)
+    rep.add_argument("--validity", choices=VALIDITY_LEVELS, default="L0")
+    rep.add_argument("--out", type=Path, default=None, help="Markdown 报告输出路径；省略则打印到标准输出")
+    rep.add_argument("--json-quality", type=Path, default=None, help="可选：把结构化质检结果写为 JSON")
     skeletons = sub.add_parser("skeletons", help="按人群框架抽取人物骨架")
     skeletons.add_argument("--frame", required=True, type=Path)
     skeletons.add_argument("--personas", required=True, type=Path)
@@ -401,6 +409,31 @@ def main(argv: list[str] | None = None) -> int:
             print(f"中断：{e}\n已完成的 {gateway.recorded_calls} 次调用留在录制里，原样重跑会从断点接着做，不重复计费。", file=sys.stderr)
             return 1
         result["live_calls"], result["usage"] = gateway.live_calls, gateway.usage
+    elif args.cmd == "report":
+        responses = [json.loads(line) for line in (args.run / "responses.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+        stimulus = yaml.safe_load((ROOT / x["stimulus"]).read_text(encoding="utf-8"))
+        members = [json.loads(line) for line in (args.run / "sample.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+        summary = json.loads((args.run / "summary.json").read_text(encoding="utf-8"))
+        measures_cfg = yaml.safe_load((ROOT / "config" / "measures.yaml").read_text(encoding="utf-8"))
+        if args.measure not in measures_cfg[x["pack"]]["measures"]:
+            print(f"错误：场景包 {x['pack']} 中没有量表项 {args.measure}", file=sys.stderr)
+            return 2
+        md, quality = render_markdown_report(
+            x, stimulus, summary, responses, members, measures_cfg,
+            primary_measure=args.measure, validity_level=args.validity,
+        )
+        if args.json_quality is not None:
+            args.json_quality.parent.mkdir(parents=True, exist_ok=True)
+            args.json_quality.write_text(json.dumps({**quality, "notice": NOTICE}, ensure_ascii=False, indent=2), encoding="utf-8")
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(md, encoding="utf-8")
+        else:
+            print(md)
+        mock_models = [model["model_id"] for model in summary.get("models", {}).values()]
+        if summary.get("model_id") == MockBackend.model_id or any(model.startswith("mock:") for model in mock_models):
+            print(MOCK_WARNING, file=sys.stderr)
+        return 0
     else:
         responses = [json.loads(line) for line in (args.run / "responses.jsonl").read_text(encoding="utf-8").splitlines()]
         stimulus = yaml.safe_load((ROOT / x["stimulus"]).read_text(encoding="utf-8"))
