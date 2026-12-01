@@ -53,7 +53,8 @@ def _normalized_entropy(values: list[str]) -> float:
     total = len(values)
     h = -sum((c / total) * math.log(c / total) for c in counts.values() if c > 0)
     max_h = math.log(len(VALID_STANCES))
-    return round(h / max_h, 4) if max_h > 0 else 0.0
+    val = round(h / max_h, 4) if max_h > 0 else 0.0
+    return 0.0 if val == 0 else val
 
 
 def select_deliberation_participants(
@@ -268,6 +269,30 @@ def run_deliberation(
     if not participants:
         raise ValueError("人物库为空，无法启动研讨")
 
+    pool_members = x.get("models", {}).get("persona_pool")
+    assignments: dict[str, str] = {}
+    if pool_members is not None:
+        assignment_path = Path(personas_dir) / "model_assignment.json"
+        if not assignment_path.is_file():
+            raise ValueError(f"{assignment_path} 不存在；请先运行 mirosim assign-models")
+        assignment_doc = json.loads(assignment_path.read_text(encoding="utf-8"))
+        if (
+            not isinstance(assignment_doc, dict)
+            or assignment_doc.get("version") != 1
+            or not isinstance(assignment_doc.get("assignments"), dict)
+        ):
+            raise ValueError(f"{assignment_path} 格式无效；请先运行 mirosim assign-models")
+        assignments = assignment_doc["assignments"]
+        missing = [p["persona_id"] for p in participants if p["persona_id"] not in assignments]
+        invalid = [p["persona_id"] for p in participants if assignments.get(p["persona_id"]) not in pool_members]
+        if missing or invalid:
+            details = []
+            if missing:
+                details.append(f"缺少分配：{', '.join(sorted(missing))}")
+            if invalid:
+                details.append(f"member 不在实验池中：{', '.join(sorted(invalid))}")
+            raise ValueError(f"{assignment_path} 与参会人物不匹配（{'；'.join(details)}）")
+
     as_of = str(s["context"]["as_of_date"])
     sys_tpl = load_template(root, "persona_system")
     turn_tpl = load_template(root, "deliberation_turn")
@@ -339,6 +364,7 @@ def run_deliberation(
             )
 
             # 统一走 gateway.call，确保 MockBackend 与真实模型均写入 recording.jsonl 并支持 --replay
+            member = assignments.get(pid) if pool_members is not None else None
             res = gateway.call(
                 run_id=f"{run_id}_{pid}_r{rd}",
                 purpose="deliberation_turn",
@@ -347,6 +373,7 @@ def run_deliberation(
                 ordinal=0,
                 seed=seed,
                 spec={"deliberation": True},
+                member=member,
             )
             call_id = "c_" + res.call_key[:16]
             payload, err, truncated = _validate_turn_payload(res.text, max_chars=hp["max_chars"])
@@ -387,6 +414,8 @@ def run_deliberation(
                 "surface_compliance": surface_compliance,
                 "payload": payload,
             }
+            if member is not None:
+                rec["model_member"] = member
             round_records.append(rec)
 
         # 全场无人发言时，主持人点名 speak_propensity 最高且有有效发言内容的一位
@@ -441,8 +470,18 @@ def run_deliberation(
         "private_stance_entropy_by_round": entropies,
         "rapid_consensus_warning": rapid_consensus_warning,
         "final_private_stances": dict(sorted(Counter(round_private_stances.get(rounds, [])).items())),
-        "model_id": gateway.backend.model_id,
     }
+    if pool_members is not None:
+        used_members = sorted({assignments[p["persona_id"]] for p in participants})
+        summary["models"] = {
+            m: {
+                "model_id": gateway.backends[m].model_id,
+                "personas": sum(1 for p in participants if assignments[p["persona_id"]] == m),
+            }
+            for m in used_members
+        }
+    else:
+        summary["model_id"] = gateway.backend.model_id
 
     (out_dir / "transcript.jsonl").write_text(
         "\n".join(json.dumps(r, ensure_ascii=False) for r in all_turns) + ("\n" if all_turns else ""),

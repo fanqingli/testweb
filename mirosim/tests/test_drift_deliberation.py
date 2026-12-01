@@ -154,3 +154,87 @@ def test_drift_uses_institutional_trust_when_initial_leaning_absent():
     # 正式人物卡无 initial_leaning，3 张样例卡 institutional_trust 跨多档，不应误报「只有 1 档」
     rep = check_library_drift(personas)
     assert not any("只有 1 档" in w for w in rep["warnings"])
+
+
+def test_deliberation_supports_persona_pool_and_normalizes_zero_entropy(tmp_path):
+    import math
+    import shutil
+    from mirosim.engines.deliberation import _normalized_entropy
+
+    h = _normalized_entropy(["conditional", "conditional", "conditional"])
+    assert h == 0.0 and math.copysign(1.0, h) == 1.0
+
+    # 复制人物库并写 model_assignment.json
+    lib = tmp_path / "lib"
+    shutil.copytree(EX / "personas", lib)
+    personas = load_personas(lib)
+    assign = {
+        "version": 1,
+        "assignments": {p["persona_id"]: ("ds_flash" if i % 2 == 0 else "kimi") for i, p in enumerate(personas)},
+    }
+    (lib / "model_assignment.json").write_text(json.dumps(assign), encoding="utf-8")
+
+    exp = yaml.safe_load((EX / "experiment.policy.yaml").read_text(encoding="utf-8"))
+    exp["models"]["persona_pool"] = ["ds_flash", "kimi"]
+    exp_path = tmp_path / "exp_pool.yaml"
+    exp_path.write_text(yaml.safe_dump(exp, allow_unicode=True), encoding="utf-8")
+
+    out = tmp_path / "delib_pool"
+    assert cli_main([
+        "run-deliberation",
+        "--experiment", str(exp_path),
+        "--personas", str(lib),
+        "--out", str(out),
+        "--rounds", "2",
+        "--participants", "3",
+        "--backend", "mock",
+    ]) == 0
+    summary = json.loads((out / "deliberation_summary.json").read_text(encoding="utf-8"))
+    assert set(summary["models"]) == {"ds_flash", "kimi"}
+    turns = [json.loads(line) for line in (out / "transcript.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    assert all(t["model_member"] in ("ds_flash", "kimi") for t in turns)
+
+    # replay 同样支持 persona_pool
+    before = (out / "transcript.jsonl").read_bytes()
+    assert cli_main([
+        "run-deliberation",
+        "--experiment", str(exp_path),
+        "--personas", str(lib),
+        "--out", str(out),
+        "--rounds", "2",
+        "--participants", "3",
+        "--backend", "mock",
+        "--replay",
+    ]) == 0
+    assert (out / "transcript.jsonl").read_bytes() == before
+
+
+def test_diffusion_trigger_only_exposure_not_counted_as_peer_only():
+    from mirosim.engines.diffusion import _summarize_diffusion
+
+    rows = [
+        {
+            "variant_id": "A", "replicate": 1, "step": 0, "persona_id": "p_1",
+            "exposure": {"exposed": False, "channel": None}, "source_kind": "direct",
+            "valid": True, "payload": None, "post_stage": "unaware",
+        },
+        {
+            "variant_id": "A", "replicate": 1, "step": 1, "persona_id": "p_1",
+            "exposure": {"exposed": True, "channel": "workplace_notice"}, "source_kind": "trigger",
+            "trigger_id": "tr_1", "prior_stage": "unaware", "post_stage": "consideration",
+            "valid": True, "payload": {"noticed": True, "behavior": "wait", "answers": {"pol_impact": 1}},
+        },
+    ]
+    summary = _summarize_diffusion(
+        rows=rows,
+        causal_events=[],
+        variant_ids=["A"],
+        replicates=1,
+        steps=2,
+        total_personas=1,
+        primary_measure="pol_impact",
+        triggers_by_step={1: {"trigger_id": "tr_1"}},
+    )
+    step1 = summary["cells"][0]["steps"][1]
+    assert step1["direct_mean"] is None
+    assert step1["peer_only_mean"] is None
