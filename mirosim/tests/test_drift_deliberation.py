@@ -224,6 +224,24 @@ def test_deliberation_supports_persona_pool_and_normalizes_zero_entropy(tmp_path
         "--backend", "mock",
     ]) == 2
 
+    # 兼容旧版无模型字段的 deliberation_lock.json，不阻塞 --replay
+    (lib / "model_assignment.json").write_text(json.dumps(assign), encoding="utf-8")
+    lock_file = out / "deliberation_lock.json"
+    legacy_lock = json.loads(lock_file.read_text(encoding="utf-8"))
+    legacy_lock.pop("participant_models", None)
+    legacy_lock.pop("model_id", None)
+    lock_file.write_text(json.dumps(legacy_lock, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    assert cli_main([
+        "run-deliberation",
+        "--experiment", str(exp_path),
+        "--personas", str(lib),
+        "--out", str(out),
+        "--rounds", "2",
+        "--participants", "3",
+        "--backend", "mock",
+        "--replay",
+    ]) == 0
+
 
 def test_diffusion_trigger_only_exposure_not_counted_as_peer_only():
     from mirosim.engines.diffusion import _summarize_diffusion
