@@ -316,13 +316,23 @@ def run_deliberation(
     out_dir.mkdir(parents=True, exist_ok=True)
     run_id = f"{x['experiment_id']}_delib_{variant_id}"
 
-    # 输入锁：防止不同实验/版本/轮数/参会人复用同一输出目录覆盖旧结果
-    lock_spec = {
+    # 输入锁：防止不同实验/版本/轮数/参会人/模型分配复用同一输出目录覆盖旧结果
+    lock_spec: dict = {
         "experiment_id": x["experiment_id"],
         "variant_id": variant_id,
         "rounds": rounds,
         "participants": [p["persona_id"] for p in participants],
     }
+    if pool_members is not None:
+        lock_spec["participant_models"] = {
+            p["persona_id"]: {
+                "member": assignments[p["persona_id"]],
+                "model_id": gateway.backends[assignments[p["persona_id"]]].model_id,
+            }
+            for p in participants
+        }
+    else:
+        lock_spec["model_id"] = gateway.backend.model_id
     lock_path = out_dir / "deliberation_lock.json"
     if lock_path.is_file():
         prev_lock = json.loads(lock_path.read_text(encoding="utf-8"))

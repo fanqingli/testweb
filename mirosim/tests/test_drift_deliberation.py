@@ -208,6 +208,22 @@ def test_deliberation_supports_persona_pool_and_normalizes_zero_entropy(tmp_path
     ]) == 0
     assert (out / "transcript.jsonl").read_bytes() == before
 
+    # 修改参会人模型分配后复用同一输出目录应被输入锁拒绝
+    flipped = {
+        "version": 1,
+        "assignments": {pid: ("kimi" if m == "ds_flash" else "ds_flash") for pid, m in assign["assignments"].items()},
+    }
+    (lib / "model_assignment.json").write_text(json.dumps(flipped), encoding="utf-8")
+    assert cli_main([
+        "run-deliberation",
+        "--experiment", str(exp_path),
+        "--personas", str(lib),
+        "--out", str(out),
+        "--rounds", "2",
+        "--participants", "3",
+        "--backend", "mock",
+    ]) == 2
+
 
 def test_diffusion_trigger_only_exposure_not_counted_as_peer_only():
     from mirosim.engines.diffusion import _summarize_diffusion
