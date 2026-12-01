@@ -522,18 +522,58 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     elif args.cmd == "run-deliberation":
         models_cfg = yaml.safe_load(args.models.read_text(encoding="utf-8"))
-        tier = x.get("models", {}).get("persona_tier", "tier-economy")
-        backend = from_tier(models_cfg, tier, require_key=not args.replay) if args.backend == "openai" else MockBackend()
         budget = x.get("budget", {})
-        gw = Gateway(
-            backend,
-            args.out / "recording.jsonl",
-            replay=args.replay,
-            params=getattr(backend, "key_params", None),
-            max_calls=budget.get("max_calls"),
-            max_input_tokens=budget.get("max_input_tokens"),
-            max_output_tokens=budget.get("max_output_tokens"),
-        )
+        pool_members = x.get("models", {}).get("persona_pool")
+        if pool_members is not None:
+            try:
+                configured = {item["member"]: item["tier"] for item in models_cfg.get("persona_pool", [])}
+                missing = [member for member in pool_members if member not in configured]
+                if missing:
+                    raise ValueError(f"model_tiers.yaml persona_pool 缺少 member：{', '.join(missing)}")
+                if args.backend == "openai":
+                    backends = {
+                        member: from_tier(
+                            models_cfg, configured[member], temperature=x["models"].get("temperature"),
+                            require_key=not args.replay)
+                        for member in pool_members
+                    }
+                    tiers_by = {member: configured[member] for member in pool_members}
+                else:
+                    backends = {}
+                    for member in pool_members:
+                        b = MockBackend()
+                        b.model_id = f"mock:{member}"
+                        backends[member] = b
+                    tiers_by = {member: member for member in pool_members}
+            except ValueError as e:
+                print(f"错误：{e}", file=sys.stderr)
+                return 2
+            gw = Gateway(
+                recording=args.out / "recording.jsonl",
+                backends=backends,
+                params_by={member: getattr(b, "key_params", {}) for member, b in backends.items()},
+                tiers_by=tiers_by,
+                replay=args.replay,
+                max_calls=budget.get("max_calls"),
+                max_input_tokens=budget.get("max_input_tokens"),
+                max_output_tokens=budget.get("max_output_tokens"),
+            )
+        else:
+            tier = x.get("models", {}).get("persona_tier", "tier-economy")
+            try:
+                backend = from_tier(models_cfg, tier, require_key=not args.replay) if args.backend == "openai" else MockBackend()
+            except ValueError as e:
+                print(f"错误：{e}", file=sys.stderr)
+                return 2
+            gw = Gateway(
+                backend,
+                args.out / "recording.jsonl",
+                replay=args.replay,
+                params=getattr(backend, "key_params", None),
+                max_calls=budget.get("max_calls"),
+                max_input_tokens=budget.get("max_input_tokens"),
+                max_output_tokens=budget.get("max_output_tokens"),
+            )
         try:
             result = run_deliberation(
                 args.experiment,

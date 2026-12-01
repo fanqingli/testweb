@@ -323,6 +323,7 @@ def _summarize_diffusion(
             cell_rows = [r for r in rows if r["variant_id"] == vid and r["replicate"] == rep]
             cell_events = [e for e in causal_events if e["variant_id"] == vid and e["replicate"] == rep]
             seen_direct: set[str] = set()
+            seen_peer: set[str] = set()
             seen_any: set[str] = set()
             stage_by_pid: dict[str, str] = {}
             step_stats: list[dict] = []
@@ -347,6 +348,8 @@ def _summarize_diffusion(
                                 new_exposed_peer += 1
                         if r.get("source_kind") == "direct":
                             seen_direct.add(pid)
+                        if r.get("source_kind") in ("peer", "trigger_and_peer"):
+                            seen_peer.add(pid)
                     if r.get("post_stage"):
                         stage_by_pid[pid] = r["post_stage"]
 
@@ -362,7 +365,7 @@ def _summarize_diffusion(
                     if isinstance(v, (int, float)):
                         if r["persona_id"] in seen_direct:
                             direct_vals.append(float(v))
-                        else:
+                        elif r["persona_id"] in seen_peer:
                             peer_vals.append(float(v))
 
                 funnel_counts = Counter(stage_by_pid.values())
