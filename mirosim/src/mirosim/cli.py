@@ -206,6 +206,7 @@ def main(argv: list[str] | None = None) -> int:
             if not isinstance(pool, list) or not pool:
                 raise ValueError("模型配置必须包含非空 persona_pool")
             members = [item["member"] for item in pool]
+            weights = {item["member"]: item.get("weight", 1) for item in pool}
             personas = load_personas(args.personas)
             frame = yaml.safe_load(args.frame.read_text(encoding="utf-8"))
             assignment_path = args.personas / "model_assignment.json"
@@ -221,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
                     for pid, member in previous.items()
                 ):
                     raise ValueError("model_assignment.json 格式无效")
-            assignments = assign_models(personas, frame, members, previous, args.seed)
+            assignments = assign_models(personas, frame, members, previous, args.seed, weights=weights)
         except (KeyError, TypeError, ValueError) as error:
             print(f"错误：{error}", file=sys.stderr)
             return 2

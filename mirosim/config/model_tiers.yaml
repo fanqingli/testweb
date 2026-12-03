@@ -26,6 +26,15 @@ tiers:
     use_for: "人物思考模型池：MiniMax"
     primary:  {provider: dashscope, model_id: MiniMax-M2.5, base_url: https://coding.dashscope.aliyuncs.com/v1, api_key_env: OPENAI_API_KEY}
     params:   {temperature: 0.9, top_p: 0.95, max_output_tokens: 2000}
+  tier-minimax-m31:
+    use_for: "人物思考模型池：MiniMax M3.1 Flash（M Plan 订阅端点，低权重启用）"
+    primary:
+      provider: minimax
+      model_id: MiniMax-M3.1-Flash
+      base_url: https://api.minimax.cn/v1
+      api_key_env: minimax_API_KEY
+      extra_body: {reasoning_effort: low}
+    params:   {temperature: 0.9, top_p: 0.95, max_output_tokens: 4000}
   tier-balanced:
     use_for: "研讨模式的普通人物"
     primary:  {provider: "", model_id: "", base_url: ""}
@@ -36,10 +45,11 @@ tiers:
     primary:  {provider: "", model_id: "", base_url: ""}
     fallback: {provider: "", model_id: "", base_url: ""}
     params:   {temperature: 0.2, top_p: 0.9, max_output_tokens: 2000}
-persona_pool:  # 人物的「思考模型」池；只往后加，不要删改已有成员的 id
-  - {member: ds_flash, tier: tier-ds-flash}
-  - {member: kimi, tier: tier-kimi}
-  - {member: minimax, tier: tier-minimax}
+persona_pool:  # 人物的「思考模型」池；只往后加，不要删改已有成员的 id；可选 weight 控制分配比例（默认 1）
+  - {member: ds_flash, tier: tier-ds-flash, weight: 3}
+  - {member: kimi, tier: tier-kimi, weight: 3}
+  - {member: minimax, tier: tier-minimax, weight: 3}
+  - {member: minimax_m31, tier: tier-minimax-m31, weight: 1}
 rules:
   same_tier_same_model_within_experiment: true   # 同一实验内，同档位只用一个具体模型
   max_downgrade_steps: 1                         # 失败降级最多一级
