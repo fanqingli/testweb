@@ -154,7 +154,9 @@ def test_assign_models_cli_persists_and_persona_loader_ignores_assignment(tmp_pa
     assert "segment_id\tmember\tpersonas" in output
     document = json.loads((personas_dir / "model_assignment.json").read_text(encoding="utf-8"))
     assert document["version"] == 1
-    assert set(document["assignments"].values()) <= set(POOL)
+    config = yaml.safe_load((ROOT / "config" / "model_tiers.yaml").read_text(encoding="utf-8"))
+    configured_members = {item["member"] for item in config["persona_pool"]}
+    assert set(document["assignments"].values()) <= configured_members
     assert len(load_personas(personas_dir)) == len(list(personas_dir.glob("p_*.json")))
 
 
@@ -183,12 +185,51 @@ def test_assign_models_atomic_replace_preserves_previous_file(tmp_path, monkeypa
 
 def test_model_pool_tiers_work_without_fallback():
     config = yaml.safe_load((ROOT / "config" / "model_tiers.yaml").read_text(encoding="utf-8"))
-    expected = {"ds_flash": ("deepseek-flash", 4000), "kimi": ("kimi-k2.5", 2000), "minimax": ("MiniMax-M2.5", 2000)}
+    expected = {
+        "ds_flash": ("deepseek-flash", 4000, {}, "DS_API_KEY"),
+        "kimi": ("kimi-k2.5", 2000, {}, "OPENAI_API_KEY"),
+        "minimax": ("MiniMax-M2.5", 2000, {}, "OPENAI_API_KEY"),
+        "minimax_m31": ("MiniMax-M3.1-Flash", 4000, {"reasoning_effort": "low"}, "minimax_API_KEY"),
+    }
+    assert {item["member"] for item in config["persona_pool"]} == set(expected)
     for item in config["persona_pool"]:
         backend = from_tier(config, item["tier"], require_key=False)
-        model_id, max_tokens = expected[item["member"]]
+        model_id, max_tokens, extra_body, key_env = expected[item["member"]]
         assert backend.model_id == model_id
         assert backend.params["max_tokens"] == max_tokens
+        assert backend.extra_body == extra_body
+        assert config["tiers"][item["tier"]]["primary"]["api_key_env"] == key_env
+
+
+def test_weighted_assignment_respects_ratios_and_preserves_existing():
+    people = _people(male=100, female=3)
+    members = ["ds_flash", "kimi", "minimax", "minimax_m31"]
+    weights = {"ds_flash": 3, "kimi": 3, "minimax": 3, "minimax_m31": 1}
+    assigned = assign_models(people, FRAME, members, {}, seed=42, weights=weights)
+
+    male_counts = {
+        m: sum(assigned[p["persona_id"]] == m for p in people if p["identity"]["gender"] == "male")
+        for m in members
+    }
+    assert male_counts == {"ds_flash": 30, "kimi": 30, "minimax": 30, "minimax_m31": 10}
+    female_counts = {
+        m: sum(assigned[p["persona_id"]] == m for p in people if p["identity"]["gender"] == "female")
+        for m in members
+    }
+    assert female_counts["minimax_m31"] == 0
+
+    existing = assign_models(_people(male=15, female=0), FRAME, ["ds_flash", "kimi", "minimax"], {}, seed=42)
+    expanded_people = _people(male=30, female=0)
+    expanded = assign_models(expanded_people, FRAME, members, existing, seed=42, weights=weights)
+    assert all(expanded[pid] == member for pid, member in existing.items())
+    assert sum(v == "minimax_m31" for v in expanded.values()) == 3
+
+
+def test_weighted_assignment_rejects_invalid_weight():
+    people = _people(male=2, female=0)
+    for bad in (0, -1, True, False, float("nan"), float("inf"), "2"):
+        with pytest.raises(ValueError, match="weight"):
+            assign_models(people, FRAME, ["a", "b"], {}, seed=1, weights={"a": 1, "b": bad})
 
 
 def test_multi_backend_gateway_uses_member_keys_and_shared_budget(tmp_path):

@@ -2,17 +2,32 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from fractions import Fraction
+import math
 
 from mirosim.core.rng import u01
 from mirosim.experiment.sampling import segment_of
 
 
+def _parse_weights(members: list[str], weights: dict[str, float] | None) -> dict[str, Fraction]:
+    if weights is None:
+        return {member: Fraction(1) for member in members}
+    parsed: dict[str, Fraction] = {}
+    for member in members:
+        raw = weights.get(member, 1)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not math.isfinite(raw) or raw <= 0:
+            raise ValueError(f"persona_pool 成员 {member} 的 weight 必须为正数：{raw!r}")
+        parsed[member] = Fraction(str(raw))
+    return parsed
+
+
 def assign_models(personas: list[dict], frame: dict, members: list[str], existing: dict[str, str],
-                  seed: int) -> dict[str, str]:
+                  seed: int, *, weights: dict[str, float] | None = None) -> dict[str, str]:
     if len(set(members)) != len(members):
         raise ValueError("persona_pool 的 member 编号不能重复")
     if not members and personas:
         raise ValueError("persona_pool 至少需要一个 member")
+    weight_map = _parse_weights(members, weights)
 
     member_set = set(members)
     groups: dict[str, list[dict]] = defaultdict(list)
@@ -40,7 +55,7 @@ def assign_models(personas: list[dict], frame: dict, members: list[str], existin
             member = min(
                 members,
                 key=lambda candidate: (
-                    counts[segment_id][candidate],
+                    Fraction(counts[segment_id][candidate] + 1) / weight_map[candidate],
                     u01(seed, "model_pool", persona_id, candidate),
                     candidate,
                 ),
