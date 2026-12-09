@@ -244,17 +244,28 @@ def build_roster(
         _add(pid, source="pin", role="participant", locked=True, reasons=["用户点名锁定"])
 
     # 2. 按人群框架比例抽样（frame_sample）
+    frame_sample_meta: dict[str, Any] | None = None
     if frame is not None:
         used_frame = True
         sample = draw_sample(frame, personas, seed)
+        frame_sample_meta = {k: v for k, v in sample.items() if k != "members"}
+        entry_by_pid = {e["persona_id"]: e for e in invited_entries}
         for m in sample["members"]:
-            _add(
-                m["persona_id"],
-                source="frame_sample",
-                role="participant",
-                locked=False,
-                reasons=[f"按人群框架分群 {m['segment_id']} 抽样入选"],
-            )
+            pid = m["persona_id"]
+            if pid not in invited_ids:
+                _add(
+                    pid,
+                    source="frame_sample",
+                    role="participant",
+                    locked=False,
+                    reasons=[f"按人群框架分群 {m['segment_id']} 抽样入选"],
+                )
+                entry_by_pid[pid] = invited_entries[-1]
+            else:
+                entry_by_pid[pid]["reasons"].append(f"同时命中人群框架分群 {m['segment_id']} 抽样")
+            entry_by_pid[pid]["in_frame_sample"] = True
+            entry_by_pid[pid]["frame_segment_id"] = m["segment_id"]
+            entry_by_pid[pid]["frame_weight"] = m["weight"]
 
     # 3. 条件筛选（filters）
     for idx, flt in enumerate(filters or []):
@@ -361,7 +372,7 @@ def build_roster(
     )
     shortfall = max(0, (recommend_target_n or 0) - len(invited_entries)) if recommend_target_n is not None else 0
 
-    return {
+    out = {
         "notice": NOTICE,
         "topic": topic,
         "keywords": list(keywords or []),
@@ -371,3 +382,6 @@ def build_roster(
         "members": invited_entries,
         "audit": audit,
     }
+    if frame_sample_meta is not None:
+        out["frame_sample"] = frame_sample_meta
+    return out
