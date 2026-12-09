@@ -468,9 +468,9 @@ function renderTimeline(d) {
     if (et !== "speech" && et !== "observer_update") {
       return `<div class="timeline-sys">
         <div class="timeline-meta">
-          <span class="badge accent">#${ev.seq} ${esc(et)}</span>
+          <span class="badge accent">#${esc(ev.seq)} ${esc(et)}</span>
           <span class="badge">场次: ${esc(ev.session_id)}</span>
-          ${ev.round ? `<span class="badge">第 ${ev.round} 轮</span>` : ""}
+          ${ev.round ? `<span class="badge">第 ${esc(ev.round)} 轮</span>` : ""}
           <span class="muted">${esc(ev.actor_name || ev.actor_id)}</span>
         </div>
         <div>${esc(pub.prompt || pub.content || pub.summary || pub.diff_note || JSON.stringify(pub))}</div>
@@ -483,7 +483,7 @@ function renderTimeline(d) {
           <b>${esc(ev.actor_name || ev.actor_id)}</b>
           <span class="badge">${esc(ev.actor_role || "stakeholder")}</span>
           <span class="badge accent">${esc(pub.speech_act || et)}</span>
-          ${ev.round ? `<span class="badge">R${ev.round}</span>` : ""}
+          ${ev.round ? `<span class="badge">R${esc(ev.round)}</span>` : ""}
           ${ev.proposal_version ? `<span class="badge">${esc(ev.proposal_version)}</span>` : ""}
           ${ev.addressed_to ? `<span class="muted">→ 回应 ${esc(ev.addressed_to)}</span>` : ""}
         </div>
@@ -650,7 +650,7 @@ function renderConsole(d) {
             <option value="add_participant">add_participant（临时加人，填 persona_id）</option>
             <option value="remove_participant">remove_participant（请人离场，填 persona_id）</option>
             <option value="moderator_style">moderator_style（换主持风格）</option>
-            <option value="call_on">call_on（指定点名，填 persona_id）</option>
+            <option value="moderator_call_on">moderator_call_on（指定点名，填 persona_id）</option>
           </select>
         </div>
         <div class="form-row"><label>注入内容</label><textarea id="injContent" rows="2" placeholder="输入新闻内容或 persona_id…"></textarea></div>
