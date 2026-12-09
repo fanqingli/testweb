@@ -475,7 +475,14 @@ def test_stakeholder_chair_auto_amendment_and_participant_interventions(tmp_path
     )
     assert out_before_v1_vote["public_outcome"]["resolution"]["decision"] is None
 
-    # 第 2 轮围绕 v1 表态（不重复修订），验证 authority_decides / consensus / vote 与表面服从统计
+    # 同样，只有部分表决权人对 v1 表态时不能误判为达成共识
+    out_cons_partial = compute_three_layer_outcome(
+        ws, branch_id="main", session_id="s_chair", resolution="consensus"
+    )
+    assert out_cons_partial["public_outcome"]["resolution"]["reached"] is False
+    assert out_cons_partial["public_outcome"]["resolution"]["responded_voters"] < out_cons_partial["public_outcome"]["resolution"]["eligible_voters"]
+
+    # 第 2 轮全员围绕 v1 表态（不重复修订），验证 authority_decides / consensus / vote 与表面服从统计
     run_discussion_round(
         ws,
         session_id="s_chair",

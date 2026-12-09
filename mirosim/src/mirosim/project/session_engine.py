@@ -722,6 +722,7 @@ def compute_three_layer_outcome(
         role = last_role.get(pid, "stakeholder")
         return True if role == "chair" else bool(role_defs.get(role, {}).get("can_decide", False))
 
+    eligible_voters = {pid for pid in last_role if _can_vote(pid)}
     votable_pub = {pid: val for pid, val in last_pub.items() if _can_vote(pid)}
     votable_summary = spec.summarize(list(votable_pub.values()))
 
@@ -733,9 +734,12 @@ def compute_three_layer_outcome(
         resolution_result["vote_counts"] = counts
     elif res_mode == "consensus":
         vals = list(votable_pub.values())
-        unanimous = len(set(str(v) for v in vals)) == 1 if vals else False
+        all_responded = bool(eligible_voters) and set(votable_pub.keys()) == eligible_voters
+        unanimous = all_responded and len(set(str(v) for v in vals)) == 1
         resolution_result["reached"] = unanimous
         resolution_result["consensus_value"] = vals[0] if unanimous and vals else None
+        resolution_result["responded_voters"] = len(votable_pub)
+        resolution_result["eligible_voters"] = len(eligible_voters)
     elif res_mode == "authority_decides":
         decider = decision_maker_id
         if decider is None:
