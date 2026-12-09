@@ -196,6 +196,18 @@
               "additionalProperties": {
                 "type": "string"
               }
+            },
+            "stage_map": {
+              "type": "object",
+              "description": "可选：自定义行为到心智阶段的映射（converted / advocate / consideration / resistant）",
+              "additionalProperties": {
+                "enum": [
+                  "converted",
+                  "advocate",
+                  "consideration",
+                  "resistant"
+                ]
+              }
             }
           }
         }

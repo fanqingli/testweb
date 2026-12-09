@@ -52,7 +52,11 @@ def measure_spec(pack_cfg: dict, scales: dict, measure_ids: list[str]) -> dict:
             item["ask_if"] = m["ask_if"]
         measures[mid] = item
     options = pack_cfg["behavior"]["options"]
-    return {"measures": measures, "behavior_options": list(options), "behavior_labels": dict(options)}
+    out = {"measures": measures, "behavior_options": list(options), "behavior_labels": dict(options)}
+    stage_map = pack_cfg["behavior"].get("stage_map")
+    if stage_map:
+        out["behavior_stage_map"] = dict(stage_map)
+    return out
 
 
 def format_hint(m: dict) -> str:

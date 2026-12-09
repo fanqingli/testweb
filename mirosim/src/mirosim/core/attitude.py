@@ -242,8 +242,14 @@ def resolve_pack_measures(measures_cfg: dict[str, Any], experiment_cfg: dict[str
     merged_measures = dict((base or {}).get("measures") or {})
     merged_measures.update(custom.get("measures") or {})
     base_beh = dict(((base or {}).get("behavior") or {}).get("options") or {})
-    custom_beh = dict(((custom.get("behavior") or {}).get("options") or {}))
+    custom_beh_cfg = custom.get("behavior") or {}
+    custom_beh = dict(custom_beh_cfg.get("options") or {})
     merged_beh = {**base_beh, **custom_beh}
     if "none" not in merged_beh:
         merged_beh["none"] = "什么都不做"
-    return {"measures": merged_measures, "behavior": {"options": merged_beh}}
+    behavior_out: dict[str, Any] = {"options": merged_beh}
+    stage_map = dict(((base or {}).get("behavior") or {}).get("stage_map") or {})
+    stage_map.update(custom_beh_cfg.get("stage_map") or {})
+    if stage_map:
+        behavior_out["stage_map"] = stage_map
+    return {"measures": merged_measures, "behavior": behavior_out}
