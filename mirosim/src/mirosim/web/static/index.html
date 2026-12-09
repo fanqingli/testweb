@@ -278,7 +278,10 @@ async function apiGet(url) {
 async function apiPost(url, body) {
   const r = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      "X-MiroSim-Request": "1",
+    },
     body: JSON.stringify(body),
   });
   const data = await r.json();

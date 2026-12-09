@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -25,6 +26,14 @@ from mirosim.web.loader import (
 _SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 _MAX_BODY_BYTES = 1_048_576  # 1 MB
+_LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _validate_safe_id(value: str, field: str) -> str:
+    v = value.strip()
+    if not _SAFE_ID_RE.match(v):
+        raise ValueError(f"非法 {field}：仅允许字母、数字、下划线和连字符，且以字母或数字开头")
+    return v
 
 
 def _auto_personas_dir(root_dir: Path, personas_dir: Path | None) -> Path | None:
@@ -55,6 +64,7 @@ class MiroSimHTTPServer(ThreadingHTTPServer):
     ) -> None:
         self.root_dir = root_dir.resolve()
         self.personas_dir = _auto_personas_dir(self.root_dir, personas_dir)
+        self.write_lock = threading.Lock()
         super().__init__(server_address, _MiroSimHandler)
 
 
@@ -175,11 +185,12 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
 
             if path == "/api/project/compare":
                 rel = qs.get("path", ["."])[0]
-                branch_a = qs.get("branch_a", ["main"])[0]
+                branch_a = _validate_safe_id(qs.get("branch_a", ["main"])[0], "branch_a")
                 branch_b = qs.get("branch_b", [""])[0]
                 if not branch_b:
                     self._send_json({"error": "缺少对比分支参数 branch_b"}, HTTPStatus.BAD_REQUEST)
                     return
+                branch_b = _validate_safe_id(branch_b, "branch_b")
                 ws = self._open_project(rel)
                 out = ws.compare_branches(branch_a, branch_b)
                 self._send_json(out)
@@ -193,11 +204,44 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
         except OSError as exc:
             self._send_json({"error": f"文件读写失败: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
+    def _check_same_origin(self) -> None:
+        """阻止跨站 CSRF 写请求：要求自定义头，且浏览器携带的 Origin/Referer 必须与 Host 同源。"""
+        host = (self.headers.get("Host") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            parsed_origin = urlparse(origin)
+            origin_host = (parsed_origin.netloc or "").lower()
+            if not origin_host or origin_host != host:
+                raise PermissionError("拒绝跨站写请求：Origin 与当前服务不同源")
+        referer = (self.headers.get("Referer") or "").strip()
+        if referer and not origin:
+            parsed_ref = urlparse(referer)
+            ref_host = (parsed_ref.netloc or "").lower()
+            if ref_host and ref_host != host:
+                raise PermissionError("拒绝跨站写请求：Referer 与当前服务不同源")
+        if self.headers.get("X-MiroSim-Request") != "1":
+            raise PermissionError("拒绝写请求：缺少 X-MiroSim-Request 同源校验头")
+
     def do_POST(self) -> None:  # noqa: N802
         parsed = urlparse(self.path)
         path = parsed.path
         try:
+            self._check_same_origin()
             body = self._read_json_body()
+            with self.server.write_lock:
+                self._handle_post(path, body)
+        except PermissionError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.FORBIDDEN)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+        except FileNotFoundError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
+        except json.JSONDecodeError:
+            self._send_json({"error": "请求体 JSON 格式不正确"}, HTTPStatus.BAD_REQUEST)
+        except OSError as exc:
+            self._send_json({"error": f"文件读写失败: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def _handle_post(self, path: str, body: dict[str, Any]) -> None:
 
             if path == "/api/project/init":
                 project_id = str(body.get("project_id") or "").strip()
@@ -284,7 +328,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
 
             if path == "/api/project/revise":
                 ws = self._open_project(body.get("path"))
-                branch = str(body.get("branch") or "main").strip()
+                branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
                 title = str(body.get("title") or "").strip()
                 content = str(body.get("content") or "").strip()
                 diff_note = str(body.get("diff_note") or "").strip()
@@ -303,10 +347,10 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
 
             if path == "/api/project/inject":
                 ws = self._open_project(body.get("path"))
-                branch = str(body.get("branch") or "main").strip()
+                branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
                 kind = str(body.get("kind") or "news").strip()
                 content = str(body.get("content") or "").strip()
-                session_id = str(body.get("session_id") or "manual").strip()
+                session_id = _validate_safe_id(str(body.get("session_id") or "manual"), "session_id")
                 if not content:
                     raise ValueError("注入内容 content 不能为空")
                 ev = ws.inject_intervention(
@@ -320,12 +364,10 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
 
             if path == "/api/project/fork":
                 ws = self._open_project(body.get("path"))
-                parent_branch = str(body.get("parent_branch") or "main").strip()
-                new_branch = str(body.get("new_branch") or "").strip()
+                parent_branch = _validate_safe_id(str(body.get("parent_branch") or "main"), "parent_branch")
+                new_branch = _validate_safe_id(str(body.get("new_branch") or ""), "new_branch")
                 reason = str(body.get("reason") or "").strip()
                 fork_at_seq = body.get("fork_at_seq")
-                if not _SAFE_ID_RE.match(new_branch):
-                    raise ValueError("new_branch 仅允许字母、数字、下划线和连字符")
                 meta = ws.fork_branch(
                     new_branch,
                     from_branch=parent_branch,
@@ -337,11 +379,12 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
 
             if path == "/api/project/briefing":
                 ws = self._open_project(body.get("path"))
-                branch = str(body.get("branch") or "main").strip()
-                session_id = str(body.get("session_id") or "s_briefing").strip()
+                branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
+                session_id = _validate_safe_id(str(body.get("session_id") or "s_briefing"), "session_id")
                 from_session = str(body.get("from_session") or "").strip()
                 if not from_session:
                     raise ValueError("缺少源场次 from_session")
+                from_session = _validate_safe_id(from_session, "from_session")
                 out = run_briefing_session(
                     ws,
                     session_id=session_id,
@@ -353,10 +396,12 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
 
             if path == "/api/project/decide":
                 ws = self._open_project(body.get("path"))
-                branch = str(body.get("branch") or "main").strip()
-                session_id = str(body.get("session_id") or "s_decision").strip()
+                branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
+                session_id = _validate_safe_id(str(body.get("session_id") or "s_decision"), "session_id")
                 resolution = body.get("resolution") or None
                 source_session = body.get("source_session") or None
+                if source_session:
+                    source_session = _validate_safe_id(str(source_session), "source_session")
                 decision_maker = body.get("decision_maker") or None
                 out = run_decision_session(
                     ws,
@@ -370,14 +415,6 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 return
 
             self._send_json({"error": f"未找到接口: {path}"}, HTTPStatus.NOT_FOUND)
-        except ValueError as exc:
-            self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
-        except FileNotFoundError as exc:
-            self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
-        except json.JSONDecodeError:
-            self._send_json({"error": "请求体 JSON 格式不正确"}, HTTPStatus.BAD_REQUEST)
-        except OSError as exc:
-            self._send_json({"error": f"文件读写失败: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
 
 
 def create_server(
@@ -387,7 +424,11 @@ def create_server(
     host: str = "127.0.0.1",
     port: int = 8765,
 ) -> MiroSimHTTPServer:
-    """创建本地 Web 服务实例（便于测试或外部托管）。"""
+    """创建本地 Web 服务实例（仅允许监听本机回环地址，防止未鉴权远程访问）。"""
+    if host.strip().lower() not in _LOOPBACK_HOSTS:
+        raise ValueError(
+            f"为防止未经认证的远程访问，mirosim serve 仅允许监听本机回环地址（{', '.join(sorted(_LOOPBACK_HOSTS))}），收到: {host}"
+        )
     return MiroSimHTTPServer((host, port), root_dir=root_dir, personas_dir=personas_dir)
 
 

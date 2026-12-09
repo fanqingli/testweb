@@ -18,9 +18,20 @@ from mirosim.web.server import create_server
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def _http_json(url: str, *, method: str = "GET", body: dict[str, Any] | None = None) -> tuple[int, Any]:
+def _http_json(
+    url: str,
+    *,
+    method: str = "GET",
+    body: dict[str, Any] | None = None,
+    extra_headers: dict[str, str] | None = None,
+) -> tuple[int, Any]:
     data = json.dumps(body, ensure_ascii=False).encode("utf-8") if body is not None else None
-    headers = {"Content-Type": "application/json"} if data is not None else {}
+    headers: dict[str, str] = {}
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+        headers["X-MiroSim-Request"] = "1"
+    if extra_headers:
+        headers.update(extra_headers)
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=5) as resp:
@@ -273,8 +284,20 @@ def test_web_project_offline_operations_and_security(web_env):
     )
     assert code == 200 and dec["decision"]["outcome"]["public_outcome"]["resolution"]["winner"] == "conditional"
 
-    # 5. 安全校验：禁止目录穿越与非法 project_id
+    # 5. 安全校验：禁止目录穿越、非法 ID、跨站写请求与非回环绑定
     code, _ = _http_json(f"{base_url}/api/target?path={urllib.parse.quote('../etc')}")
+    assert code == 400
+
+    code, _ = _http_json(
+        f"{base_url}/api/project/compare?path=proj_demo&branch_a=../evil&branch_b=main"
+    )
+    assert code == 400
+
+    code, _ = _http_json(
+        f"{base_url}/api/project/decide",
+        method="POST",
+        body={"path": "proj_demo", "branch": "main", "session_id": "../escape"},
+    )
     assert code == 400
 
     code, _ = _http_json(
@@ -283,3 +306,16 @@ def test_web_project_offline_operations_and_security(web_env):
         body={"project_id": "../evil", "title": "x", "initial_proposal": "y"},
     )
     assert code == 400
+
+    # 跨站 Origin 必须被 403 拒绝
+    code, _ = _http_json(
+        f"{base_url}/api/project/inject",
+        method="POST",
+        body={"path": "proj_demo", "branch": "main", "kind": "news", "content": "csrf"},
+        extra_headers={"Origin": "https://evil.example.com"},
+    )
+    assert code == 403
+
+    # 非回环监听必须拒绝
+    with pytest.raises(ValueError, match="回环"):
+        create_server(tmp_path, host="0.0.0.0", port=0)
