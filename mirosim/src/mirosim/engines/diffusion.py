@@ -65,6 +65,10 @@ def _behavior_stage_sets(spec: dict | None) -> tuple[set[str], set[str], set[str
     res = set(_RESIST_BEHAVIORS)
     con = set(_CONSIDER_BEHAVIORS)
     for beh, st in ((spec or {}).get("behavior_stage_map") or {}).items():
+        adv.discard(beh)
+        pos.discard(beh)
+        res.discard(beh)
+        con.discard(beh)
         if st == "advocate":
             adv.add(beh)
         elif st == "converted":
