@@ -10,11 +10,13 @@ import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
 from mirosim import ROOT
-from mirosim.analysis.themes import DEFAULT_GENERIC_CODEBOOK, get_codebook
+from mirosim.analysis.report import render_markdown_report
+from mirosim.analysis.themes import DEFAULT_GENERIC_CODEBOOK, code_responses, get_codebook
 from mirosim.core.attitude import AttitudeSpec, resolve_pack_measures
 from mirosim.core.gateway import Gateway, MockBackend
 from mirosim.engines.deliberation import run_deliberation
-from mirosim.engines.panel import run_panel
+from mirosim.engines.diffusion import advance_mindshare
+from mirosim.engines.panel import measure_spec, run_panel
 
 EX = ROOT / "examples"
 
@@ -141,6 +143,25 @@ def test_custom_pack_schema_panel_and_generic_themes(tmp_path):
     assert summary["responses"] > 0
     assert summary["invalid"] == 0
 
+    # 通用主题编码与报告渲染对自定义 pack 均不崩溃
+    responses = [json.loads(line) for line in (out_dir / "responses.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    members = [json.loads(line) for line in (out_dir / "sample.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]
+    coded = code_responses(responses, "community_governance")
+    assert coded["pack"] == "community_governance"
+    md, _ = render_markdown_report(exp, stim, summary, responses, members, measures_cfg, primary_measure="gov_accept")
+    assert "老旧小区加装电梯方案" in md
+
+    # 自定义行为通过 stage_map 参与传播心智转化
+    exp["custom_measures"]["behavior"]["stage_map"] = {"sign": "converted", "object": "resistant"}
+    spec_custom = measure_spec(resolve_pack_measures(measures_cfg, exp), measures_cfg["scales"], exp["measures"])
+    rec = {
+        "valid": True,
+        "exposure": {"exposed": True},
+        "payload": {"noticed": True, "takeaway": "按楼层分摊", "answers": {"gov_accept": 5}, "behavior": "sign", "reasons": []},
+    }
+    st = advance_mindshare(None, rec, spec_custom, shift_cap=1.0, cause={"step": 0})
+    assert st["stage"] == "converted"
+
 
 def test_deliberation_with_choice_and_numeric_attitude_specs(tmp_path):
     personas_dir = tmp_path / "personas"
@@ -176,3 +197,17 @@ def test_deliberation_with_choice_and_numeric_attitude_specs(tmp_path):
     assert s2["attitude_kind"] == "numeric_threshold"
     assert s2["valid_turns"] == 6
     assert "median" in s2["final_private_stances"]
+
+    # 旧版不含模型字段的锁，面对自定义 attitude_spec 应拒绝覆盖
+    legacy_dir = tmp_path / "legacy_delib"
+    legacy_dir.mkdir()
+    legacy_lock = {
+        "experiment_id": exp["experiment_id"],
+        "variant_id": s1["variant_id"],
+        "rounds": 2,
+        "participants": [p["persona_id"] for p in s1["participants"]],
+    }
+    (legacy_dir / "deliberation_lock.json").write_text(json.dumps(legacy_lock), encoding="utf-8")
+    gw3 = Gateway(recording=legacy_dir / "recording.jsonl", backend=MockBackend(), max_calls=30)
+    with pytest.raises(ValueError, match="不同研讨配置"):
+        run_deliberation(exp_path, personas_dir, legacy_dir, gw3, rounds=2, participants_n=3)
