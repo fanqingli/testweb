@@ -308,6 +308,10 @@ def main(argv: list[str] | None = None) -> int:
             out_doc = {"notice": NOTICE, "count": len(idx), "personas": idx}
         text = json.dumps(out_doc, ensure_ascii=False, indent=2)
         if args.out is not None:
+            manual_tags_file = (args.personas / "tags.json").resolve()
+            if args.out.resolve() == manual_tags_file:
+                print(f"错误：--out 不能指向手工标签文件 {manual_tags_file}，否则会覆盖已保存的手工标签。", file=sys.stderr)
+                return 2
             args.out.parent.mkdir(parents=True, exist_ok=True)
             args.out.write_text(text + "\n", encoding="utf-8")
         else:
