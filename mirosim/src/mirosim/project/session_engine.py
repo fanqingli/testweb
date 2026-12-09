@@ -655,6 +655,7 @@ def compute_three_layer_outcome(
 
     spec = workspace.attitude_spec
     role_defs = workspace.config.get("roles") or {}
+    latest_ver = workspace.latest_proposal(branch_id)["version"]
     evs = workspace.branch_events(branch_id, session_id=session_id)
 
     first_priv: dict[str, Any] = {}
@@ -691,7 +692,11 @@ def compute_three_layer_outcome(
                 speech_n += 1
                 act = str(pub.get("speech_act") or "statement")
                 speech_acts[act] += 1
-                if "public_attitude" in pub and pub["public_attitude"] is not None:
+                if (
+                    ev.get("proposal_version") == latest_ver
+                    and "public_attitude" in pub
+                    and pub["public_attitude"] is not None
+                ):
                     last_pub[pid] = pub["public_attitude"]
                 if priv.get("surface_compliance"):
                     surface_comply_n += 1

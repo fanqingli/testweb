@@ -469,7 +469,27 @@ def test_stakeholder_chair_auto_amendment_and_participant_interventions(tmp_path
     assert "p_guest" in rr["active_participants"]
     assert rr["proposal_version"] == "v1"
 
-    # 验证 authority_decides / consensus / vote 与表面服从统计
+    # 验证第 1 轮 p_chair 的发言针对的是 v0，在自动采纳为 v1 后不会被误计入 v1 决定
+    out_before_v1_vote = compute_three_layer_outcome(
+        ws, branch_id="main", session_id="s_chair", resolution="authority_decides", decision_maker_id="p_chair"
+    )
+    assert out_before_v1_vote["public_outcome"]["resolution"]["decision"] is None
+
+    # 第 2 轮围绕 v1 表态（不重复修订），验证 authority_decides / consensus / vote 与表面服从统计
+    run_discussion_round(
+        ws,
+        session_id="s_chair",
+        branch_id="main",
+        round_num=2,
+        participants=[chair, staff],
+        library_by_pid={"p_chair": chair, "p_staff": staff, "p_guest": guest},
+        gateway=gw,
+        moderator_mode="stakeholder_chair",
+        chair_persona_id="p_chair",
+        auto_adopt_amendments=False,
+        seed=13,
+    )
+
     out_auth = compute_three_layer_outcome(
         ws, branch_id="main", session_id="s_chair", resolution="authority_decides", decision_maker_id="p_chair"
     )
