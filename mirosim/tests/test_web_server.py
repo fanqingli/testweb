@@ -387,6 +387,13 @@ def test_web_project_offline_operations_and_security(web_env):
     assert code == 400
 
     code, _ = _http_json(
+        f"{base_url}/api/project/decide",
+        method="POST",
+        body={"path": "proj_demo", "branch": "main", "session_id": "review."},
+    )
+    assert code == 400
+
+    code, _ = _http_json(
         f"{base_url}/api/project/init",
         method="POST",
         body={"project_id": "../evil", "title": "x", "initial_proposal": "y"},

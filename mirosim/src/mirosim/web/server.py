@@ -31,8 +31,8 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 def _validate_safe_id(value: str, field: str) -> str:
     v = value.strip()
-    if not _SAFE_ID_RE.match(v) or ".." in v:
-        raise ValueError(f"非法 {field}：仅允许字母、数字、点号、下划线和连字符（禁止 '..'），且以字母或数字开头")
+    if not _SAFE_ID_RE.match(v) or ".." in v or v.endswith("."):
+        raise ValueError(f"非法 {field}：仅允许字母、数字、点号、下划线和连字符（禁止 '..' 及尾随点号），且以字母或数字开头")
     return v
 
 
