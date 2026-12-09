@@ -36,7 +36,8 @@ mirosim/
 │   ├── 04-scenario-packs.md                     政策、营销、品牌：刺激物、量表、行为、报告结构
 │   ├── 05-analysis-evaluation-calibration.md    汇总、配对比较、编码、效度阶梯、校准
 │   ├── 06-data-model-and-interfaces.md          表结构、目录、命令行、模型网关、接口、成本
-│   └── 07-implementation-plan.md                分期、验收、风险、合规、第一步
+│   ├── 07-implementation-plan.md                分期、验收、风险、合规、第一步
+│   └── 08-project-sessions-and-invitations.md   通用项目编排、灵活场次与分叉、人员标签邀请、统一事件时间线
 ├── schemas/     七份 JSON Schema：人物、记忆、人群框架、刺激物、实验、反应、运行清单
 ├── config/      MBTI 行为映射表、量表、渠道、模型档位
 ├── prompts/     七份提示词模板：人物系统提示词、群体反应、研讨发言、人物生成、品质探针、主题编码、记忆提交
