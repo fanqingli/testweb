@@ -1,0 +1,864 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MiroSim 平行推演观察台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='white'%3EM%3C/text%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #f6f8fb;
+    --panel: #ffffff;
+    --border: #e2e8f0;
+    --text: #1e293b;
+    --muted: #64748b;
+    --accent: #2563eb;
+    --accent-soft: #eff6ff;
+    --warn: #d97706;
+    --warn-soft: #fef3c7;
+    --danger: #dc2626;
+    --danger-soft: #fee2e2;
+    --ok: #059669;
+    --ok-soft: #ecfdf5;
+    --priv-bg: #faf5ff;
+    --priv-border: #e9d5ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  header {
+    background: #0f172a;
+    color: #fff;
+    padding: 12px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  header h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: 0.3px; }
+  .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+  select, input, textarea, button {
+    font: inherit;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    padding: 6px 10px;
+  }
+  header select { background: #1e293b; color: #fff; border-color: #334155; }
+  button {
+    cursor: pointer;
+    background: var(--panel);
+    color: var(--text);
+    transition: background .15s;
+  }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button.primary:hover { background: #1d4ed8; }
+  button.secondary:hover { background: #f1f5f9; }
+  .notice-bar {
+    background: var(--warn-soft);
+    color: #92400e;
+    padding: 7px 20px;
+    font-size: 12px;
+    border-bottom: 1px solid #fde68a;
+  }
+  nav.tabs {
+    display: flex;
+    gap: 4px;
+    padding: 10px 20px 0;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  nav.tabs button {
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 6px 6px 0 0;
+    padding: 8px 14px;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  nav.tabs button.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  main { padding: 18px 20px 48px; max-width: 1360px; margin: 0 auto; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+  }
+  .card h3 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .muted { color: var(--muted); font-size: 12px; }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    background: #e2e8f0;
+    color: #334155;
+  }
+  .badge.accent { background: var(--accent-soft); color: var(--accent); }
+  .badge.ok { background: var(--ok-soft); color: var(--ok); }
+  .badge.warn { background: var(--warn-soft); color: var(--warn); }
+  .badge.danger { background: var(--danger-soft); color: var(--danger); }
+  .badge.priv { background: var(--priv-bg); color: #7e22ce; border: 1px solid var(--priv-border); }
+  .kv-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
+  .kv-list dt { color: var(--muted); }
+  .kv-list dd { margin: 0; }
+  .timeline-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-bottom: 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--panel);
+  }
+  @media (max-width: 820px) { .timeline-row { grid-template-columns: 1fr; } }
+  .timeline-pub { padding: 12px 14px; }
+  .timeline-priv { padding: 12px 14px; background: var(--priv-bg); border-left: 1px solid var(--priv-border); }
+  .timeline-sys {
+    padding: 10px 14px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    background: #f1f5f9;
+    border-left: 4px solid var(--accent);
+  }
+  .timeline-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .bar-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; }
+  .bar-track { flex: 1; height: 10px; background: #e2e8f0; border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; background: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; background: #f8fafc; }
+  .split-layout { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
+  @media (max-width: 860px) { .split-layout { grid-template-columns: 1fr; } }
+  .persona-item {
+    padding: 9px 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 7px;
+    cursor: pointer;
+    background: var(--panel);
+  }
+  .persona-item.active { border-color: var(--accent); background: var(--accent-soft); }
+  .form-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .form-row label { font-size: 12px; color: var(--muted); }
+  .form-inline { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+  .toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    padding: 10px 16px;
+    border-radius: 8px;
+    background: #0f172a;
+    color: #fff;
+    font-size: 13px;
+    display: none;
+    z-index: 50;
+    box-shadow: 0 8px 24px rgba(0,0,0,.18);
+  }
+  pre.md-box {
+    white-space: pre-wrap;
+    font-family: inherit;
+    background: #f8fafc;
+    padding: 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    max-height: 460px;
+    overflow: auto;
+  }
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
+    display: none; align-items: center; justify-content: center; z-index: 40;
+  }
+  .modal { background: #fff; border-radius: 12px; padding: 18px 20px; width: min(520px, 92vw); }
+</style>
+</head>
+<body>
+<header>
+  <h1>MiroSim 平行推演观察台</h1>
+  <div class="header-controls">
+    <select id="targetSelect" title="选择项目或历史运行目录"></select>
+    <select id="branchSelect" style="display:none" title="选择分支"></select>
+    <button class="secondary" id="refreshBtn">刷新</button>
+    <button class="primary" id="newProjectBtn">+ 新建项目</button>
+  </div>
+</header>
+<div class="notice-bar" id="noticeBar">模拟结果仅用于定性探索与方案对照，未经真实数据校准前不代表现实民意或市场预测。</div>
+<nav class="tabs" id="tabNav">
+  <button data-tab="overview" class="active">1. 总览与三层结果</button>
+  <button data-tab="timeline">2. 会议实况（公开 / 内心对照）</button>
+  <button data-tab="diffusion">3. 传播归因与心智漏斗</button>
+  <button data-tab="personas">4. 人物档案与个人轨迹</button>
+  <button data-tab="console">5. 项目控制台（离线操作）</button>
+</nav>
+<main id="app"><div class="card">正在加载数据…</div></main>
+
+<div class="modal-backdrop" id="initModal">
+  <div class="modal">
+    <h3 style="margin-top:0">新建项目工作区（离线）</h3>
+    <div class="form-row"><label>项目 ID（仅字母/数字/下划线/连字符）</label><input id="initId" placeholder="proj_policy_demo" /></div>
+    <div class="form-row"><label>项目标题</label><input id="initTitle" placeholder="例如：外卖配送超时新规听证会" /></div>
+    <div class="form-row"><label>初始方案（v0）</label><textarea id="initProposal" rows="3" placeholder="写明初始方案内容…"></textarea></div>
+    <div class="form-row">
+      <label>结果产生机制</label>
+      <select id="initResolution">
+        <option value="collect_only">collect_only（仅收集意见）</option>
+        <option value="vote">vote（公开表决）</option>
+        <option value="consensus">consensus（全体共识）</option>
+        <option value="authority_decides">authority_decides（决策者拍板）</option>
+        <option value="individual_choice">individual_choice（各自选择）</option>
+      </select>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+      <button class="secondary" id="cancelInitBtn">取消</button>
+      <button class="primary" id="submitInitBtn">创建项目</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const state = {
+  targets: [],
+  currentPath: null,
+  currentBranch: null,
+  detail: null,
+  activeTab: "overview",
+  selectedActor: null,
+  filterRound: "",
+  filterSession: "",
+  compareResult: null,
+  allPersonas: [],
+};
+
+function esc(v) {
+  if (v === null || v === undefined) return "";
+  return String(v)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function toast(msg, isError = false) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.style.background = isError ? "#991b1b" : "#0f172a";
+  el.style.display = "block";
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = "none"; }, 3200);
+}
+
+async function apiGet(url) {
+  const r = await fetch(url);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+async function apiPost(url, body) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-MiroSim-Request": "1",
+    },
+    body: JSON.stringify(body),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || `HTTP ${r.status}`);
+  return data;
+}
+
+async function loadTargets(preferPath = null) {
+  const data = await apiGet("/api/targets");
+  state.targets = data.targets || [];
+  const sel = document.getElementById("targetSelect");
+  if (!state.targets.length) {
+    sel.innerHTML = `<option value="">（当前目录暂无项目或运行产物）</option>`;
+    state.currentPath = null;
+    state.detail = null;
+    render();
+    return;
+  }
+  sel.innerHTML = state.targets.map(t =>
+    `<option value="${esc(t.rel_path)}">[${esc(t.kind)}] ${esc(t.label)}</option>`
+  ).join("");
+  const next = preferPath && state.targets.some(t => t.rel_path === preferPath)
+    ? preferPath
+    : (state.currentPath && state.targets.some(t => t.rel_path === state.currentPath)
+        ? state.currentPath
+        : state.targets[0].rel_path);
+  sel.value = next;
+  state.currentPath = next;
+  await loadDetail();
+}
+
+async function loadDetail(branchOverride = null) {
+  if (!state.currentPath) { render(); return; }
+  const qs = new URLSearchParams({ path: state.currentPath });
+  const br = branchOverride || state.currentBranch;
+  if (br) qs.set("branch", br);
+  const detail = await apiGet(`/api/target?${qs.toString()}`);
+  state.detail = detail;
+  if (detail.notice) document.getElementById("noticeBar").textContent = detail.notice;
+
+  const bSel = document.getElementById("branchSelect");
+  if (detail.kind === "project" && Array.isArray(detail.branches)) {
+    state.currentBranch = detail.active_branch;
+    bSel.style.display = "inline-block";
+    bSel.innerHTML = detail.branches.map(b =>
+      `<option value="${esc(b.branch_id)}">分支: ${esc(b.branch_id)}</option>`
+    ).join("");
+    bSel.value = detail.active_branch;
+  } else {
+    state.currentBranch = null;
+    bSel.style.display = "none";
+  }
+  state.compareResult = null;
+  if (detail.trajectories && detail.trajectories.length && !detail.trajectories.some(t => t.actor_id === state.selectedActor)) {
+    state.selectedActor = detail.trajectories[0].actor_id;
+  }
+  render();
+}
+
+function renderDistBars(obj) {
+  if (!obj || typeof obj !== "object") return `<div class="muted">暂无分布数据</div>`;
+  const entries = Object.entries(obj).filter(([, v]) => typeof v === "number");
+  if (!entries.length) return `<div class="muted">${esc(JSON.stringify(obj))}</div>`;
+  const total = entries.reduce((s, [, v]) => s + v, 0) || 1;
+  return entries.map(([k, v]) => {
+    const pct = Math.round((v / total) * 100);
+    return `<div class="bar-row">
+      <span style="min-width:110px">${esc(k)}</span>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+      <span style="min-width:68px;text-align:right">${v} (${pct}%)</span>
+    </div>`;
+  }).join("");
+}
+
+function renderOverview(d) {
+  if (d.kind === "project") {
+    const out = d.outcome || {};
+    const pub = out.public_outcome || {};
+    const priv = out.private_outcome || {};
+    const act = out.action_outcome || {};
+    const res = pub.resolution || {};
+    const cfgRes = d.config?.resolution;
+    const cfgResMode = typeof cfgRes === "string" ? cfgRes : (cfgRes?.mode || "collect_only");
+    const effectiveResText = (res.mode && res.mode !== cfgResMode)
+      ? `${cfgResMode}（当前决定覆写：${res.mode}）`
+      : cfgResMode;
+    const props = d.proposals || [];
+    const roster = d.roster;
+    const warnings = (roster && roster.audit && roster.audit.warnings) ? roster.audit.warnings : [];
+    const otherBranches = (d.branches || []).filter(b => b.branch_id !== d.active_branch);
+
+    return `
+      <div class="card">
+        <h3>项目信息 <span class="badge accent">${esc(d.project_id)}</span> <span class="badge">当前分支: ${esc(d.active_branch)}</span></h3>
+        <dl class="kv-list">
+          <dt>标题</dt><dd>${esc(d.config?.title)}</dd>
+          <dt>结果机制</dt><dd>${esc(effectiveResText)}</dd>
+          <dt>方案版本数</dt><dd>${props.length}（最新：${esc(out.proposal_version || "v0")}）</dd>
+          <dt>总事件数</dt><dd>${(d.events || []).length} 条 · 场次数：${(d.sessions || []).length}</dd>
+        </dl>
+      </div>
+
+      <div class="grid-3">
+        <div class="card">
+          <h3>公开层结果 <span class="badge accent">${esc(res.mode || "")}</span></h3>
+          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · 结论：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
+          ${renderDistBars(pub.public_attitude)}
+        </div>
+        <div class="card">
+          <h3>内心层真实结果 <span class="badge priv">私下</span></h3>
+          <div class="muted" style="margin-bottom:8px">表面服从率：${((priv.surface_compliance_rate || 0) * 100).toFixed(1)}%（${priv.surface_compliance_count || 0}/${priv.speech_count || 0}） · 态度迁移：${(priv.attitude_shifts || []).length} 人</div>
+          ${renderDistBars(priv.private_attitude)}
+        </div>
+        <div class="card">
+          <h3>行动层结果 <span class="badge ok">行为</span></h3>
+          <div class="muted" style="margin-bottom:8px">知行背离率：${((act.say_do_gap_rate || 0) * 100).toFixed(1)}%（${act.say_do_gap_count || 0} 人）</div>
+          ${renderDistBars(act.action_distribution)}
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3>方案版本链</h3>
+          ${props.length ? `<table><thead><tr><th>版本</th><th>标题</th><th>变更说明 / 内容</th></tr></thead><tbody>
+            ${props.map(p => `<tr><td><span class="badge accent">${esc(p.version)}</span></td><td>${esc(p.title)}</td><td>${esc(p.diff_note ? p.diff_note + " — " : "")}${esc(p.content)}</td></tr>`).join("")}
+          </tbody></table>` : `<div class="muted">暂无方案</div>`}
+        </div>
+        <div class="card">
+          <h3>邀请名单与体检</h3>
+          ${roster ? `
+            <div class="muted" style="margin-bottom:8px">已邀请 ${(roster.members || []).length} 人 · ${esc(roster.audit?.sampling_basis_note || roster.audit?.representativeness_claim || "定向邀请")}</div>
+            ${warnings.length ? warnings.map(w => `<div class="badge warn" style="display:block;margin:4px 0;white-space:normal">${esc(w.code || w.type || "提醒")}: ${esc(w.message || w)}</div>`).join("") : `<div class="badge ok" style="margin-bottom:8px">体检未发现明显结构失衡</div>`}
+            ${(roster.members || []).length ? `<table style="margin-top:8px"><thead><tr><th>人物</th><th>身份 / 模型</th><th>推荐理由</th></tr></thead><tbody>
+              ${(roster.members || []).map(m => `<tr>
+                <td><b>${esc(m.name || m.persona_id)}</b><div class="muted">${esc(m.persona_id)}</div></td>
+                <td>${esc(m.occupation || "—")}${m.model_member ? ` <span class="badge">${esc(m.model_member)}</span>` : ""}</td>
+                <td>${esc(Array.isArray(m.reasons) && m.reasons.length ? m.reasons.join("；") : (m.invite_source || "—"))}</td>
+              </tr>`).join("")}
+            </tbody></table>` : ""}
+          ` : `<div class="muted">尚未生成邀请名单，可在“5. 项目控制台”按标签推荐邀请。</div>`}
+        </div>
+      </div>
+
+      ${otherBranches.length ? `
+      <div class="card">
+        <h3>分支对比</h3>
+        <div class="form-inline">
+          <span>当前分支 <b>${esc(d.active_branch)}</b> 对比</span>
+          <select id="compareBranchSel">${otherBranches.map(b => `<option value="${esc(b.branch_id)}">${esc(b.branch_id)}</option>`).join("")}</select>
+          <button class="primary" id="runCompareBtn">开始对比</button>
+        </div>
+        ${state.compareResult ? `<pre class="md-box" style="margin-top:10px">${esc(JSON.stringify(state.compareResult, null, 2))}</pre>` : ""}
+      </div>` : ""}
+    `;
+  }
+
+  if (d.kind === "deliberation") {
+    return `<div class="card">
+      <h3>研讨运行总览 <span class="badge accent">${esc(d.name)}</span></h3>
+      <pre class="md-box">${esc(JSON.stringify(d.summary, null, 2))}</pre>
+    </div>`;
+  }
+
+  if (d.kind === "diffusion") {
+    return `<div class="card">
+      <h3>传播与心智总览 <span class="badge accent">${esc(d.name)}</span></h3>
+      <div class="muted" style="margin-bottom:8px">因果事件总数：${d.causal_graph_count || 0} · 口碑边数：${(d.edges || []).length}</div>
+      <pre class="md-box">${esc(JSON.stringify(d.summary, null, 2))}</pre>
+    </div>`;
+  }
+
+  return `<div class="card">
+    <h3>群体反应总览 <span class="badge accent">${esc(d.name)}</span></h3>
+    ${d.report_md ? `<h4>效度裁剪报告（report.md）</h4><pre class="md-box">${esc(d.report_md)}</pre>` : ""}
+    <h4>运行汇总（summary.json）</h4>
+    <pre class="md-box">${esc(JSON.stringify(d.summary, null, 2))}</pre>
+  </div>`;
+}
+
+function renderTimeline(d) {
+  const events = d.events || [];
+  if (!events.length) {
+    return `<div class="card"><div class="muted">当前目标暂无会议实况事件（${esc(d.kind)}）。</div></div>`;
+  }
+  const sessions = [...new Set(events.map(e => e.session_id).filter(Boolean))];
+  const rounds = [...new Set(events.map(e => e.round).filter(r => r !== null && r !== undefined))];
+  const filtered = events.filter(e =>
+    (!state.filterSession || e.session_id === state.filterSession) &&
+    (!state.filterRound || String(e.round) === state.filterRound)
+  );
+
+  const itemsHtml = filtered.map(ev => {
+    const et = ev.event_type;
+    const pub = ev.public_payload || {};
+    const priv = ev.private_payload || {};
+    if (et !== "speech" && et !== "observer_update") {
+      return `<div class="timeline-sys">
+        <div class="timeline-meta">
+          <span class="badge accent">#${esc(ev.seq)} ${esc(et)}</span>
+          <span class="badge">场次: ${esc(ev.session_id)}</span>
+          ${ev.round ? `<span class="badge">第 ${esc(ev.round)} 轮</span>` : ""}
+          <span class="muted">${esc(ev.actor_name || ev.actor_id)}</span>
+        </div>
+        <div>${esc(pub.prompt || pub.content || pub.summary || pub.diff_note || JSON.stringify(pub))}</div>
+      </div>`;
+    }
+    const sc = priv.surface_compliance;
+    return `<div class="timeline-row">
+      <div class="timeline-pub">
+        <div class="timeline-meta">
+          <b>${esc(ev.actor_name || ev.actor_id)}</b>
+          <span class="badge">${esc(ev.actor_role || "stakeholder")}</span>
+          <span class="badge accent">${esc(pub.speech_act || et)}</span>
+          ${ev.round ? `<span class="badge">R${esc(ev.round)}</span>` : ""}
+          ${ev.proposal_version ? `<span class="badge">${esc(ev.proposal_version)}</span>` : ""}
+          ${ev.addressed_to ? `<span class="muted">→ 回应 ${esc(ev.addressed_to)}</span>` : ""}
+        </div>
+        ${et === "speech"
+          ? `<div>${esc(pub.speech || "（无公开发言正文）")}</div>
+             <div class="muted" style="margin-top:6px">公开态度：<b>${esc(pub.public_attitude ?? "—")}</b>${pub.condition ? ` · 条件：${esc(pub.condition)}` : ""}</div>`
+          : `<div class="muted">（本轮旁听未公开发言）</div>`}
+      </div>
+      <div class="timeline-priv">
+        <div class="timeline-meta">
+          <span class="badge priv">同期内心</span>
+          <span>真实态度：<b>${esc(priv.private_attitude ?? "—")}</b></span>
+          ${sc ? `<span class="badge danger">表面服从</span>` : ""}
+          ${priv.emotion_tension !== undefined && priv.emotion_tension !== null ? `<span class="muted">情绪张力 ${Number(priv.emotion_tension).toFixed(2)}</span>` : ""}
+        </div>
+        <div>${esc(priv.private_note || "（无私下独白）")}</div>
+        ${priv.action_intent ? `<div class="muted" style="margin-top:6px">行动倾向：<b>${esc(priv.action_intent)}</b></div>` : ""}
+      </div>
+    </div>`;
+  }).join("");
+
+  return `
+    <div class="card">
+      <div class="form-inline">
+        <div>
+          <label class="muted">场次筛选</label><br/>
+          <select id="filterSessionSel">
+            <option value="">全部场次</option>
+            ${sessions.map(s => `<option value="${esc(s)}" ${state.filterSession === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
+          </select>
+        </div>
+        <div>
+          <label class="muted">轮次筛选</label><br/>
+          <select id="filterRoundSel">
+            <option value="">全部轮次</option>
+            ${rounds.map(r => `<option value="${esc(r)}" ${state.filterRound === String(r) ? "selected" : ""}>第 ${esc(r)} 轮</option>`).join("")}
+          </select>
+        </div>
+        <span class="muted" style="margin-left:auto">共显示 ${filtered.length} / ${events.length} 条记录</span>
+      </div>
+    </div>
+    ${itemsHtml}
+  `;
+}
+
+function renderDiffusion(d) {
+  if (d.kind !== "diffusion") {
+    return `<div class="card"><div class="muted">当前打开的是 ${esc(d.kind)} 类型。请在左上角切换到 diffusion 运行目录（例如 diff-live-1）查看心智漏斗与口碑传播归因。</div></div>`;
+  }
+  const stageBlocks = Object.entries(d.stage_counts || {}).map(([k, counts]) => `
+    <div class="card">
+      <h3>步骤心智分布 <span class="badge accent">${esc(k)}</span></h3>
+      ${renderDistBars(counts)}
+    </div>
+  `).join("");
+
+  const edges = d.edges || [];
+  const resps = d.responses_preview || [];
+  return `
+    <div class="grid-2">${stageBlocks || `<div class="card muted">暂无心智迁移记录</div>`}</div>
+    <div class="card">
+      <h3>口碑传播归因边（${edges.length} 条）</h3>
+      ${edges.length ? `<table><thead><tr><th>版本/步</th><th>传播者</th><th>接收者</th><th>渠道</th><th>转述内容</th></tr></thead><tbody>
+        ${edges.map(e => `<tr><td>${esc(e.variant_id)} / S${esc(e.step)}</td><td>${esc(e.from_name)}</td><td>${esc(e.to_name)}</td><td>${esc(e.channel)}</td><td>${esc(e.message)}</td></tr>`).join("")}
+      </tbody></table>` : `<div class="muted">本轮无同伴转述边（仅直达曝光或触发事件）。</div>`}
+    </div>
+    <div class="card">
+      <h3>各步反应抽样（${resps.length} 条）</h3>
+      <table><thead><tr><th>人物</th><th>版本/步</th><th>模型</th><th>立场/行为</th><th>内心反应与原话</th></tr></thead><tbody>
+        ${resps.slice(0, 60).map(r => `<tr>
+          <td>${esc(r.name)}</td>
+          <td>${esc(r.variant_id)} / S${esc(r.step)}</td>
+          <td><span class="badge">${esc(r.model_member || "—")}</span></td>
+          <td>${esc(r.stance || "—")} / ${esc(r.behavior || "—")}</td>
+          <td><div class="muted">${esc(r.inner_reaction || "")}</div><div>${esc(r.quote || "")}</div></td>
+        </tr>`).join("")}
+      </tbody></table>
+    </div>
+  `;
+}
+
+function renderPersonas(d) {
+  const trajs = d.trajectories || [];
+  if (!trajs.length) {
+    return `<div class="card"><div class="muted">当前目标暂无个人轨迹数据。</div></div>`;
+  }
+  const active = trajs.find(t => t.actor_id === state.selectedActor) || trajs[0];
+  const prof = active.profile || {};
+  const tagsObj = prof.tags || {};
+  const tagChips = Object.entries(tagsObj).flatMap(([cat, arr]) =>
+    Array.isArray(arr) ? arr.slice(0, 8).map(t => `<span class="badge">${esc(cat)}:${esc(t)}</span>`) : []
+  ).join(" ");
+
+  return `<div class="split-layout">
+    <div>
+      <div class="card" style="padding:10px">
+        <div class="muted" style="margin-bottom:8px">参与人物（${trajs.length} 人）</div>
+        ${trajs.map(t => `<div class="persona-item ${t.actor_id === active.actor_id ? "active" : ""}" data-actor="${esc(t.actor_id)}">
+          <div><b>${esc(t.name)}</b> <span class="muted">${esc(t.actor_id)}</span></div>
+          <div class="muted">${esc(t.role || "")}${t.model_member ? " · " + esc(t.model_member) : ""} · ${t.steps.length} 条记录</div>
+        </div>`).join("")}
+      </div>
+    </div>
+    <div>
+      <div class="card">
+        <h3>${esc(active.name)} <span class="badge accent">${esc(active.actor_id)}</span> ${active.model_member ? `<span class="badge">${esc(active.model_member)}</span>` : ""}</h3>
+        <dl class="kv-list">
+          <dt>角色</dt><dd>${esc(active.role || "—")}</dd>
+          <dt>职业与地域</dt><dd>${esc(prof.occupation_title || "—")} · ${esc([prof.province, prof.city, prof.region, prof.city_tier].filter(Boolean).join(" ") || "—")}</dd>
+          <dt>MBTI / 收入</dt><dd>${esc(prof.mbti_type || "—")} · ${esc(prof.income_band || "—")}</dd>
+          ${prof.stakes ? `<dt>利害关系</dt><dd>${esc(prof.stakes)}</dd>` : ""}
+        </dl>
+        ${tagChips ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">${tagChips}</div>` : ""}
+      </div>
+      <div class="card">
+        <h3>个人态度与心理变化轨迹</h3>
+        <table><thead><tr><th>轮/步</th><th>方案</th><th>公开态度 / 发言</th><th>内心态度 / 独白</th><th>行动</th></tr></thead><tbody>
+          ${active.steps.map(s => `<tr>
+            <td>${esc(s.round ?? "—")}</td>
+            <td>${esc(s.proposal_version || s.variant_id || "—")}</td>
+            <td><b>${esc(s.public_attitude ?? "—")}</b><div>${esc(s.speech || "")}</div></td>
+            <td><b>${esc(s.private_attitude ?? s.to_stage ?? "—")}</b> ${s.surface_compliance ? `<span class="badge danger">表面服从</span>` : ""}<div>${esc(s.private_note || (s.from_stage ? `${s.from_stage} → ${s.to_stage}` : ""))}</div></td>
+            <td>${esc(s.action_intent || "—")}</td>
+          </tr>`).join("")}
+        </tbody></table>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderConsole(d) {
+  if (d.kind !== "project") {
+    return `<div class="card">
+      <h3>项目控制台（离线操作，0 模型调用）</h3>
+      <div class="muted">当前打开的是历史只读运行目录（${esc(d.kind)}）。请先点击右上角 <b>+ 新建项目</b>，或切换到某个项目工作区再执行邀请、修订、干预、分叉与决定操作。</div>
+    </div>`;
+  }
+  const branch = d.active_branch || "main";
+  return `
+    <div class="grid-2">
+      <div class="card">
+        <h3>1. 按标签推荐邀请名单</h3>
+        <div class="form-row"><label>议题关键词（逗号分隔）</label><input id="invKeywords" placeholder="外卖,骑手,罚款,平台" /></div>
+        <div class="form-row"><label>必须包含的标签（可选，逗号分隔）</label><input id="invInclude" placeholder="如：tier:1,trait:high_talkative" /></div>
+        <div class="form-row"><label>点名人物 ID（可选，逗号分隔）</label><input id="invPin" placeholder="如：p_7c20de" /></div>
+        <div class="form-row"><label>推荐人数</label><input id="invTargetN" type="number" min="1" max="500" value="8" /></div>
+        <button class="primary" id="btnInvite">生成并保存名单</button>
+      </div>
+
+      <div class="card">
+        <h3>2. 修订方案版本（当前分支：${esc(branch)}）</h3>
+        <div class="form-row"><label>新版本标题</label><input id="revTitle" placeholder="例如：加入第三方申诉与平台分摊条款" /></div>
+        <div class="form-row"><label>新版本正文</label><textarea id="revContent" rows="3" placeholder="输入修订后的完整方案内容…"></textarea></div>
+        <div class="form-row"><label>改动摘要（diff_note）</label><input id="revDiff" placeholder="例如：新增站点免责比例" /></div>
+        <button class="primary" id="btnRevise">保存为新版本</button>
+      </div>
+
+      <div class="card">
+        <h3>3. 中途事件注入（当前分支：${esc(branch)}）</h3>
+        <div class="form-row">
+          <label>干预类型</label>
+          <select id="injKind">
+            <option value="news">news（突发新闻/外部信息）</option>
+            <option value="add_participant">add_participant（临时加人，填 persona_id）</option>
+            <option value="remove_participant">remove_participant（请人离场，填 persona_id）</option>
+            <option value="moderator_style">moderator_style（换主持风格）</option>
+            <option value="moderator_call_on">moderator_call_on（指定点名，填 persona_id）</option>
+          </select>
+        </div>
+        <div class="form-row"><label>注入内容</label><textarea id="injContent" rows="2" placeholder="输入新闻内容或 persona_id…"></textarea></div>
+        <button class="primary" id="btnInject">写入事件时间线</button>
+      </div>
+
+      <div class="card">
+        <h3>4. 分支分叉 / 纪要 / 决定</h3>
+        <div class="form-row"><label>新建分支名（从当前分支 ${esc(branch)} 分叉）</label><input id="forkName" placeholder="如：alt_subsidy" /></div>
+        <div class="form-row"><label>分叉原因</label><input id="forkReason" placeholder="测试加入补贴条款后的走向" /></div>
+        <button class="primary" id="btnFork" style="margin-bottom:14px">创建新分支</button>
+        <hr style="border:none;border-top:1px solid var(--border);margin:10px 0"/>
+        <div class="form-inline">
+          <select id="decRes">
+            <option value="">沿用项目默认机制</option>
+            <option value="collect_only">collect_only</option>
+            <option value="vote">vote</option>
+            <option value="consensus">consensus</option>
+            <option value="authority_decides">authority_decides</option>
+            <option value="individual_choice">individual_choice</option>
+          </select>
+          <button class="secondary" id="btnDecide">立即计算并写入三层决定</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function render() {
+  const app = document.getElementById("app");
+  const d = state.detail;
+  if (!d) {
+    app.innerHTML = `<div class="card">暂无可展示的项目或运行目录。点击右上角 <b>+ 新建项目</b> 创建首个项目工作区。</div>`;
+    return;
+  }
+  if (state.activeTab === "overview") app.innerHTML = renderOverview(d);
+  else if (state.activeTab === "timeline") app.innerHTML = renderTimeline(d);
+  else if (state.activeTab === "diffusion") app.innerHTML = renderDiffusion(d);
+  else if (state.activeTab === "personas") app.innerHTML = renderPersonas(d);
+  else if (state.activeTab === "console") app.innerHTML = renderConsole(d);
+  bindViewEvents();
+}
+
+function bindViewEvents() {
+  const fs = document.getElementById("filterSessionSel");
+  if (fs) fs.onchange = () => { state.filterSession = fs.value; render(); };
+  const fr = document.getElementById("filterRoundSel");
+  if (fr) fr.onchange = () => { state.filterRound = fr.value; render(); };
+
+  document.querySelectorAll(".persona-item").forEach(el => {
+    el.onclick = () => { state.selectedActor = el.dataset.actor; render(); };
+  });
+
+  const cmpBtn = document.getElementById("runCompareBtn");
+  if (cmpBtn) {
+    cmpBtn.onclick = async () => {
+      try {
+        const b2 = document.getElementById("compareBranchSel").value;
+        const qs = new URLSearchParams({ path: state.currentPath, branch_a: state.currentBranch, branch_b: b2 });
+        state.compareResult = await apiGet(`/api/project/compare?${qs.toString()}`);
+        render();
+      } catch (e) { toast(e.message, true); }
+    };
+  }
+
+  const btnInvite = document.getElementById("btnInvite");
+  if (btnInvite) {
+    btnInvite.onclick = async () => {
+      try {
+        const res = await apiPost("/api/project/invite", {
+          path: state.currentPath,
+          keywords: document.getElementById("invKeywords").value,
+          include_tags: document.getElementById("invInclude").value,
+          pin: document.getElementById("invPin").value,
+          target_n: Number(document.getElementById("invTargetN").value || 8),
+        });
+        toast(`已邀请 ${(res.roster?.members || []).length} 人并保存名单`);
+        await loadDetail();
+      } catch (e) { toast(e.message, true); }
+    };
+  }
+
+  const btnRevise = document.getElementById("btnRevise");
+  if (btnRevise) {
+    btnRevise.onclick = async () => {
+      try {
+        const res = await apiPost("/api/project/revise", {
+          path: state.currentPath,
+          branch: state.currentBranch,
+          title: document.getElementById("revTitle").value,
+          content: document.getElementById("revContent").value,
+          diff_note: document.getElementById("revDiff").value,
+        });
+        toast(`已保存新方案版本 ${res.proposal?.version || ""}`);
+        await loadDetail();
+      } catch (e) { toast(e.message, true); }
+    };
+  }
+
+  const btnInject = document.getElementById("btnInject");
+  if (btnInject) {
+    btnInject.onclick = async () => {
+      try {
+        await apiPost("/api/project/inject", {
+          path: state.currentPath,
+          branch: state.currentBranch,
+          kind: document.getElementById("injKind").value,
+          content: document.getElementById("injContent").value,
+        });
+        toast("已写入事件时间线");
+        await loadDetail();
+      } catch (e) { toast(e.message, true); }
+    };
+  }
+
+  const btnFork = document.getElementById("btnFork");
+  if (btnFork) {
+    btnFork.onclick = async () => {
+      try {
+        const nb = document.getElementById("forkName").value.trim();
+        await apiPost("/api/project/fork", {
+          path: state.currentPath,
+          parent_branch: state.currentBranch,
+          new_branch: nb,
+          reason: document.getElementById("forkReason").value,
+        });
+        toast(`已创建分支 ${nb}`);
+        await loadDetail(nb);
+      } catch (e) { toast(e.message, true); }
+    };
+  }
+
+  const btnDecide = document.getElementById("btnDecide");
+  if (btnDecide) {
+    btnDecide.onclick = async () => {
+      try {
+        await apiPost("/api/project/decide", {
+          path: state.currentPath,
+          branch: state.currentBranch,
+          resolution: document.getElementById("decRes").value || null,
+        });
+        toast("已计算并写入三层决定");
+        state.activeTab = "overview";
+        document.querySelectorAll("#tabNav button").forEach(b => b.classList.toggle("active", b.dataset.tab === "overview"));
+        await loadDetail();
+      } catch (e) { toast(e.message, true); }
+    };
+  }
+}
+
+document.getElementById("targetSelect").onchange = async (e) => {
+  state.currentPath = e.target.value;
+  state.currentBranch = null;
+  state.filterRound = "";
+  state.filterSession = "";
+  await loadDetail();
+};
+
+document.getElementById("branchSelect").onchange = async (e) => {
+  await loadDetail(e.target.value);
+};
+
+document.getElementById("refreshBtn").onclick = () => loadTargets(state.currentPath);
+
+document.querySelectorAll("#tabNav button").forEach(btn => {
+  btn.onclick = () => {
+    state.activeTab = btn.dataset.tab;
+    document.querySelectorAll("#tabNav button").forEach(b => b.classList.toggle("active", b === btn));
+    render();
+  };
+});
+
+document.getElementById("newProjectBtn").onclick = () => {
+  document.getElementById("initModal").style.display = "flex";
+};
+document.getElementById("cancelInitBtn").onclick = () => {
+  document.getElementById("initModal").style.display = "none";
+};
+document.getElementById("submitInitBtn").onclick = async () => {
+  try {
+    const res = await apiPost("/api/project/init", {
+      project_id: document.getElementById("initId").value,
+      title: document.getElementById("initTitle").value,
+      initial_proposal: document.getElementById("initProposal").value,
+      resolution: document.getElementById("initResolution").value,
+    });
+    document.getElementById("initModal").style.display = "none";
+    toast(`已创建项目 ${res.project_id}`);
+    await loadTargets(res.rel_path);
+  } catch (e) { toast(e.message, true); }
+};
+
+loadTargets().catch(e => {
+  document.getElementById("app").innerHTML = `<div class="card">加载失败：${esc(e.message)}</div>`;
+});
+</script>
+</body>
+</html>

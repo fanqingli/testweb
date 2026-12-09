@@ -242,6 +242,12 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp.add_argument("--branch-a", required=True)
     p_cmp.add_argument("--branch-b", required=True)
 
+    serve_cmd = sub.add_parser("serve", help="启动本地 Web 观察与操作界面")
+    serve_cmd.add_argument("--dir", required=True, type=Path, help="项目工作区、单次运行目录或包含多个目录的根目录")
+    serve_cmd.add_argument("--personas", type=Path, default=None, help="可选：人物库目录（若省略则自动查找 <dir>/lib）")
+    serve_cmd.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
+    serve_cmd.add_argument("--port", type=int, default=8765, help="监听端口（默认 8765）")
+
     args = ap.parse_args(argv)
 
     if args.cmd == "probe":
@@ -550,6 +556,15 @@ def main(argv: list[str] | None = None) -> int:
         except (ValueError, FileNotFoundError, json.JSONDecodeError) as e:
             print(f"错误：{e}", file=sys.stderr)
             return 2
+
+    if args.cmd == "serve":
+        from mirosim.web.server import serve as run_web_serve
+
+        if not args.dir.is_dir():
+            print(f"错误：目录不存在: {args.dir}", file=sys.stderr)
+            return 2
+        run_web_serve(args.dir, personas_dir=args.personas, host=args.host, port=args.port)
+        return 0
 
     if args.cmd == "check-drift":
         personas = load_personas(args.personas)
