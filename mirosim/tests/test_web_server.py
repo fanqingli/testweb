@@ -317,6 +317,34 @@ def test_web_project_offline_operations_and_security(web_env):
     code, proj_after = _http_json(f"{base_url}/api/target?path=proj_demo")
     assert code == 200 and proj_after["outcome"]["public_outcome"]["resolution"]["mode"] == "consensus"
 
+    # 后代分支继承非 main 分支的 decision 时，不得误读 main 的同名 session summary
+    code, _ = _http_json(
+        f"{base_url}/api/project/fork",
+        method="POST",
+        body={"path": "proj_demo", "parent_branch": "main", "new_branch": "branch_b"},
+    )
+    assert code == 201
+    code, dec_b1 = _http_json(
+        f"{base_url}/api/project/decide",
+        method="POST",
+        body={
+            "path": "proj_demo",
+            "branch": "branch_b",
+            "session_id": first_dec_sid,
+            "resolution": "collect_only",
+        },
+    )
+    assert code == 200
+    code, fork_child = _http_json(
+        f"{base_url}/api/project/fork",
+        method="POST",
+        body={"path": "proj_demo", "parent_branch": "branch_b", "new_branch": "branch_c"},
+    )
+    assert code == 201
+    code, child_detail = _http_json(f"{base_url}/api/target?path=proj_demo&branch=branch_c")
+    assert code == 200
+    assert child_detail["outcome"]["public_outcome"]["resolution"]["mode"] == "collect_only"
+
     # 5. 安全校验：禁止目录穿越、非法 ID、跨站写请求与非回环绑定
     code, _ = _http_json(f"{base_url}/api/target?path={urllib.parse.quote('../etc')}")
     assert code == 400

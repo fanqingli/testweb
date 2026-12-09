@@ -195,10 +195,18 @@ def _load_project_detail(
     outcome = None
     if latest_decision_ev:
         dec_sid = str(latest_decision_ev.get("session_id") or "")
+        ev_branch = str(latest_decision_ev.get("branch_id") or active_branch)
         if dec_sid:
             dec_dir = ws.sessions_dir / dec_sid
-            saved = _read_json(dec_dir / f"summary.{active_branch}.json") or _read_json(dec_dir / "summary.json")
-            if isinstance(saved, dict) and isinstance(saved.get("outcome"), dict):
+            if ev_branch == "main":
+                saved = _read_json(dec_dir / "summary.main.json") or _read_json(dec_dir / "summary.json")
+            else:
+                saved = _read_json(dec_dir / f"summary.{ev_branch}.json")
+            if (
+                isinstance(saved, dict)
+                and isinstance(saved.get("outcome"), dict)
+                and saved.get("branch_id") in (None, ev_branch)
+            ):
                 outcome = saved["outcome"]
         if outcome is None:
             res_info = (latest_decision_ev.get("public_payload") or {}).get("resolution") or {}
