@@ -35,6 +35,15 @@ from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.persona.probe import load_probes, run_probes, score
 from mirosim.persona.tags import build_tag_index, update_manual_tags
+from mirosim.project.session_engine import (
+    run_briefing_session,
+    run_decision_session,
+)
+from mirosim.project.workspace import (
+    ProjectWorkspace,
+    VALID_INTERVENTION_KINDS,
+    VALID_RESOLUTIONS,
+)
 
 MOCK_WARNING = "后端是 mock：答案是按种子生成的随机数，只说明流程走得通，不是模拟结果。"
 
@@ -164,6 +173,75 @@ def main(argv: list[str] | None = None) -> int:
     invite_cmd.add_argument("--history", type=Path, action="append", default=[], help="可选：过往履历文件路径")
     invite_cmd.add_argument("--seed", type=int, default=42)
     invite_cmd.add_argument("--out", type=Path, default=None)
+
+    proj_cmd = sub.add_parser("project", help="管理通用项目工作区（init/invite/revise/inject/fork/briefing/decide/compare）")
+    proj_sub = proj_cmd.add_subparsers(dest="proj_cmd", required=True)
+
+    p_init = proj_sub.add_parser("init", help="初始化项目工作区")
+    p_init.add_argument("--dir", required=True, type=Path)
+    p_init.add_argument("--id", required=True, dest="project_id")
+    p_init.add_argument("--title", required=True)
+    p_init.add_argument("--background", default="")
+    p_init.add_argument("--proposal", default="", help="初始方案 v0 内容")
+    p_init.add_argument("--as-of", default="2026-12-01")
+    p_init.add_argument("--resolution", choices=list(VALID_RESOLUTIONS), default="collect_only")
+    p_init.add_argument("--attitude-spec", default=None, help="JSON 字符串，如 '{\"kind\":\"choice_among_options\",\"options\":[\"A\",\"B\"]}'")
+    p_init.add_argument("--personas", type=Path, default=None)
+
+    p_inv = proj_sub.add_parser("invite", help="为项目生成并保存 roster.json")
+    p_inv.add_argument("--dir", required=True, type=Path)
+    p_inv.add_argument("--personas", required=True, type=Path)
+    p_inv.add_argument("--keywords", default="")
+    p_inv.add_argument("--pin", action="append", default=[])
+    p_inv.add_argument("--require", action="append", default=[])
+    p_inv.add_argument("--any-of", action="append", default=[])
+    p_inv.add_argument("--exclude", action="append", default=[])
+    p_inv.add_argument("--target-n", type=int, default=None)
+    p_inv.add_argument("--frame", type=Path, default=None)
+    p_inv.add_argument("--seed", type=int, default=42)
+
+    p_rev = proj_sub.add_parser("revise", help="提交方案修订新版本")
+    p_rev.add_argument("--dir", required=True, type=Path)
+    p_rev.add_argument("--branch", default="main")
+    p_rev.add_argument("--title", required=True)
+    p_rev.add_argument("--content", required=True)
+    p_rev.add_argument("--diff-note", default="")
+    p_rev.add_argument("--author", default="human")
+
+    p_inj = proj_sub.add_parser("inject", help="插入中途干预事件")
+    p_inj.add_argument("--dir", required=True, type=Path)
+    p_inj.add_argument("--branch", default="main")
+    p_inj.add_argument("--kind", choices=list(VALID_INTERVENTION_KINDS), required=True)
+    p_inj.add_argument("--content", required=True)
+    p_inj.add_argument("--session-id", default="intervention")
+    p_inj.add_argument("--round", type=int, default=0)
+
+    p_fork = proj_sub.add_parser("fork", help="从指定分支与事件 seq 分叉")
+    p_fork.add_argument("--dir", required=True, type=Path)
+    p_fork.add_argument("--new-branch", required=True)
+    p_fork.add_argument("--from-branch", default="main")
+    p_fork.add_argument("--at-seq", type=int, default=None)
+    p_fork.add_argument("--reason", default="")
+
+    p_brf = proj_sub.add_parser("briefing", help="提取源场次公开纪要回传")
+    p_brf.add_argument("--dir", required=True, type=Path)
+    p_brf.add_argument("--session-id", required=True)
+    p_brf.add_argument("--from-session", required=True)
+    p_brf.add_argument("--branch", default="main")
+
+    p_dec = proj_sub.add_parser("decide", help="汇总三层结果并写入决定事件")
+    p_dec.add_argument("--dir", required=True, type=Path)
+    p_dec.add_argument("--session-id", required=True)
+    p_dec.add_argument("--branch", default="main")
+    p_dec.add_argument("--source-session", default=None)
+    p_dec.add_argument("--resolution", choices=list(VALID_RESOLUTIONS), default=None)
+    p_dec.add_argument("--decision-maker", default=None)
+
+    p_cmp = proj_sub.add_parser("compare", help="并排对比两条分支的推演结果")
+    p_cmp.add_argument("--dir", required=True, type=Path)
+    p_cmp.add_argument("--branch-a", required=True)
+    p_cmp.add_argument("--branch-b", required=True)
+
     args = ap.parse_args(argv)
 
     if args.cmd == "probe":
@@ -358,6 +436,120 @@ def main(argv: list[str] | None = None) -> int:
         else:
             print(text)
         return 0
+
+    if args.cmd == "project":
+        try:
+            if args.proj_cmd == "init":
+                att_spec = json.loads(args.attitude_spec) if args.attitude_spec else None
+                ws = ProjectWorkspace.init(
+                    args.dir,
+                    project_id=args.project_id,
+                    title=args.title,
+                    background=args.background,
+                    initial_proposal=args.proposal,
+                    as_of_date=args.as_of,
+                    resolution=args.resolution,
+                    attitude_spec=att_spec,
+                    personas_dir=str(args.personas) if args.personas else None,
+                )
+                print(json.dumps({
+                    "notice": NOTICE,
+                    "project_id": ws.project_id,
+                    "root": str(ws.root),
+                    "latest_proposal": ws.latest_proposal("main"),
+                }, ensure_ascii=False, indent=2))
+                return 0
+
+            ws = ProjectWorkspace.open(args.dir)
+            if args.proj_cmd == "invite":
+                personas = load_personas(args.personas)
+                keywords = [k.strip() for k in args.keywords.split(",") if k.strip()] if args.keywords else []
+                filters = []
+                if args.require or args.any_of or args.exclude:
+                    filters.append({"require": args.require, "any_of": args.any_of, "exclude": args.exclude})
+                frame = yaml.safe_load(args.frame.read_text(encoding="utf-8")) if args.frame else None
+                assign_path = args.personas / "model_assignment.json"
+                assignments = (
+                    json.loads(assign_path.read_text(encoding="utf-8")).get("assignments")
+                    if assign_path.is_file() else None
+                )
+                roster = build_roster(
+                    personas,
+                    topic=ws.title,
+                    keywords=keywords,
+                    pin=args.pin,
+                    filters=filters,
+                    recommend_target_n=args.target_n,
+                    frame=frame,
+                    seed=args.seed,
+                    personas_dir=args.personas,
+                    model_assignments=assignments,
+                )
+                ws.save_roster(roster)
+                print(json.dumps(roster, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "revise":
+                prop = ws.add_proposal(
+                    args.branch,
+                    title=args.title,
+                    content=args.content,
+                    author_id=args.author,
+                    diff_note=args.diff_note,
+                )
+                print(json.dumps(prop, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "inject":
+                res = ws.inject_intervention(
+                    args.branch,
+                    kind=args.kind,
+                    content=args.content,
+                    session_id=args.session_id,
+                    round_num=args.round,
+                )
+                print(json.dumps(res, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "fork":
+                meta = ws.fork_branch(
+                    args.new_branch,
+                    from_branch=args.from_branch,
+                    at_seq=args.at_seq,
+                    reason=args.reason,
+                )
+                print(json.dumps(meta, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "briefing":
+                out = run_briefing_session(
+                    ws,
+                    session_id=args.session_id,
+                    from_session_id=args.from_session,
+                    branch_id=args.branch,
+                )
+                print(json.dumps(out, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "decide":
+                out = run_decision_session(
+                    ws,
+                    session_id=args.session_id,
+                    branch_id=args.branch,
+                    source_session_id=args.source_session,
+                    resolution=args.resolution,
+                    decision_maker_id=args.decision_maker,
+                )
+                print(json.dumps(out, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "compare":
+                out = ws.compare_branches(args.branch_a, args.branch_b)
+                print(json.dumps(out, ensure_ascii=False, indent=2))
+                return 0
+        except (ValueError, FileNotFoundError, json.JSONDecodeError) as e:
+            print(f"错误：{e}", file=sys.stderr)
+            return 2
 
     if args.cmd == "check-drift":
         personas = load_personas(args.personas)

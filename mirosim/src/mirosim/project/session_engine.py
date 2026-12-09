@@ -1,0 +1,1058 @@
+"""灵活场次引擎：同轮顺序交互、显式发言动作、可配置主持人、分组/私聊/纪要/决定与三层结果（docs/08）。"""
+from __future__ import annotations
+
+import json
+from collections import Counter
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from mirosim import NOTICE, ROOT
+from mirosim.core.attitude import AttitudeSpec
+from mirosim.core.gateway import Gateway
+from mirosim.core.rng import u01
+from mirosim.engines.deliberation import DEFAULT_MODERATOR_PROMPTS
+from mirosim.engines.panel import _first_json_object
+from mirosim.persona.behavior import hard_params
+from mirosim.persona.render import load_template, system_prompt
+from mirosim.persona.tags import estimate_power
+from mirosim.project.workspace import (
+    ProjectWorkspace,
+    VALID_RESOLUTIONS,
+)
+
+VALID_SPEECH_ACTS = (
+    "statement",
+    "agree",
+    "challenge",
+    "question",
+    "propose_condition",
+    "propose_amendment",
+    "pressure",
+    "pass",
+)
+
+VALID_MODERATOR_MODES = (
+    "scripted",
+    "ai_moderator",
+    "stakeholder_chair",
+    "none",
+)
+
+_POSITIVE_ACTIONS = {"adopt", "buy_now", "try_or_keep", "comply", "recommend", "support_action"}
+_PASSIVE_OR_NEGATIVE_ACTIONS = {"watch", "wait", "wait_deal", "workaround", "exit", "voice", "switch_away", "badmouth", "pass_on"}
+_POSITIVE_ATTITUDES = {"support"}
+
+
+def _format_visible_transcript(
+    events: list[dict[str, Any]],
+    name_by_pid: dict[str, str],
+    *,
+    max_items: int = 16,
+) -> str:
+    """仅格式化可见公开事件（绝不触碰 private_payload）。"""
+    lines: list[str] = []
+    for ev in events[-max_items:]:
+        et = ev.get("event_type")
+        pub = ev.get("public_payload") or {}
+        if et == "speech":
+            speech = str(pub.get("speech") or "").strip()
+            if not speech:
+                continue
+            actor = name_by_pid.get(ev["actor_id"], ev["actor_id"])
+            act = pub.get("speech_act") or "statement"
+            addr = f"（对{ev['addressed_to']}）" if ev.get("addressed_to") else ""
+            lines.append(
+                f"[{ev['event_id']} 第{ev['round']}轮 {actor}{addr} · {act}] {speech}"
+            )
+        elif et == "moderator":
+            prompt = str(pub.get("prompt") or "").strip()
+            if prompt:
+                lines.append(f"[{ev['event_id']} 第{ev['round']}轮 主持人] {prompt}")
+        elif et == "proposal_revision":
+            ver = pub.get("version") or ev.get("proposal_version")
+            note = pub.get("diff_note") or pub.get("title") or ""
+            lines.append(f"[{ev['event_id']} 方案更新至 {ver}] {note}")
+        elif et == "intervention":
+            kind = pub.get("kind") or "news"
+            content = str(pub.get("content") or "").strip()
+            if content:
+                lines.append(f"[{ev['event_id']} 场外介入/{kind}] {content}")
+        elif et == "briefing":
+            summary = str(pub.get("summary") or "").strip()
+            if summary:
+                lines.append(f"[{ev['event_id']} 公开纪要] {summary}")
+    return "\n".join(lines) if lines else "（尚无公开发言）"
+
+
+def _attitude_format_json(spec: AttitudeSpec) -> str:
+    if spec.kind == "numeric_threshold":
+        return "0"
+    if spec.kind == "likert_scale":
+        return str(spec.scale_min)
+    return json.dumps(spec.prompt_format(), ensure_ascii=False)
+
+
+def _validate_participant_payload(
+    raw_text: str,
+    *,
+    spec: AttitudeSpec,
+    spoke_this_round: bool,
+    action_options: list[str],
+    max_chars: int = 200,
+) -> tuple[dict[str, Any] | None, str | None]:
+    obj = _first_json_object(raw_text)
+    if obj is None:
+        return None, "输出不是合法 JSON 对象"
+
+    priv_raw = obj.get("private_attitude", obj.get("private_stance"))
+    priv_val, err = spec.validate(priv_raw)
+    if err:
+        return None, f"private_attitude 校验失败：{err}"
+
+    priv_note = str(obj.get("private_note") or "").strip()
+    try:
+        tension = float(obj.get("emotion_tension", 0.4))
+    except (TypeError, ValueError):
+        tension = 0.4
+    tension = round(max(0.0, min(1.0, tension)), 3)
+
+    act_intent = str(obj.get("action_intent") or "").strip()
+    if action_options and act_intent not in action_options:
+        act_intent = action_options[0]
+
+    result: dict[str, Any] = {
+        "private_attitude": priv_val,
+        "private_note": priv_note,
+        "emotion_tension": tension,
+        "action_intent": act_intent,
+    }
+
+    if not spoke_this_round:
+        return result, None
+
+    pub_raw = obj.get("public_attitude", obj.get("public_stance", priv_val))
+    pub_val, err = spec.validate(pub_raw)
+    if err:
+        return None, f"public_attitude 校验失败：{err}"
+
+    speech_act = str(obj.get("speech_act") or "statement").strip()
+    if speech_act not in VALID_SPEECH_ACTS:
+        speech_act = "statement"
+
+    speech = str(obj.get("speech") or "").strip()
+    truncated = False
+    if len(speech) > max_chars:
+        speech = speech[:max_chars]
+        truncated = True
+    if not speech and speech_act != "pass":
+        speech_act = "pass"
+
+    reply_to = obj.get("reply_to")
+    if reply_to is not None:
+        reply_to = str(reply_to).strip() or None
+    addressed_to = obj.get("addressed_to")
+    if addressed_to is not None:
+        addressed_to = str(addressed_to).strip() or None
+    condition = obj.get("condition")
+    if condition is not None:
+        condition = str(condition).strip() or None
+    amendment = obj.get("proposed_amendment")
+    if amendment is not None:
+        amendment = str(amendment).strip() or None
+
+    result.update({
+        "public_attitude": pub_val,
+        "speech_act": speech_act,
+        "speech": speech,
+        "speech_truncated": truncated,
+        "reply_to": reply_to,
+        "addressed_to": addressed_to,
+        "condition": condition,
+        "proposed_amendment": amendment,
+        "surface_compliance": spec.is_different(pub_val, priv_val),
+    })
+    return result, None
+
+
+def _validate_moderator_payload(raw_text: str) -> tuple[dict[str, Any] | None, str | None]:
+    obj = _first_json_object(raw_text)
+    if obj is None:
+        return None, "主持人输出不是合法 JSON 对象"
+    prompt = str(obj.get("prompt") or "").strip()
+    if not prompt:
+        return None, "主持人 prompt 不能为空"
+    call_on = obj.get("call_on")
+    if call_on is not None:
+        call_on = str(call_on).strip() or None
+    compromise = obj.get("proposed_compromise")
+    if compromise is not None:
+        compromise = str(compromise).strip() or None
+    return {
+        "prompt": prompt,
+        "call_on": call_on,
+        "focus_tension": str(obj.get("focus_tension") or "").strip(),
+        "proposed_compromise": compromise,
+        "recommend_decision": bool(obj.get("recommend_decision", False)),
+    }, None
+
+
+def _resolve_active_participants(
+    workspace: ProjectWorkspace,
+    branch_id: str,
+    base_participants: list[dict[str, Any]],
+    library_by_pid: dict[str, dict[str, Any]],
+) -> tuple[list[dict[str, Any]], str | None, str | None]:
+    """读取中途干预（加人/离场/换主持风格/指定点名），返回当前有效参会人与最新主持覆写。"""
+    active = {p["persona_id"]: p for p in base_participants}
+    order = [p["persona_id"] for p in base_participants]
+    style_override: str | None = None
+    call_on_override: str | None = None
+
+    for ev in workspace.branch_events(branch_id):
+        if ev.get("event_type") != "intervention":
+            continue
+        pub = ev.get("public_payload") or {}
+        kind = pub.get("kind")
+        if kind == "add_participant":
+            pid = str(pub.get("persona_id") or pub.get("content") or "").strip()
+            if pid in library_by_pid and pid not in active:
+                active[pid] = library_by_pid[pid]
+                order.append(pid)
+        elif kind == "remove_participant":
+            pid = str(pub.get("persona_id") or pub.get("content") or "").strip()
+            if pid in active:
+                del active[pid]
+                order = [x for x in order if x != pid]
+        elif kind == "moderator_style":
+            style_override = str(pub.get("style") or pub.get("content") or "").strip() or style_override
+        elif kind == "moderator_call_on":
+            call_on_override = str(pub.get("persona_id") or pub.get("content") or "").strip() or call_on_override
+
+    return [active[pid] for pid in order if pid in active], style_override, call_on_override
+
+
+def _resolve_member(
+    persona_id: str,
+    gateway: Gateway,
+    model_assignments: dict[str, str] | None,
+) -> str | None:
+    if gateway.backends is None:
+        return None
+    if model_assignments and persona_id in model_assignments:
+        m = model_assignments[persona_id]
+        if m in gateway.backends:
+            return m
+    return next(iter(gateway.backends.keys()))
+
+
+def _build_turn_order_and_speakers(
+    participants: list[dict[str, Any]],
+    *,
+    behavior_cfg: dict[str, Any],
+    seed: int,
+    session_id: str,
+    round_num: int,
+    call_on_ids: set[str],
+    chair_id: str | None,
+) -> tuple[list[dict[str, Any]], set[str]]:
+    """计算本轮发言顺序与谁公开发言（含权力差距 power_gap 与主持人点名）。"""
+    powers = {p["persona_id"]: estimate_power(p) for p in participants}
+    if chair_id and chair_id in powers:
+        powers[chair_id] = max(powers[chair_id], 0.85)
+    max_power = max(powers.values(), default=0.5)
+
+    scored: list[tuple[int, float, float, dict[str, Any]]] = []
+    speakers: set[str] = set()
+    prop_by_pid: dict[str, float] = {}
+
+    for p in participants:
+        pid = p["persona_id"]
+        power_gap = max(0.0, max_power - powers[pid])
+        hp = hard_params(p, behavior_cfg)
+        sp = max(0.05, float(hp.get("speak_propensity", 0.5)) - 0.3 * power_gap)
+        prop_by_pid[pid] = sp
+        roll = u01(seed, "session_speak", session_id, round_num, pid)
+        if pid == chair_id or pid in call_on_ids or roll < sp:
+            speakers.add(pid)
+        priority = 0 if pid == chair_id else (1 if pid in call_on_ids else 2)
+        tie = u01(seed, "session_order", session_id, round_num, pid)
+        scored.append((priority, -sp, tie, p))
+
+    if not speakers and participants:
+        top = max(participants, key=lambda p: (prop_by_pid[p["persona_id"]], p["persona_id"]))
+        speakers.add(top["persona_id"])
+
+    scored.sort(key=lambda x: (x[0], x[1], x[2]))
+    return [x[3] for x in scored], speakers
+
+
+def run_discussion_round(
+    workspace: ProjectWorkspace,
+    *,
+    session_id: str,
+    branch_id: str = "main",
+    round_num: int,
+    participants: list[dict[str, Any]],
+    gateway: Gateway,
+    stage_type: str = "discussion",
+    channel: str = "public",
+    moderator_mode: str = "scripted",
+    moderator_style: str = "neutral",
+    moderator_gateway: Gateway | None = None,
+    moderator_member: str | None = None,
+    moderator_prompts: list[str] | tuple[str, ...] = DEFAULT_MODERATOR_PROMPTS,
+    chair_persona_id: str | None = None,
+    roles_by_pid: dict[str, str] | None = None,
+    model_assignments: dict[str, str] | None = None,
+    library_by_pid: dict[str, dict[str, Any]] | None = None,
+    briefing_summary: str = "",
+    auto_adopt_amendments: bool = False,
+    seed: int = 42,
+    max_chars: int = 200,
+    behavior_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """执行单轮顺序交互讨论（discussion / breakout / caucus 通用内核）。"""
+    if moderator_mode not in VALID_MODERATOR_MODES:
+        raise ValueError(f"不支持的主持人模式：{moderator_mode}")
+    if behavior_cfg is None:
+        behavior_cfg = yaml.safe_load((ROOT / "config" / "mbti_behavior_map.yaml").read_text(encoding="utf-8"))
+    text_cfg = yaml.safe_load((ROOT / "config" / "persona_text.yaml").read_text(encoding="utf-8"))
+    as_of_date = str(workspace.config.get("as_of_date", "2026-12-01"))
+    sys_tpl = load_template(ROOT, "persona_system")
+
+    lib_map = dict(library_by_pid or {})
+    for p in participants:
+        lib_map.setdefault(p["persona_id"], p)
+
+    active_participants, style_override, call_on_override = _resolve_active_participants(
+        workspace, branch_id, participants, lib_map
+    )
+    if style_override:
+        moderator_style = style_override
+
+    spec = workspace.attitude_spec
+    action_options = workspace.action_options
+    name_by_pid = {p["persona_id"]: (p.get("identity") or {}).get("name") or p["persona_id"] for p in active_participants}
+    pid_by_name = {v: k for k, v in name_by_pid.items()}
+    attendee_list = "、".join(
+        f"{name_by_pid[p['persona_id']]}（{((p.get('identity') or {}).get('occupation') or {}).get('title') or '参会者'}）"
+        for p in active_participants
+    )
+
+    proposal = workspace.latest_proposal(branch_id)
+    proposal_ver = proposal["version"]
+    proposal_content = str(proposal.get("content") or workspace.title)
+
+    # 1. 主持人开场/控场（严禁读取 private_payload）
+    moderator_prompt = ""
+    call_on_ids: set[str] = set()
+    if call_on_override:
+        if call_on_override in name_by_pid:
+            call_on_ids.add(call_on_override)
+        elif call_on_override in pid_by_name:
+            call_on_ids.add(pid_by_name[call_on_override])
+
+    chair_id = chair_persona_id if moderator_mode == "stakeholder_chair" else None
+    if moderator_mode == "stakeholder_chair" and chair_id is None and active_participants:
+        chair_id = active_participants[0]["persona_id"]
+
+    moderator_event: dict[str, Any] | None = None
+    if moderator_mode == "scripted":
+        idx = min(max(0, round_num - 1), len(moderator_prompts) - 1)
+        moderator_prompt = moderator_prompts[idx] if moderator_prompts else ""
+        if moderator_prompt:
+            moderator_event = workspace.append_event(
+                branch_id=branch_id,
+                session_id=session_id,
+                stage_type=stage_type,
+                round_num=round_num,
+                proposal_version=proposal_ver,
+                actor_id="moderator",
+                actor_role="moderator",
+                source="scripted",
+                event_type="moderator",
+                visibility=channel,
+                public_payload={"prompt": moderator_prompt, "style": moderator_style},
+            )
+    elif moderator_mode == "ai_moderator":
+        mod_tpl = load_template(ROOT, "session_moderator")
+        visible = workspace.visible_public_events(branch_id, channel=channel, session_id=session_id)
+        mod_user_prompt = mod_tpl.render(
+            as_of_date=workspace.config.get("as_of_date", "2026-12-01"),
+            project_title=workspace.title,
+            round=round_num,
+            moderator_style=moderator_style,
+            attendee_list=attendee_list,
+            proposal_version=proposal_ver,
+            proposal_content=proposal_content,
+            transcript_window=_format_visible_transcript(visible, name_by_pid),
+        )
+        m_gw = moderator_gateway or gateway
+        m_member = moderator_member
+        if m_gw.backends is not None and m_member is None:
+            m_member = next(iter(m_gw.backends.keys()))
+        res = m_gw.call(
+            system="你是客观专业、仅依据公开发言控场的讨论会主持人，严禁编造未说出口的内容。只输出 JSON。",
+            user=mod_user_prompt,
+            purpose="session_moderator",
+            run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:mod",
+            ordinal=0,
+            seed=seed,
+            member=m_member,
+        )
+        mod_payload, err = _validate_moderator_payload(res.text)
+        if mod_payload is None:
+            mod_payload = {
+                "prompt": moderator_prompts[min(round_num - 1, len(moderator_prompts) - 1)],
+                "call_on": None,
+                "focus_tension": f"fallback:{err}",
+                "proposed_compromise": None,
+                "recommend_decision": False,
+            }
+        moderator_prompt = mod_payload["prompt"]
+        if mod_payload.get("call_on"):
+            target = mod_payload["call_on"]
+            if target in name_by_pid:
+                call_on_ids.add(target)
+            elif target in pid_by_name:
+                call_on_ids.add(pid_by_name[target])
+        moderator_event = workspace.append_event(
+            branch_id=branch_id,
+            session_id=session_id,
+            stage_type=stage_type,
+            round_num=round_num,
+            proposal_version=proposal_ver,
+            actor_id="ai_moderator",
+            actor_role="moderator",
+            source="model",
+            event_type="moderator",
+            visibility=channel,
+            public_payload=mod_payload,
+        )
+    elif moderator_mode == "stakeholder_chair" and chair_id:
+        chair_name = name_by_pid.get(chair_id, chair_id)
+        moderator_prompt = f"本轮由 {chair_name} 主持，请围绕当前方案 {proposal_ver} 逐一表态并回应争议。"
+        moderator_event = workspace.append_event(
+            branch_id=branch_id,
+            session_id=session_id,
+            stage_type=stage_type,
+            round_num=round_num,
+            proposal_version=proposal_ver,
+            actor_id=chair_id,
+            actor_role="chair",
+            source="stakeholder_chair",
+            event_type="moderator",
+            visibility=channel,
+            public_payload={"prompt": moderator_prompt, "chair_id": chair_id},
+        )
+
+    # 2. 确定轮内顺序与公开发言名单
+    ordered, speakers = _build_turn_order_and_speakers(
+        active_participants,
+        behavior_cfg=behavior_cfg,
+        seed=seed,
+        session_id=session_id,
+        round_num=round_num,
+        call_on_ids=call_on_ids,
+        chair_id=chair_id,
+    )
+
+    turn_tpl = load_template(ROOT, "session_discussion_turn")
+    stage_label = {
+        "discussion": "同场讨论",
+        "breakout": "分组讨论",
+        "caucus": "私下沟通",
+    }.get(stage_type, "讨论")
+
+    round_events: list[dict[str, Any]] = []
+    if moderator_event is not None:
+        round_events.append(moderator_event)
+
+    # 3. 轮内依次生成：每条公开发言立即落盘，后发言者立即可见本轮前面人的原话！
+    for p in ordered:
+        pid = p["persona_id"]
+        spoke = pid in speakers
+        role = "chair" if pid == chair_id else (roles_by_pid or {}).get(pid, "stakeholder")
+
+        # 实时读取可见公开事件（严格不包含 private_payload，包含本轮前面刚说的话）
+        visible = workspace.visible_public_events(
+            branch_id, channel=channel, actor_id=pid, session_id=session_id
+        )
+        # 匿名多数趋势信号（仅从公开事件提取，按 majority_visibility 抽签决定是否展示）
+        pub_attitudes = [
+            (ev.get("public_payload") or {}).get("public_attitude")
+            for ev in visible
+            if ev.get("event_type") == "speech"
+            and (ev.get("public_payload") or {}).get("public_attitude") is not None
+        ]
+        hp = hard_params(p, behavior_cfg)
+        maj_vis = float(hp.get("majority_visibility", 0.5))
+        majority_hint = None
+        if pub_attitudes and u01(seed, "session_maj", session_id, round_num, pid) < maj_vis:
+            majority_hint = spec.majority_hint(pub_attitudes)
+
+        # 读取本分支当前最新方案（若本轮前面有人提出并采纳修订，自动切到最新版）
+        cur_prop = workspace.latest_proposal(branch_id)
+        user_prompt = turn_tpl.render(
+            as_of_date=workspace.config.get("as_of_date", "2026-12-01"),
+            project_title=workspace.title,
+            round=round_num,
+            stage_label=stage_label,
+            actor_role=role,
+            attendee_list=attendee_list,
+            background=workspace.config.get("background", ""),
+            proposal_version=cur_prop["version"],
+            proposal_content=cur_prop.get("content", ""),
+            briefing_summary=briefing_summary,
+            transcript_window=_format_visible_transcript(visible, name_by_pid),
+            majority_hint=majority_hint,
+            moderator_prompt=moderator_prompt,
+            spoke_this_round=spoke,
+            attitude_format_json=_attitude_format_json(spec),
+            action_options_hint=" | ".join(action_options),
+        )
+        sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
+        member_id = _resolve_member(pid, gateway, model_assignments)
+        res = gateway.call(
+            system=sys_prompt,
+            user=user_prompt,
+            purpose=f"session_{stage_type}",
+            run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:{pid}",
+            ordinal=0,
+            seed=seed,
+            member=member_id,
+        )
+        parsed, err = _validate_participant_payload(
+            res.text,
+            spec=spec,
+            spoke_this_round=spoke,
+            action_options=action_options,
+            max_chars=max_chars,
+        )
+        if parsed is None:
+            ev = workspace.append_event(
+                branch_id=branch_id,
+                session_id=session_id,
+                stage_type=stage_type,
+                round_num=round_num,
+                proposal_version=cur_prop["version"],
+                actor_id=pid,
+                actor_role=role,
+                model_member=member_id,
+                source="model",
+                event_type="invalid_turn",
+                visibility="self",
+                public_payload={},
+                private_payload={"error": err, "raw_text": res.text[:500]},
+            )
+            round_events.append(ev)
+            continue
+
+        if spoke:
+            ev = workspace.append_event(
+                branch_id=branch_id,
+                session_id=session_id,
+                stage_type=stage_type,
+                round_num=round_num,
+                proposal_version=cur_prop["version"],
+                actor_id=pid,
+                actor_role=role,
+                model_member=member_id,
+                source="model",
+                event_type="speech",
+                visibility=channel,
+                reply_to=parsed["reply_to"],
+                addressed_to=parsed["addressed_to"],
+                public_payload={
+                    "speech_act": parsed["speech_act"],
+                    "speech": parsed["speech"],
+                    "speech_truncated": parsed["speech_truncated"],
+                    "public_attitude": parsed["public_attitude"],
+                    "condition": parsed["condition"],
+                    "proposed_amendment": parsed["proposed_amendment"],
+                },
+                private_payload={
+                    "private_attitude": parsed["private_attitude"],
+                    "private_note": parsed["private_note"],
+                    "emotion_tension": parsed["emotion_tension"],
+                    "surface_compliance": parsed["surface_compliance"],
+                    "action_intent": parsed["action_intent"],
+                },
+            )
+            round_events.append(ev)
+
+            if auto_adopt_amendments and parsed.get("proposed_amendment"):
+                workspace.add_proposal(
+                    branch_id,
+                    title=f"{workspace.title}（{name_by_pid[pid]} 修订）",
+                    content=str(parsed["proposed_amendment"]),
+                    author_id=pid,
+                    source="model",
+                    diff_note=f"第 {round_num} 轮采纳 {name_by_pid[pid]} 提议",
+                    session_id=session_id,
+                    round_num=round_num,
+                    record_event=True,
+                )
+        else:
+            ev = workspace.append_event(
+                branch_id=branch_id,
+                session_id=session_id,
+                stage_type=stage_type,
+                round_num=round_num,
+                proposal_version=cur_prop["version"],
+                actor_id=pid,
+                actor_role=role,
+                model_member=member_id,
+                source="model",
+                event_type="observer_update",
+                visibility="self",
+                public_payload={},
+                private_payload={
+                    "private_attitude": parsed["private_attitude"],
+                    "private_note": parsed["private_note"],
+                    "emotion_tension": parsed["emotion_tension"],
+                    "surface_compliance": False,
+                    "action_intent": parsed["action_intent"],
+                },
+            )
+            round_events.append(ev)
+
+    return {
+        "session_id": session_id,
+        "branch_id": branch_id,
+        "round": round_num,
+        "proposal_version": workspace.latest_proposal(branch_id)["version"],
+        "active_participants": [p["persona_id"] for p in active_participants],
+        "speakers": sorted(speakers),
+        "events": round_events,
+    }
+
+
+def compute_three_layer_outcome(
+    workspace: ProjectWorkspace,
+    *,
+    branch_id: str = "main",
+    session_id: str | None = None,
+    resolution: str | None = None,
+    decision_maker_id: str | None = None,
+) -> dict[str, Any]:
+    """计算公开层、内心层、行动层三层结果及表面服从率、知行背离率、冲突度（docs/08 §7.1）。"""
+    res_mode = resolution or str(workspace.config.get("resolution") or "collect_only")
+    if res_mode not in VALID_RESOLUTIONS:
+        raise ValueError(f"不支持的结果机制：{res_mode}")
+
+    spec = workspace.attitude_spec
+    evs = workspace.branch_events(branch_id, session_id=session_id)
+
+    first_priv: dict[str, Any] = {}
+    last_priv: dict[str, Any] = {}
+    last_pub: dict[str, Any] = {}
+    last_act: dict[str, str] = {}
+    public_arguments: list[dict[str, Any]] = []
+    speech_acts: Counter = Counter()
+    surface_comply_n = 0
+    speech_n = 0
+    adopted_proposals: list[dict[str, Any]] = []
+
+    for ev in evs:
+        et = ev.get("event_type")
+        pub = ev.get("public_payload") or {}
+        priv = ev.get("private_payload") or {}
+        pid = ev.get("actor_id")
+        if et == "proposal_revision":
+            adopted_proposals.append({
+                "event_id": ev["event_id"],
+                "version": pub.get("version"),
+                "diff_note": pub.get("diff_note", ""),
+            })
+        elif et in ("speech", "observer_update") and pid:
+            if "private_attitude" in priv and priv["private_attitude"] is not None:
+                if pid not in first_priv:
+                    first_priv[pid] = priv["private_attitude"]
+                last_priv[pid] = priv["private_attitude"]
+            if priv.get("action_intent"):
+                last_act[pid] = str(priv["action_intent"])
+            if et == "speech":
+                speech_n += 1
+                act = str(pub.get("speech_act") or "statement")
+                speech_acts[act] += 1
+                if "public_attitude" in pub and pub["public_attitude"] is not None:
+                    last_pub[pid] = pub["public_attitude"]
+                if priv.get("surface_compliance"):
+                    surface_comply_n += 1
+                if pub.get("speech"):
+                    public_arguments.append({
+                        "event_id": ev["event_id"],
+                        "round": ev["round"],
+                        "actor_id": pid,
+                        "speech_act": act,
+                        "public_attitude": pub.get("public_attitude"),
+                        "speech": pub.get("speech"),
+                    })
+
+    pub_summary = spec.summarize(list(last_pub.values()))
+    priv_summary = spec.summarize(list(last_priv.values()))
+
+    # 公开层收尾判定
+    resolution_result: dict[str, Any] = {"mode": res_mode}
+    if res_mode == "vote":
+        counts = pub_summary if spec.is_discrete else {}
+        winner = max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0] if counts else None
+        resolution_result["winner"] = winner
+        resolution_result["vote_counts"] = counts
+    elif res_mode == "consensus":
+        vals = list(last_pub.values())
+        unanimous = len(set(str(v) for v in vals)) == 1 if vals else False
+        resolution_result["reached"] = unanimous
+        resolution_result["consensus_value"] = vals[0] if unanimous and vals else None
+    elif res_mode == "authority_decides":
+        decider = decision_maker_id
+        if decider is None and last_pub:
+            decider = next(iter(last_pub.keys()))
+        resolution_result["decision_maker_id"] = decider
+        resolution_result["decision"] = last_pub.get(decider) if decider else None
+    elif res_mode == "individual_choice":
+        resolution_result["choice_distribution"] = pub_summary
+    else:
+        resolution_result["collected_public_n"] = len(last_pub)
+
+    # 内心层：开场 → 散场迁移
+    shifts: list[dict[str, Any]] = []
+    for pid, after in last_priv.items():
+        before = first_priv.get(pid)
+        if before != after:
+            shifts.append({
+                "actor_id": pid,
+                "from": before,
+                "to": after,
+                "distance": spec.distance(before, after),
+            })
+
+    # 行动层：知行背离（心里支持但行动观望/规避/退出）
+    say_do_gap_n = 0
+    for pid, priv_val in last_priv.items():
+        act = last_act.get(pid)
+        if str(priv_val) in _POSITIVE_ATTITUDES and act in _PASSIVE_OR_NEGATIVE_ACTIONS:
+            say_do_gap_n += 1
+    say_do_gap_rate = round(say_do_gap_n / len(last_priv), 4) if last_priv else 0.0
+
+    conflict_n = speech_acts.get("challenge", 0) + speech_acts.get("pressure", 0)
+    return {
+        "notice": NOTICE,
+        "project_id": workspace.project_id,
+        "branch_id": branch_id,
+        "session_id": session_id,
+        "proposal_version": workspace.latest_proposal(branch_id)["version"],
+        "public_outcome": {
+            "resolution": resolution_result,
+            "public_attitude": pub_summary,
+            "adopted_proposals": adopted_proposals,
+            "speech_acts": dict(speech_acts),
+            "conflict_rate": round(conflict_n / speech_n, 4) if speech_n else 0.0,
+            "public_arguments": public_arguments,
+        },
+        "private_outcome": {
+            "private_attitude": priv_summary,
+            "attitude_shifts": shifts,
+            "surface_compliance_rate": round(surface_comply_n / speech_n, 4) if speech_n else 0.0,
+            "surface_compliance_count": surface_comply_n,
+            "speech_count": speech_n,
+        },
+        "action_outcome": {
+            "action_distribution": dict(Counter(last_act.values())),
+            "say_do_gap_rate": say_do_gap_rate,
+            "say_do_gap_count": say_do_gap_n,
+        },
+    }
+
+
+def run_discussion_session(
+    workspace: ProjectWorkspace,
+    *,
+    session_id: str,
+    participants: list[dict[str, Any]],
+    gateway: Gateway,
+    branch_id: str = "main",
+    rounds: int = 3,
+    start_round: int = 1,
+    moderator_mode: str = "scripted",
+    moderator_style: str = "neutral",
+    moderator_gateway: Gateway | None = None,
+    moderator_member: str | None = None,
+    moderator_prompts: list[str] | tuple[str, ...] = DEFAULT_MODERATOR_PROMPTS,
+    chair_persona_id: str | None = None,
+    roles_by_pid: dict[str, str] | None = None,
+    model_assignments: dict[str, str] | None = None,
+    library_by_pid: dict[str, dict[str, Any]] | None = None,
+    briefing_summary: str = "",
+    auto_adopt_amendments: bool = False,
+    seed: int = 42,
+    max_chars: int = 200,
+    behavior_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """执行多轮同场讨论（可设 rounds=1 逐轮推进，也可一次跑完多轮）。"""
+    scale_advisory = None
+    if len(participants) > 12:
+        scale_advisory = (
+            f"当前同场人数为 {len(participants)} 人（超过建议上限 12 人），"
+            "建议改用 breakout 分组讨论或先 panel 摸底再选代表 discussion。"
+        )
+
+    round_results: list[dict[str, Any]] = []
+    for r in range(start_round, start_round + rounds):
+        rr = run_discussion_round(
+            workspace,
+            session_id=session_id,
+            branch_id=branch_id,
+            round_num=r,
+            participants=participants,
+            gateway=gateway,
+            stage_type="discussion",
+            channel="public",
+            moderator_mode=moderator_mode,
+            moderator_style=moderator_style,
+            moderator_gateway=moderator_gateway,
+            moderator_member=moderator_member,
+            moderator_prompts=moderator_prompts,
+            chair_persona_id=chair_persona_id,
+            roles_by_pid=roles_by_pid,
+            model_assignments=model_assignments,
+            library_by_pid=library_by_pid,
+            briefing_summary=briefing_summary,
+            auto_adopt_amendments=auto_adopt_amendments,
+            seed=seed,
+            max_chars=max_chars,
+            behavior_cfg=behavior_cfg,
+        )
+        round_results.append(rr)
+
+    outcome = compute_three_layer_outcome(workspace, branch_id=branch_id, session_id=session_id)
+    summary = {
+        "notice": NOTICE,
+        "session_id": session_id,
+        "stage_type": "discussion",
+        "branch_id": branch_id,
+        "moderator_mode": moderator_mode,
+        "rounds_executed": rounds,
+        "start_round": start_round,
+        "scale_advisory": scale_advisory,
+        "outcome": outcome,
+    }
+    workspace.save_session_summary(session_id, summary)
+    return summary
+
+
+def run_breakout_session(
+    workspace: ProjectWorkspace,
+    *,
+    session_id: str,
+    groups: dict[str, list[dict[str, Any]]],
+    gateway: Gateway,
+    branch_id: str = "main",
+    rounds: int = 2,
+    moderator_mode: str = "scripted",
+    moderator_style: str = "neutral",
+    moderator_gateway: Gateway | None = None,
+    moderator_member: str | None = None,
+    roles_by_pid: dict[str, str] | None = None,
+    model_assignments: dict[str, str] | None = None,
+    seed: int = 42,
+    max_chars: int = 200,
+    behavior_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """分组讨论：各组使用独立 channel `group:<gid>`，组间发言严格不可见。"""
+    group_outcomes: dict[str, Any] = {}
+    for gid, members in groups.items():
+        channel = f"group:{gid}"
+        sub_session_id = f"{session_id}__{gid}"
+        for r in range(1, rounds + 1):
+            run_discussion_round(
+                workspace,
+                session_id=sub_session_id,
+                branch_id=branch_id,
+                round_num=r,
+                participants=members,
+                gateway=gateway,
+                stage_type="breakout",
+                channel=channel,
+                moderator_mode=moderator_mode,
+                moderator_style=moderator_style,
+                moderator_gateway=moderator_gateway,
+                moderator_member=moderator_member,
+                roles_by_pid=roles_by_pid,
+                model_assignments=model_assignments,
+                seed=seed,
+                max_chars=max_chars,
+                behavior_cfg=behavior_cfg,
+            )
+        group_outcomes[gid] = compute_three_layer_outcome(
+            workspace, branch_id=branch_id, session_id=sub_session_id
+        )
+
+    summary = {
+        "notice": NOTICE,
+        "session_id": session_id,
+        "stage_type": "breakout",
+        "branch_id": branch_id,
+        "groups": {gid: [p["persona_id"] for p in members] for gid, members in groups.items()},
+        "group_outcomes": group_outcomes,
+    }
+    workspace.save_session_summary(session_id, summary)
+    return summary
+
+
+def run_caucus_session(
+    workspace: ProjectWorkspace,
+    *,
+    session_id: str,
+    participants: list[dict[str, Any]],
+    gateway: Gateway,
+    branch_id: str = "main",
+    rounds: int = 1,
+    roles_by_pid: dict[str, str] | None = None,
+    model_assignments: dict[str, str] | None = None,
+    seed: int = 42,
+    max_chars: int = 200,
+    behavior_cfg: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """私下沟通：小范围 `private:<sorted_pids>` 通道，组外人物不可见。"""
+    pids = sorted(p["persona_id"] for p in participants)
+    channel = f"private:{','.join(pids)}"
+    for r in range(1, rounds + 1):
+        run_discussion_round(
+            workspace,
+            session_id=session_id,
+            branch_id=branch_id,
+            round_num=r,
+            participants=participants,
+            gateway=gateway,
+            stage_type="caucus",
+            channel=channel,
+            moderator_mode="none",
+            roles_by_pid=roles_by_pid,
+            model_assignments=model_assignments,
+            seed=seed,
+            max_chars=max_chars,
+            behavior_cfg=behavior_cfg,
+        )
+    outcome = compute_three_layer_outcome(workspace, branch_id=branch_id, session_id=session_id)
+    summary = {
+        "notice": NOTICE,
+        "session_id": session_id,
+        "stage_type": "caucus",
+        "branch_id": branch_id,
+        "visibility": channel,
+        "participants": pids,
+        "outcome": outcome,
+    }
+    workspace.save_session_summary(session_id, summary)
+    return summary
+
+
+def run_briefing_session(
+    workspace: ProjectWorkspace,
+    *,
+    session_id: str,
+    from_session_id: str,
+    branch_id: str = "main",
+    max_points: int = 6,
+) -> dict[str, Any]:
+    """纪要回传：仅从源场次公开事件提炼纪要（严禁泄露 private_payload），供下一场引用。"""
+    visible = workspace.visible_public_events(
+        branch_id, channel="public", session_id=from_session_id
+    )
+    points: list[dict[str, Any]] = []
+    for ev in visible:
+        if ev.get("event_type") != "speech":
+            continue
+        pub = ev.get("public_payload") or {}
+        speech = str(pub.get("speech") or "").strip()
+        if not speech:
+            continue
+        points.append({
+            "event_id": ev["event_id"],
+            "actor_id": ev["actor_id"],
+            "speech_act": pub.get("speech_act", "statement"),
+            "public_attitude": pub.get("public_attitude"),
+            "speech": speech,
+        })
+    selected = points[:max_points]
+    lines = [
+        f"- [{pt['event_id']}] {pt['actor_id']}（{pt['speech_act']}）：{pt['speech']}"
+        for pt in selected
+    ]
+    summary_text = "\n".join(lines) if lines else "（源场次无公开发言）"
+    ev = workspace.append_event(
+        branch_id=branch_id,
+        session_id=session_id,
+        stage_type="briefing",
+        round_num=0,
+        proposal_version=workspace.latest_proposal(branch_id)["version"],
+        actor_id="system",
+        actor_role="moderator",
+        source="briefing",
+        event_type="briefing",
+        visibility="public",
+        public_payload={
+            "from_session_id": from_session_id,
+            "summary": summary_text,
+            "points": selected,
+        },
+    )
+    out = {
+        "notice": NOTICE,
+        "session_id": session_id,
+        "stage_type": "briefing",
+        "branch_id": branch_id,
+        "from_session_id": from_session_id,
+        "event_id": ev["event_id"],
+        "summary": summary_text,
+        "points": selected,
+    }
+    workspace.save_session_summary(session_id, out)
+    return out
+
+
+def run_decision_session(
+    workspace: ProjectWorkspace,
+    *,
+    session_id: str,
+    branch_id: str = "main",
+    source_session_id: str | None = None,
+    resolution: str | None = None,
+    decision_maker_id: str | None = None,
+) -> dict[str, Any]:
+    """形成决定：根据公开结果机制汇总并写入 decision 事件与三层结果。"""
+    outcome = compute_three_layer_outcome(
+        workspace,
+        branch_id=branch_id,
+        session_id=source_session_id,
+        resolution=resolution,
+        decision_maker_id=decision_maker_id,
+    )
+    ev = workspace.append_event(
+        branch_id=branch_id,
+        session_id=session_id,
+        stage_type="decision",
+        round_num=0,
+        proposal_version=outcome["proposal_version"],
+        actor_id=decision_maker_id or "system",
+        actor_role="decision_maker" if decision_maker_id else "system",
+        source="decision",
+        event_type="decision",
+        visibility="public",
+        public_payload=outcome["public_outcome"],
+    )
+    summary = {
+        "notice": NOTICE,
+        "session_id": session_id,
+        "stage_type": "decision",
+        "branch_id": branch_id,
+        "source_session_id": source_session_id,
+        "event_id": ev["event_id"],
+        "outcome": outcome,
+    }
+    workspace.save_session_summary(session_id, summary)
+    return summary
