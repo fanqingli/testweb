@@ -351,9 +351,12 @@ def run_deliberation(
     lock_path = out_dir / "deliberation_lock.json"
     if lock_path.is_file():
         prev_lock = json.loads(lock_path.read_text(encoding="utf-8"))
-        # 兼容旧版未记录模型信息的 lock 文件，避免阻塞既有目录的 --replay 或断点续跑
+        # 兼容旧版未记录模型信息的 lock 文件，避免阻塞既有目录的 --replay 或断点续跑；
+        # 若本次使用了自定义 attitude_spec，仍需纳入校验防止覆盖旧目录。
         if "model_id" not in prev_lock and "participant_models" not in prev_lock:
             expected_lock = {k: lock_spec[k] for k in ("experiment_id", "variant_id", "rounds", "participants")}
+            if "attitude_spec" in lock_spec:
+                expected_lock["attitude_spec"] = lock_spec["attitude_spec"]
         else:
             expected_lock = lock_spec
         if prev_lock != expected_lock:
