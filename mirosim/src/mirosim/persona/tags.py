@@ -76,11 +76,11 @@ def estimate_power(persona: dict[str, Any]) -> float:
     elif cat in ("frontline", "worker"):
         score -= 0.1
 
-    if inc in ("500k_plus", "500k_1m", "over_1m"):
+    if inc in ("gt_500k", "500k_plus", "500k_1m", "over_1m"):
         score += 0.15
     elif inc in ("200k_500k",):
         score += 0.08
-    elif inc in ("under_30k", "30k_50k", "below_50k"):
+    elif inc in ("lt_50k", "under_30k", "30k_50k", "below_50k"):
         score -= 0.15
 
     if role == "user_only":
