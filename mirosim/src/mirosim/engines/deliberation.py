@@ -395,6 +395,7 @@ def run_deliberation(
                 moderator_prompt=mod_prompt,
                 max_chars=hp["max_chars"],
                 attitude_format=att.prompt_format(),
+                condition_hint=att.condition_hint(),
             )
 
             # 统一走 gateway.call，确保 MockBackend 与真实模型均写入 recording.jsonl 并支持 --replay

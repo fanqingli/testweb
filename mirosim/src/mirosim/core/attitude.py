@@ -137,6 +137,14 @@ class AttitudeSpec:
         unit_suffix = f"（单位：{self.unit}）" if self.unit else ""
         return f"{self.min_value}..{self.max_value} 的数值{unit_suffix}"
 
+    def condition_hint(self) -> str:
+        if self.condition_options == ("conditional",):
+            return "如果是 conditional，条件是什么"
+        if self.condition_options:
+            joined = " 或 ".join(self.condition_options)
+            return f"如果是 {joined}，条件是什么"
+        return "如果有附加条件请写明，否则填 null"
+
     def distance(self, prev_val: Any, curr_val: Any) -> float:
         """计算两轮态度变动幅度，归一到与原有 0..4 量纲可比的尺度。"""
         if prev_val == curr_val:

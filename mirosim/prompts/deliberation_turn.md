@@ -29,7 +29,7 @@
   "speech": "",                // 你要说的话，不超过 {{ max_chars }} 字；不想说就留空
   "addressed_to": null,        // 这话主要是对谁说的，填名字或 null
   "public_stance": "{{ attitude_format | default('support | conditional | oppose | indifferent') }}",    // 你在会上表现出来的立场
-  "condition": null            // 如果是 conditional，条件是什么
+  "condition": null            // {{ condition_hint | default('如果是 conditional，条件是什么') }}
 }
 ```
 
