@@ -466,8 +466,13 @@ def run_discussion_round(
     if moderator_event is not None:
         round_events.append(moderator_event)
 
-    # 3. 轮内依次生成：每条公开发言立即落盘，后发言者立即可见本轮前面人的原话！
-    for p in ordered:
+    # 3. 轮内依次生成：先由全部发言者按序公开发言（后发言者立即可见前面人的原话），
+    #    再在轮末统一执行旁听者的内心更新，确保旁听者看到本轮完整公开内容。
+    execution_order = (
+        [p for p in ordered if p["persona_id"] in speakers]
+        + [p for p in ordered if p["persona_id"] not in speakers]
+    )
+    for p in execution_order:
         pid = p["persona_id"]
         spoke = pid in speakers
         role = "chair" if pid == chair_id else (roles_by_pid or {}).get(pid, "stakeholder")
