@@ -12,6 +12,7 @@ from __future__ import annotations
 from mirosim import NOTICE
 from mirosim.analysis.quality import assess_panel
 from mirosim.analysis.themes import assess_propagation_drift, code_responses
+from mirosim.core.attitude import resolve_pack_measures
 
 VALIDITY_LEVELS = ("L0", "L1", "L2", "L3")
 CI_NOTE = "区间反映人物抽样与模型采样带来的波动，不是对真实人群的推断区间。"
@@ -86,6 +87,7 @@ def render_markdown_report(
         primary_measure=primary_measure,
         seed=experiment["design"]["seed"],
         n_boot=n_boot,
+        pack_cfg=resolve_pack_measures(measures_cfg, experiment),
     )
     seg_by_pid = {m["persona_id"]: m["segment_id"] for m in sample_members}
     labels = {v["variant_id"]: v["label"] for v in stimulus["variants"]}

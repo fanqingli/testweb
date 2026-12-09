@@ -20,6 +20,12 @@ import yaml
 
 from mirosim import NOTICE, ROOT
 from mirosim.analysis.drift import _leaning_bucket
+from mirosim.core.attitude import (
+    AttitudeSpec,
+    DEFAULT_STANCE_LABELS,
+    DEFAULT_STANCE_OPTIONS,
+    DEFAULT_STANCE_SCORES,
+)
 from mirosim.core.gateway import Gateway
 from mirosim.core.rng import u01
 from mirosim.engines.panel import _first_json_object, load_personas
@@ -27,14 +33,9 @@ from mirosim.persona.behavior import hard_params
 from mirosim.persona.memory import BASE_WORLD, MemoryStore, object_key_for_pack
 from mirosim.persona.render import load_template, system_prompt
 
-VALID_STANCES = ("support", "conditional", "oppose", "indifferent")
-_STANCE_SCORE = {"oppose": -2.0, "indifferent": 0.0, "conditional": 0.7, "support": 2.0}
-_STANCE_LABEL = {
-    "support": "支持",
-    "conditional": "有条件支持",
-    "oppose": "反对",
-    "indifferent": "无所谓/观望",
-}
+VALID_STANCES = DEFAULT_STANCE_OPTIONS
+_STANCE_SCORE = DEFAULT_STANCE_SCORES
+_STANCE_LABEL = DEFAULT_STANCE_LABELS
 DEFAULT_MODERATOR_PROMPTS = (
     "请先说说你对这个方案的第一看法，最关心哪一点？",
     "听了刚才几位的发言，你的想法有没有变化？有没有想回应或补充的？",
@@ -136,19 +137,25 @@ def select_deliberation_participants(
     return picked
 
 
-def _validate_turn_payload(text: str, *, max_chars: int) -> tuple[dict | None, str | None, bool]:
+def _validate_turn_payload(
+    text: str,
+    *,
+    max_chars: int,
+    attitude: AttitudeSpec | None = None,
+) -> tuple[dict | None, str | None, bool]:
+    att = attitude or AttitudeSpec.default_policy()
     try:
         obj = _first_json_object(text)
     except Exception:
         return None, "未找到合法 JSON 对象", False
     if not isinstance(obj, dict):
         return None, "未找到合法 JSON 对象", False
-    priv = obj.get("private_stance")
-    pub = obj.get("public_stance")
-    if priv not in VALID_STANCES:
-        return None, f"非法 private_stance: {priv}", False
-    if pub not in VALID_STANCES:
-        return None, f"非法 public_stance: {pub}", False
+    priv, priv_err = att.validate(obj.get("private_stance"))
+    if priv_err is not None:
+        return None, f"非法 private_stance: {priv_err}", False
+    pub, pub_err = att.validate(obj.get("public_stance"))
+    if pub_err is not None:
+        return None, f"非法 public_stance: {pub_err}", False
     want = obj.get("want_to_speak")
     if not isinstance(want, bool):
         return None, "want_to_speak 必须是布尔值", False
@@ -208,14 +215,11 @@ def _format_transcript_window(public_speeches: list[dict], *, max_items: int = 8
     return "\n".join(lines)
 
 
-def _majority_hint_text(public_speeches: list[dict]) -> str | None:
+def _majority_hint_text(public_speeches: list[dict], attitude: AttitudeSpec | None = None) -> str | None:
     if not public_speeches:
         return None
-    counts = Counter(s["public_stance"] for s in public_speeches)
-    top_stance, top_n = counts.most_common(1)[0]
-    if top_n * 2 > len(public_speeches):
-        return f"听下来，场上多数人目前倾向于「{_STANCE_LABEL[top_stance]}」。"
-    return "听下来，场上看法比较分散，还没有形成明显多数。"
+    att = attitude or AttitudeSpec.default_policy()
+    return att.majority_hint([s["public_stance"] for s in public_speeches])
 
 
 def run_deliberation(
@@ -231,6 +235,7 @@ def run_deliberation(
     panel_run_dir: Path | None = None,
     memory_dir: Path | None = None,
     moderator_prompts: list[str] | None = None,
+    attitude_spec: dict | AttitudeSpec | None = None,
 ) -> dict:
     """运行多轮结构化研讨（deliberation），私下立场与公开发言彻底隔离。"""
     if rounds < 1:
@@ -238,6 +243,14 @@ def run_deliberation(
 
     x = _yaml(experiment_path)
     s = _yaml(root / x["stimulus"])
+    raw_att_cfg = x.get("attitude_spec")
+    if isinstance(attitude_spec, AttitudeSpec):
+        att = attitude_spec
+    elif isinstance(attitude_spec, dict):
+        att = AttitudeSpec.from_config(attitude_spec)
+        raw_att_cfg = attitude_spec
+    else:
+        att = AttitudeSpec.from_config(raw_att_cfg)
     behavior_cfg = _yaml(root / "config" / "mbti_behavior_map.yaml")
     persona_text_cfg = _yaml(root / "config" / "persona_text.yaml")
 
@@ -333,6 +346,8 @@ def run_deliberation(
         }
     else:
         lock_spec["model_id"] = gateway.backend.model_id
+    if raw_att_cfg:
+        lock_spec["attitude_spec"] = raw_att_cfg
     lock_path = out_dir / "deliberation_lock.json"
     if lock_path.is_file():
         prev_lock = json.loads(lock_path.read_text(encoding="utf-8"))
@@ -350,13 +365,13 @@ def run_deliberation(
 
     public_speeches: list[dict] = []
     all_turns: list[dict] = []
-    prev_private_stance: dict[str, str] = {}
-    round_private_stances: dict[int, list[str]] = defaultdict(list)
+    prev_private_stance: dict[str, object] = {}
+    round_private_stances: dict[int, list] = defaultdict(list)
 
     for rd in range(1, rounds + 1):
         mod_prompt = prompts_list[min(rd - 1, len(prompts_list) - 1)]
         window_text = _format_transcript_window(public_speeches)
-        maj_text = _majority_hint_text(public_speeches)
+        maj_text = _majority_hint_text(public_speeches, att)
 
         round_records: list[dict] = []
         for p in participants:
@@ -376,10 +391,14 @@ def run_deliberation(
                 majority_hint=maj_text if show_maj else None,
                 moderator_prompt=mod_prompt,
                 max_chars=hp["max_chars"],
+                attitude_format=att.prompt_format(),
             )
 
             # 统一走 gateway.call，确保 MockBackend 与真实模型均写入 recording.jsonl 并支持 --replay
             member = assignments.get(pid) if pool_members is not None else None
+            call_spec: dict = {"deliberation": True}
+            if raw_att_cfg:
+                call_spec["attitude_spec"] = raw_att_cfg
             res = gateway.call(
                 run_id=f"{run_id}_{pid}_r{rd}",
                 purpose="deliberation_turn",
@@ -387,11 +406,11 @@ def run_deliberation(
                 user=usr_msg,
                 ordinal=0,
                 seed=seed,
-                spec={"deliberation": True},
+                spec=call_spec,
                 member=member,
             )
             call_id = "c_" + res.call_key[:16]
-            payload, err, truncated = _validate_turn_payload(res.text, max_chars=hp["max_chars"])
+            payload, err, truncated = _validate_turn_payload(res.text, max_chars=hp["max_chars"], attitude=att)
 
             speak_draw = u01(seed, "speak", pid, 1, rd)
             eligible_to_speak = speak_draw < hp["speak_propensity"]
@@ -403,9 +422,9 @@ def run_deliberation(
                 priv = payload["private_stance"]
                 pub = payload["public_stance"]
                 round_private_stances[rd].append(priv)
-                surface_compliance = (priv != pub)
+                surface_compliance = att.is_different(pub, priv)
                 if pid in prev_private_stance:
-                    delta = abs(_STANCE_SCORE[priv] - _STANCE_SCORE[prev_private_stance[pid]])
+                    delta = att.distance(prev_private_stance[pid], priv)
                     if delta > hp["attitude_shift_cap"]:
                         suspicious_shift = True
                 prev_private_stance[pid] = priv
@@ -461,7 +480,7 @@ def run_deliberation(
     valid_turns = [t for t in all_turns if t["valid"]]
     surface_n = sum(1 for t in valid_turns if t["surface_compliance"])
     suspicious_n = sum(1 for t in valid_turns if t["suspicious_shift"])
-    entropies = {rd: _normalized_entropy(round_private_stances[rd]) for rd in range(1, rounds + 1)}
+    entropies = {rd: att.normalized_entropy(round_private_stances[rd]) for rd in range(1, rounds + 1)}
     first_h = entropies.get(1, 0.0)
     last_h = entropies.get(rounds, 0.0)
     rapid_consensus_warning = bool(rounds >= 2 and first_h > 0.0 and last_h < first_h * 0.5)
@@ -472,6 +491,7 @@ def run_deliberation(
         "experiment_id": x["experiment_id"],
         "variant_id": variant_id,
         "rounds": rounds,
+        "attitude_kind": att.kind,
         "participants": [
             {"persona_id": p["persona_id"], "name": _persona_name(p), "occupation": _persona_title(p)}
             for p in participants
@@ -484,7 +504,7 @@ def run_deliberation(
         "suspicious_shift_n": suspicious_n,
         "private_stance_entropy_by_round": entropies,
         "rapid_consensus_warning": rapid_consensus_warning,
-        "final_private_stances": dict(sorted(Counter(round_private_stances.get(rounds, [])).items())),
+        "final_private_stances": att.summarize(round_private_stances.get(rounds, [])),
     }
     if pool_members is not None:
         used_members = sorted({assignments[p["persona_id"]] for p in participants})

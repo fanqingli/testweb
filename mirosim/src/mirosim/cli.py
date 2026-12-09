@@ -22,6 +22,7 @@ from mirosim.analysis.contrast import contrast_table
 from mirosim.analysis.drift import check_library_drift, check_response_realism
 from mirosim.analysis.report import VALIDITY_LEVELS, render_markdown_report
 from mirosim.analysis.themes import assess_propagation_drift, code_responses
+from mirosim.core.attitude import resolve_pack_measures
 from mirosim.core.gateway import BudgetExceeded, Gateway, MockBackend, Stopped
 from mirosim.core.manifest import ManifestMismatch
 from mirosim.core.openai_backend import BackendError, from_tier
@@ -496,7 +497,8 @@ def main(argv: list[str] | None = None) -> int:
             summary_path = args.run / "diffusion_summary.json"
         summary = json.loads(summary_path.read_text(encoding="utf-8"))
         measures_cfg = yaml.safe_load((ROOT / "config" / "measures.yaml").read_text(encoding="utf-8"))
-        if args.measure not in measures_cfg[x["pack"]]["measures"]:
+        pack_measures = resolve_pack_measures(measures_cfg, x)
+        if args.measure not in pack_measures["measures"]:
             print(f"错误：场景包 {x['pack']} 中没有量表项 {args.measure}", file=sys.stderr)
             return 2
         causal_path = args.run / "causal_graph.jsonl"

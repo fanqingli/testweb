@@ -18,11 +18,9 @@
       "pattern": "^s_[0-9a-z_]+$"
     },
     "pack": {
-      "enum": [
-        "policy",
-        "marketing",
-        "brand"
-      ]
+      "type": "string",
+      "pattern": "^[a-z][0-9a-z_]*$",
+      "description": "场景包或自定义场景标识（内置 policy / marketing / brand，也可自定义）"
     },
     "title": {
       "type": "string"

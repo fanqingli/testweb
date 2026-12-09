@@ -25,11 +25,9 @@
       "pattern": "^x_[0-9a-z_]+$"
     },
     "pack": {
-      "enum": [
-        "policy",
-        "marketing",
-        "brand"
-      ]
+      "type": "string",
+      "pattern": "^[a-z][0-9a-z_]*$",
+      "description": "场景包或自定义场景标识（内置 policy / marketing / brand，也可配合 custom_measures 自定义）"
     },
     "question": {
       "type": "string",
@@ -181,7 +179,69 @@
       "items": {
         "type": "string"
       },
-      "description": "量表项 id，定义在 config/measures.yaml"
+      "description": "量表项 id，定义在 config/measures.yaml 或 custom_measures"
+    },
+    "custom_measures": {
+      "type": "object",
+      "description": "可选：为自定义场景声明量表项与行为选项，不必修改全局 config/measures.yaml",
+      "properties": {
+        "measures": {
+          "type": "object"
+        },
+        "behavior": {
+          "type": "object",
+          "properties": {
+            "options": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "attitude_spec": {
+      "type": "object",
+      "description": "可选：研讨或项目使用的通用态度声明（stance_enum / choice_among_options / numeric_threshold / likert_scale）",
+      "properties": {
+        "kind": {
+          "enum": [
+            "stance_enum",
+            "choice_among_options",
+            "numeric_threshold",
+            "likert_scale"
+          ]
+        },
+        "options": {
+          "type": "array",
+          "minItems": 2,
+          "items": {
+            "type": "string"
+          }
+        },
+        "labels": {
+          "type": "object"
+        },
+        "scores": {
+          "type": "object"
+        },
+        "min": {
+          "type": "number"
+        },
+        "max": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "condition_options": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
     },
     "models": {
       "type": "object",

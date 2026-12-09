@@ -23,13 +23,13 @@
 
 只输出一个 JSON 对象：
 {
-  "private_stance": "support | conditional | oppose | indifferent",   // 你心里真实的立场，不会被别人看到
+  "private_stance": "{{ attitude_format | default('support | conditional | oppose | indifferent') }}",   // 你心里真实的立场/态度，不会被别人看到
   "private_note": "",          // 你心里的一句话，不会被别人看到
   "want_to_speak": true,       // 这一轮你想不想开口
   "speech": "",                // 你要说的话，不超过 {{ max_chars }} 字；不想说就留空
   "addressed_to": null,        // 这话主要是对谁说的，填名字或 null
-  "public_stance": "support | conditional | oppose | indifferent",    // 你在会上表现出来的立场
-  "condition": null            // 如果是 conditional，条件是什么
+  "public_stance": "{{ attitude_format | default('support | conditional | oppose | indifferent') }}",    // 你在会上表现出来的立场/态度
+  "condition": null            // 如果有前提条件或交换条件，写在这里，否则填 null
 }
 ```
 

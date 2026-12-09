@@ -20,6 +20,7 @@ from jsonschema import Draft202012Validator
 
 from mirosim import NOTICE, ROOT
 from mirosim.core import manifest
+from mirosim.core.attitude import resolve_pack_measures
 from mirosim.core.gateway import Gateway, Stopped
 from mirosim.core.rng import u01
 from mirosim.engines.panel import (
@@ -476,7 +477,7 @@ def run_diffusion(
         "panel_reaction": load_template(root, "panel_reaction"),
     }
 
-    spec = measure_spec(measures_cfg[x["pack"]], measures_cfg["scales"], x["measures"])
+    spec = measure_spec(resolve_pack_measures(measures_cfg, x), measures_cfg["scales"], x["measures"])
     library = load_personas(personas_dir)
     sample = draw_sample(frame, library, x["design"]["seed"])
     if not sample["members"]:

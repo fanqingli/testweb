@@ -18,6 +18,7 @@ from jsonschema import Draft202012Validator
 
 from mirosim import NOTICE, ROOT
 from mirosim.core import manifest
+from mirosim.core.attitude import resolve_pack_measures
 from mirosim.core.gateway import Gateway, Stopped
 from mirosim.core.rng import u01
 from mirosim.experiment.sampling import draw_sample
@@ -291,7 +292,7 @@ def run_panel(experiment_path: Path, personas_dir: Path, out_dir: Path, gateway:
     channel_cfg = _yaml(config_paths["channels"])["channels"]
     response_schema = json.loads(config_paths["response_schema"].read_text(encoding="utf-8"))
     templates = {name: load_template(root, name) for name in ("persona_system", "panel_reaction")}
-    spec = measure_spec(measures_cfg[x["pack"]], measures_cfg["scales"], x["measures"])
+    spec = measure_spec(resolve_pack_measures(measures_cfg, x), measures_cfg["scales"], x["measures"])
     frame_path = root / x["population"]["frame"]
     if not frame_path.is_file():
         raise FileNotFoundError(f"骨架只支持用文件路径引用人群框架：{x['population']['frame']}")
