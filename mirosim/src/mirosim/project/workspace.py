@@ -545,9 +545,20 @@ class ProjectWorkspace:
         d.mkdir(parents=True, exist_ok=True)
         return d
 
-    def save_session_summary(self, session_id: str, summary: dict[str, Any]) -> Path:
-        p = self.session_dir(session_id) / "summary.json"
-        p.write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    def save_session_summary(
+        self,
+        session_id: str,
+        summary: dict[str, Any],
+        *,
+        branch_id: str | None = None,
+    ) -> Path:
+        b = branch_id or summary.get("branch_id") or "main"
+        sdir = self.session_dir(session_id)
+        p = sdir / f"summary.{b}.json"
+        text = json.dumps(summary, ensure_ascii=False, indent=2)
+        p.write_text(text, encoding="utf-8")
+        if b == "main":
+            (sdir / "summary.json").write_text(text, encoding="utf-8")
         return p
 
     # ---------- 分支并排比较 ----------
