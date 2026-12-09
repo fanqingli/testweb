@@ -25,7 +25,7 @@ _TRAIT_THRESHOLDS = (
 
 _MBTI_AXIS_TAGS = (
     ("ei", 0.2, -0.2, "extravert", "introvert"),
-    ("sn", 0.2, -0.2, "sensing", "intuitive"),
+    ("sn", 0.2, -0.2, "intuitive", "sensing"),
     ("tf", 0.2, -0.2, "thinking", "feeling"),
     ("jp", 0.2, -0.2, "judging", "perceiving"),
 )
