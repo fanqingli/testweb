@@ -27,12 +27,14 @@ from mirosim.core.gateway import BudgetExceeded, Gateway, MockBackend, Stopped
 from mirosim.core.manifest import ManifestMismatch
 from mirosim.core.openai_backend import BackendError, from_tier
 from mirosim.engines.deliberation import run_deliberation
+from mirosim.experiment.invitation import build_roster
 from mirosim.experiment.model_pool import assign_models
 from mirosim.experiment.sampling import segment_of
 from mirosim.engines.diffusion import run_diffusion
 from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.persona.probe import load_probes, run_probes, score
+from mirosim.persona.tags import build_tag_index, update_manual_tags
 
 MOCK_WARNING = "后端是 mock：答案是按种子生成的随机数，只说明流程走得通，不是模拟结果。"
 
@@ -139,6 +141,29 @@ def main(argv: list[str] | None = None) -> int:
     probe.add_argument("--concurrency", type=int, default=1)
     probe.add_argument("--rpm", type=float, default=None)
     probe.add_argument("--replay", action="store_true", help="只读录制，不发调用")
+
+    tags_cmd = sub.add_parser("tags", help="查看人物四类标签或增删手工标签")
+    tags_cmd.add_argument("--personas", type=Path, required=True)
+    tags_cmd.add_argument("--persona-id", default=None, help="只查看或修改指定人物")
+    tags_cmd.add_argument("--add", action="append", default=[], help="新增手工标签（可重复传入）")
+    tags_cmd.add_argument("--remove", action="append", default=[], help="移除手工标签（可重复传入）")
+    tags_cmd.add_argument("--history", type=Path, action="append", default=[], help="可选：过往 transcript.jsonl/events.jsonl 路径")
+    tags_cmd.add_argument("--out", type=Path, default=None)
+
+    invite_cmd = sub.add_parser("invite", help="按点名/标签条件/推荐补位/人群框架生成邀请名单与体检报告")
+    invite_cmd.add_argument("--personas", type=Path, required=True)
+    invite_cmd.add_argument("--topic", default="", help="议题标题")
+    invite_cmd.add_argument("--keywords", default="", help="议题关键词，逗号分隔")
+    invite_cmd.add_argument("--pin", action="append", default=[], help="点名锁定 persona_id（可重复）")
+    invite_cmd.add_argument("--require", action="append", default=[], help="条件筛选必须包含的标签（可重复）")
+    invite_cmd.add_argument("--any-of", action="append", default=[], help="条件筛选任一命中的标签（可重复）")
+    invite_cmd.add_argument("--exclude", action="append", default=[], help="条件筛选排除的标签（可重复）")
+    invite_cmd.add_argument("--filter-limit", type=int, default=None, help="条件筛选最多入选人数")
+    invite_cmd.add_argument("--target-n", type=int, default=None, help="推荐补位目标总人数")
+    invite_cmd.add_argument("--frame", type=Path, default=None, help="可选：按人群框架比例抽样")
+    invite_cmd.add_argument("--history", type=Path, action="append", default=[], help="可选：过往履历文件路径")
+    invite_cmd.add_argument("--seed", type=int, default=42)
+    invite_cmd.add_argument("--out", type=Path, default=None)
     args = ap.parse_args(argv)
 
     if args.cmd == "probe":
@@ -260,6 +285,74 @@ def main(argv: list[str] | None = None) -> int:
         kept = sum(pid in previous and previous[pid] in members for pid in assignments)
         reassigned = sum(pid in previous and previous[pid] not in members for pid in assignments)
         print(f"assignments\tkept={kept}\tnew={len(assignments) - kept - reassigned}\treassigned={reassigned}")
+        return 0
+
+    if args.cmd == "tags":
+        personas = load_personas(args.personas)
+        by_pid = {p["persona_id"]: p for p in personas}
+        if args.add or args.remove:
+            if not args.persona_id:
+                print("错误：使用 --add 或 --remove 时必须指定 --persona-id", file=sys.stderr)
+                return 2
+            if args.persona_id not in by_pid:
+                print(f"错误：人物 {args.persona_id} 不存在于 {args.personas}", file=sys.stderr)
+                return 2
+            update_manual_tags(args.personas, args.persona_id, add=args.add, remove=args.remove)
+        idx = build_tag_index(personas, personas_dir=args.personas, history_paths=args.history)
+        if args.persona_id:
+            if args.persona_id not in idx:
+                print(f"错误：人物 {args.persona_id} 不存在于 {args.personas}", file=sys.stderr)
+                return 2
+            out_doc = {"notice": NOTICE, "persona_id": args.persona_id, "tags": idx[args.persona_id]}
+        else:
+            out_doc = {"notice": NOTICE, "count": len(idx), "personas": idx}
+        text = json.dumps(out_doc, ensure_ascii=False, indent=2)
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(text + "\n", encoding="utf-8")
+        else:
+            print(text)
+        return 0
+
+    if args.cmd == "invite":
+        personas = load_personas(args.personas)
+        keywords = [k.strip() for k in args.keywords.split(",") if k.strip()] if args.keywords else []
+        filters = []
+        if args.require or args.any_of or args.exclude:
+            filters.append({
+                "require": args.require,
+                "any_of": args.any_of,
+                "exclude": args.exclude,
+                "limit": args.filter_limit,
+            })
+        frame = yaml.safe_load(args.frame.read_text(encoding="utf-8")) if args.frame is not None else None
+        assignments = None
+        assign_path = args.personas / "model_assignment.json"
+        if assign_path.is_file():
+            assignments = json.loads(assign_path.read_text(encoding="utf-8")).get("assignments")
+        try:
+            roster = build_roster(
+                personas,
+                topic=args.topic,
+                keywords=keywords,
+                pin=args.pin,
+                filters=filters,
+                recommend_target_n=args.target_n,
+                frame=frame,
+                seed=args.seed,
+                personas_dir=args.personas,
+                history_paths=args.history,
+                model_assignments=assignments,
+            )
+        except ValueError as e:
+            print(f"错误：{e}", file=sys.stderr)
+            return 2
+        text = json.dumps(roster, ensure_ascii=False, indent=2)
+        if args.out is not None:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(text + "\n", encoding="utf-8")
+        else:
+            print(text)
         return 0
 
     if args.cmd == "check-drift":
