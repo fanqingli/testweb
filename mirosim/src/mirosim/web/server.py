@@ -23,7 +23,7 @@ from mirosim.web.loader import (
     resolve_safe_subdir,
 )
 
-_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
 _MAX_BODY_BYTES = 1_048_576  # 1 MB
 _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -31,8 +31,8 @@ _LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 def _validate_safe_id(value: str, field: str) -> str:
     v = value.strip()
-    if not _SAFE_ID_RE.match(v):
-        raise ValueError(f"非法 {field}：仅允许字母、数字、下划线和连字符，且以字母或数字开头")
+    if not _SAFE_ID_RE.match(v) or ".." in v:
+        raise ValueError(f"非法 {field}：仅允许字母、数字、点号、下划线和连字符（禁止 '..'），且以字母或数字开头")
     return v
 
 

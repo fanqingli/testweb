@@ -338,12 +338,16 @@ def test_web_project_offline_operations_and_security(web_env):
     code, fork_child = _http_json(
         f"{base_url}/api/project/fork",
         method="POST",
-        body={"path": "proj_demo", "parent_branch": "branch_b", "new_branch": "branch_c"},
+        body={"path": "proj_demo", "parent_branch": "branch_b", "new_branch": "pilot.v2"},
     )
     assert code == 201
-    code, child_detail = _http_json(f"{base_url}/api/target?path=proj_demo&branch=branch_c")
+    code, child_detail = _http_json(f"{base_url}/api/target?path=proj_demo&branch=pilot.v2")
     assert code == 200
     assert child_detail["outcome"]["public_outcome"]["resolution"]["mode"] == "collect_only"
+    code, cmp_dot = _http_json(
+        f"{base_url}/api/project/compare?path=proj_demo&branch_a=main&branch_b=pilot.v2"
+    )
+    assert code == 200 and cmp_dot["branch_b"]["branch_id"] == "pilot.v2"
 
     # 5. 安全校验：禁止目录穿越、非法 ID、跨站写请求与非回环绑定
     code, _ = _http_json(f"{base_url}/api/target?path={urllib.parse.quote('../etc')}")
@@ -351,6 +355,11 @@ def test_web_project_offline_operations_and_security(web_env):
 
     code, _ = _http_json(
         f"{base_url}/api/project/compare?path=proj_demo&branch_a=../evil&branch_b=main"
+    )
+    assert code == 400
+
+    code, _ = _http_json(
+        f"{base_url}/api/project/compare?path=proj_demo&branch_a=a..b&branch_b=main"
     )
     assert code == 400
 
