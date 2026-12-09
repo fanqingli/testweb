@@ -252,8 +252,10 @@ def _build_turn_order_and_speakers(
     round_num: int,
     call_on_ids: set[str],
     chair_id: str | None,
+    roles_by_pid: dict[str, str] | None = None,
+    role_defs: dict[str, dict[str, Any]] | None = None,
 ) -> tuple[list[dict[str, Any]], set[str]]:
-    """计算本轮发言顺序与谁公开发言（含权力差距 power_gap 与主持人点名）。"""
+    """计算本轮发言顺序与谁公开发言（含权力差距 power_gap、角色发言权与主持人点名）。"""
     powers = {p["persona_id"]: estimate_power(p) for p in participants}
     if chair_id and chair_id in powers:
         powers[chair_id] = max(powers[chair_id], 0.85)
@@ -262,22 +264,27 @@ def _build_turn_order_and_speakers(
     scored: list[tuple[int, float, float, dict[str, Any]]] = []
     speakers: set[str] = set()
     prop_by_pid: dict[str, float] = {}
+    eligible: list[dict[str, Any]] = []
 
     for p in participants:
         pid = p["persona_id"]
+        role = "chair" if pid == chair_id else (roles_by_pid or {}).get(pid, "stakeholder")
+        can_speak = True if role == "chair" else bool((role_defs or {}).get(role, {}).get("can_speak", True))
         power_gap = max(0.0, max_power - powers[pid])
         hp = hard_params(p, behavior_cfg)
         sp = max(0.05, float(hp.get("speak_propensity", 0.5)) - 0.3 * power_gap)
         prop_by_pid[pid] = sp
-        roll = u01(seed, "session_speak", session_id, round_num, pid)
-        if pid == chair_id or pid in call_on_ids or roll < sp:
-            speakers.add(pid)
-        priority = 0 if pid == chair_id else (1 if pid in call_on_ids else 2)
+        if can_speak:
+            eligible.append(p)
+            roll = u01(seed, "session_speak", session_id, round_num, pid)
+            if pid == chair_id or pid in call_on_ids or roll < sp:
+                speakers.add(pid)
+        priority = 0 if pid == chair_id else (1 if (pid in call_on_ids and can_speak) else 2)
         tie = u01(seed, "session_order", session_id, round_num, pid)
         scored.append((priority, -sp, tie, p))
 
-    if not speakers and participants:
-        top = max(participants, key=lambda p: (prop_by_pid[p["persona_id"]], p["persona_id"]))
+    if not speakers and eligible:
+        top = max(eligible, key=lambda p: (prop_by_pid[p["persona_id"]], p["persona_id"]))
         speakers.add(top["persona_id"])
 
     scored.sort(key=lambda x: (x[0], x[1], x[2]))
@@ -453,6 +460,8 @@ def run_discussion_round(
         round_num=round_num,
         call_on_ids=call_on_ids,
         chair_id=chair_id,
+        roles_by_pid=roles_by_pid,
+        role_defs=workspace.config.get("roles") or {},
     )
 
     turn_tpl = load_template(ROOT, "session_discussion_turn")
@@ -645,11 +654,13 @@ def compute_three_layer_outcome(
         raise ValueError(f"不支持的结果机制：{res_mode}")
 
     spec = workspace.attitude_spec
+    role_defs = workspace.config.get("roles") or {}
     evs = workspace.branch_events(branch_id, session_id=session_id)
 
     first_priv: dict[str, Any] = {}
     last_priv: dict[str, Any] = {}
     last_pub: dict[str, Any] = {}
+    last_role: dict[str, str] = {}
     last_act: dict[str, str] = {}
     public_arguments: list[dict[str, Any]] = []
     speech_acts: Counter = Counter()
@@ -669,6 +680,7 @@ def compute_three_layer_outcome(
                 "diff_note": pub.get("diff_note", ""),
             })
         elif et in ("speech", "observer_update") and pid:
+            last_role[pid] = str(ev.get("actor_role") or "stakeholder")
             if "private_attitude" in priv and priv["private_attitude"] is not None:
                 if pid not in first_priv:
                     first_priv[pid] = priv["private_attitude"]
@@ -696,22 +708,34 @@ def compute_three_layer_outcome(
     pub_summary = spec.summarize(list(last_pub.values()))
     priv_summary = spec.summarize(list(last_priv.values()))
 
-    # 公开层收尾判定
+    # 公开层收尾判定（尊重角色权限 can_vote / can_decide）
+    def _can_vote(pid: str) -> bool:
+        role = last_role.get(pid, "stakeholder")
+        return True if role == "chair" else bool(role_defs.get(role, {}).get("can_vote", True))
+
+    def _can_decide(pid: str) -> bool:
+        role = last_role.get(pid, "stakeholder")
+        return True if role == "chair" else bool(role_defs.get(role, {}).get("can_decide", False))
+
+    votable_pub = {pid: val for pid, val in last_pub.items() if _can_vote(pid)}
+    votable_summary = spec.summarize(list(votable_pub.values()))
+
     resolution_result: dict[str, Any] = {"mode": res_mode}
     if res_mode == "vote":
-        counts = pub_summary if spec.is_discrete else {}
+        counts = votable_summary if spec.is_discrete else {}
         winner = max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0] if counts else None
         resolution_result["winner"] = winner
         resolution_result["vote_counts"] = counts
     elif res_mode == "consensus":
-        vals = list(last_pub.values())
+        vals = list(votable_pub.values())
         unanimous = len(set(str(v) for v in vals)) == 1 if vals else False
         resolution_result["reached"] = unanimous
         resolution_result["consensus_value"] = vals[0] if unanimous and vals else None
     elif res_mode == "authority_decides":
         decider = decision_maker_id
-        if decider is None and last_pub:
-            decider = next(iter(last_pub.keys()))
+        if decider is None:
+            deciders = [pid for pid in last_pub if _can_decide(pid)]
+            decider = deciders[0] if deciders else (next(iter(last_pub.keys())) if last_pub else None)
         resolution_result["decision_maker_id"] = decider
         resolution_result["decision"] = last_pub.get(decider) if decider else None
     elif res_mode == "individual_choice":
