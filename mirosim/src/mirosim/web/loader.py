@@ -161,7 +161,7 @@ def load_personas_index(personas_dir: Path | None) -> dict[str, dict[str, Any]]:
             "city": demo.get("city") or ident.get("city"),
             "province": demo.get("province") or ident.get("province"),
             "region": ident.get("residence_region") or demo.get("residence_region"),
-            "city_tier": demo.get("city_tier") or ident.get("city_tier"),
+            "city_tier": demo.get("city_tier") or ident.get("city_tier") or ident.get("region_tier"),
             "occupation_title": occ.get("title"),
             "occupation_category": occ.get("category"),
             "employment": occ.get("employment"),
