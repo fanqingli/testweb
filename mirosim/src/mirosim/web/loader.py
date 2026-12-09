@@ -372,6 +372,27 @@ def _load_diffusion_detail(
     responses = _read_jsonl(target_dir / "responses.jsonl")
     pidx = personas_index or {}
 
+    summary_stage_counts: dict[str, dict[str, int]] = {}
+    if isinstance(summary, dict) and isinstance(summary.get("cells"), list):
+        for cell in summary["cells"]:
+            if not isinstance(cell, dict):
+                continue
+            vid = str(cell.get("variant_id") or "")
+            rep = cell.get("replicate")
+            for st_obj in cell.get("steps") or []:
+                if not isinstance(st_obj, dict):
+                    continue
+                funnel = st_obj.get("mindshare_funnel")
+                if not isinstance(funnel, dict):
+                    continue
+                step_num = st_obj.get("step", 0)
+                key = f"{vid}_r{rep}_s{step_num}" if rep is not None else f"{vid}_s{step_num}"
+                summary_stage_counts[key] = {
+                    stage: int(info["n"])
+                    for stage, info in funnel.items()
+                    if isinstance(info, dict) and isinstance(info.get("n"), (int, float))
+                }
+
     stage_counts: dict[str, dict[str, int]] = defaultdict(lambda: Counter())
     edges: list[dict[str, Any]] = []
     trajectories: dict[str, dict[str, Any]] = {}
@@ -380,8 +401,9 @@ def _load_diffusion_detail(
         et = row.get("event_type")
         pid = str(row.get("persona_id") or "")
         if et == "mindshare_transition":
-            step_key = f"{row.get('variant_id', '')}_s{row.get('step', 0)}"
-            stage_counts[step_key][str(row.get("to_stage") or "unknown")] += 1
+            if not summary_stage_counts:
+                step_key = f"{row.get('variant_id', '')}_s{row.get('step', 0)}"
+                stage_counts[step_key][str(row.get("to_stage") or "unknown")] += 1
             if pid:
                 if pid not in trajectories:
                     trajectories[pid] = {
@@ -403,7 +425,7 @@ def _load_diffusion_detail(
                     "trust": row.get("trust"),
                     "action_intent": row.get("behavior"),
                 })
-        elif et in ("peer_share", "word_of_mouth", "exposure_edge"):
+        elif et in ("share_edge", "peer_share", "word_of_mouth", "exposure_edge"):
             src = str(row.get("from_persona_id") or row.get("source_persona_id") or "")
             dst = str(row.get("to_persona_id") or row.get("persona_id") or "")
             edges.append({
@@ -414,8 +436,8 @@ def _load_diffusion_detail(
                 "from_name": pidx.get(src, {}).get("name") or src,
                 "to_id": dst,
                 "to_name": pidx.get(dst, {}).get("name") or dst,
-                "channel": row.get("channel") or row.get("source_kind"),
-                "message": row.get("message") or row.get("quote") or "",
+                "channel": row.get("channel") or row.get("rtype") or row.get("source_kind"),
+                "message": row.get("share_text") or row.get("message") or row.get("quote") or "",
             })
 
     # 将 responses 里的内心反应补充进 trajectories 便于查看
@@ -441,7 +463,7 @@ def _load_diffusion_detail(
         "notice": SIMULATION_NOTICE,
         "name": target_dir.name,
         "summary": summary,
-        "stage_counts": {k: dict(v) for k, v in stage_counts.items()},
+        "stage_counts": summary_stage_counts if summary_stage_counts else {k: dict(v) for k, v in stage_counts.items()},
         "causal_graph_count": len(graph_rows),
         "edges": edges,
         "responses_preview": resp_preview,

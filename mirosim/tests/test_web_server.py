@@ -103,11 +103,23 @@ def web_env(tmp_path: Path):
         encoding="utf-8",
     )
 
-    # 3. diffusion 历史目录
+    # 3. diffusion 历史目录（使用真实 run_diffusion 产出的 share_edge 与 mindshare_funnel 结构）
     diff_dir = tmp_path / "diff_old"
     diff_dir.mkdir()
     (diff_dir / "diffusion_summary.json").write_text(
-        json.dumps({"steps": 2}, ensure_ascii=False),
+        json.dumps({
+            "cells": [{
+                "variant_id": "A",
+                "replicate": 1,
+                "steps": [{
+                    "step": 0,
+                    "mindshare_funnel": {
+                        "unaware": {"n": 9, "rate": 0.9},
+                        "consideration": {"n": 1, "rate": 0.1},
+                    },
+                }],
+            }],
+        }, ensure_ascii=False),
         encoding="utf-8",
     )
     (diff_dir / "causal_graph.jsonl").write_text(
@@ -124,14 +136,14 @@ def web_env(tmp_path: Path):
                 "behavior": "wait",
             }, ensure_ascii=False),
             json.dumps({
-                "event_id": "pe_1",
-                "event_type": "peer_share",
+                "event_id": "ce_1",
+                "event_type": "share_edge",
                 "variant_id": "A",
                 "step": 1,
                 "from_persona_id": "p_0a31f7",
                 "to_persona_id": "p_7c20de",
-                "channel": "wechat",
-                "message": "听说要免罚了",
+                "rtype": "coworker",
+                "share_text": "听说要免罚了",
             }, ensure_ascii=False),
         ]) + "\n",
         encoding="utf-8",
@@ -197,7 +209,9 @@ def test_web_discovery_and_readonly_views(web_env):
     assert code == 200 and delib["kind"] == "deliberation" and len(delib["events"]) == 1
 
     code, diff = _http_json(f"{base_url}/api/target?path=diff_old")
-    assert code == 200 and diff["kind"] == "diffusion" and len(diff["edges"]) == 1
+    assert code == 200 and diff["kind"] == "diffusion"
+    assert len(diff["edges"]) == 1 and diff["edges"][0]["message"] == "听说要免罚了"
+    assert diff["stage_counts"]["A_r1_s0"]["unaware"] == 9
 
     code, panel = _http_json(f"{base_url}/api/target?path=panel_old")
     assert code == 200 and panel["kind"] == "panel" and "测试报告" in panel["report_md"]
