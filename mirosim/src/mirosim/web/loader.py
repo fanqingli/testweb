@@ -463,7 +463,7 @@ def _load_diffusion_detail(
             "persona_id": pid,
             "name": pidx.get(pid, {}).get("name") or pid,
             "model_member": r.get("model_member") or pidx.get(pid, {}).get("model_member"),
-            "stance": payload.get("stance"),
+            "stance": _extract_response_stance(payload),
             "behavior": payload.get("behavior"),
             "inner_reaction": payload.get("inner_reaction"),
             "quote": payload.get("quote"),
@@ -480,6 +480,25 @@ def _load_diffusion_detail(
         "responses_preview": resp_preview,
         "trajectories": list(trajectories.values()),
     }
+
+
+def _extract_response_stance(payload: dict[str, Any]) -> Any:
+    """从 panel/diffusion 响应 payload 中提取外显立场（兼容顶层 stance/attitude 与 answers.pol_stance）。"""
+    if payload.get("stance") is not None:
+        return payload.get("stance")
+    if payload.get("attitude") is not None:
+        return payload.get("attitude")
+    answers = payload.get("answers")
+    if isinstance(answers, dict):
+        for key in ("pol_stance", "stance", "attitude", "choice"):
+            if answers.get(key) is not None:
+                return answers.get(key)
+        for key, val in answers.items():
+            if val is not None and (
+                key.endswith("_stance") or key.endswith("_attitude") or key.endswith("_choice")
+            ):
+                return val
+    return None
 
 
 def _load_panel_detail(
@@ -501,6 +520,7 @@ def _load_panel_detail(
         pid = str(r.get("persona_id") or "")
         payload = r.get("payload") or {}
         name = pidx.get(pid, {}).get("name") or pid
+        stance_val = _extract_response_stance(payload)
         entry = {
             "response_id": r.get("response_id"),
             "variant_id": r.get("variant_id"),
@@ -508,7 +528,7 @@ def _load_panel_detail(
             "name": name,
             "model_member": r.get("model_member") or pidx.get(pid, {}).get("model_member"),
             "valid": r.get("valid", True),
-            "stance": payload.get("stance"),
+            "stance": stance_val,
             "behavior": payload.get("behavior"),
             "inner_reaction": payload.get("inner_reaction"),
             "quote": payload.get("quote"),
@@ -528,8 +548,8 @@ def _load_panel_detail(
                 "event_id": r.get("response_id"),
                 "round": r.get("replicate", 1),
                 "proposal_version": r.get("variant_id"),
-                "public_attitude": payload.get("stance"),
-                "private_attitude": payload.get("stance"),
+                "public_attitude": stance_val,
+                "private_attitude": stance_val,
                 "private_note": payload.get("inner_reaction"),
                 "speech": payload.get("quote"),
                 "action_intent": payload.get("behavior"),

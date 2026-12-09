@@ -155,13 +155,27 @@ def web_env(tmp_path: Path):
     (panel_dir / "summary.json").write_text(json.dumps({"exposed": 1}), encoding="utf-8")
     (panel_dir / "report.md").write_text("# 测试报告\n定性结论。", encoding="utf-8")
     (panel_dir / "responses.jsonl").write_text(
-        json.dumps({
-            "response_id": "resp_1",
-            "variant_id": "A",
-            "persona_id": "p_0a31f7",
-            "valid": True,
-            "payload": {"stance": "support", "behavior": "adopt", "inner_reaction": "还行", "quote": "赞成"},
-        }, ensure_ascii=False) + "\n",
+        "\n".join([
+            json.dumps({
+                "response_id": "resp_1",
+                "variant_id": "A",
+                "persona_id": "p_0a31f7",
+                "valid": True,
+                "payload": {"stance": "support", "behavior": "adopt", "inner_reaction": "还行", "quote": "赞成"},
+            }, ensure_ascii=False),
+            json.dumps({
+                "response_id": "resp_2",
+                "variant_id": "B",
+                "persona_id": "p_0a31f7",
+                "valid": True,
+                "payload": {
+                    "answers": {"pol_stance": "conditional"},
+                    "behavior": "wait",
+                    "inner_reaction": "先看看",
+                    "quote": "看细则",
+                },
+            }, ensure_ascii=False),
+        ]) + "\n",
         encoding="utf-8",
     )
 
@@ -216,6 +230,7 @@ def test_web_discovery_and_readonly_views(web_env):
     code, panel = _http_json(f"{base_url}/api/target?path=panel_old")
     assert code == 200 and panel["kind"] == "panel" and "测试报告" in panel["report_md"]
     assert panel["trajectories"][0]["steps"][0]["public_attitude"] == "support"
+    assert panel["trajectories"][0]["steps"][1]["public_attitude"] == "conditional"
 
     # /favicon.ico 不返回 404
     with urllib.request.urlopen(f"{base_url}/favicon.ico") as resp:
