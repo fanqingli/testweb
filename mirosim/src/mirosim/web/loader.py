@@ -186,7 +186,30 @@ def _load_project_detail(
     events = ws.branch_events(active_branch)
     proposals = ws.proposals_for_branch(active_branch)
     roster = ws.load_roster()
-    outcome = compute_three_layer_outcome(ws, branch_id=active_branch)
+
+    # 若当前分支已有决定事件，优先复用最近一次决定的已保存三层结果（保留覆写的结果机制）
+    latest_decision_ev = next(
+        (ev for ev in reversed(events) if ev.get("event_type") == "decision"),
+        None,
+    )
+    outcome = None
+    if latest_decision_ev:
+        dec_sid = str(latest_decision_ev.get("session_id") or "")
+        if dec_sid:
+            dec_dir = ws.sessions_dir / dec_sid
+            saved = _read_json(dec_dir / f"summary.{active_branch}.json") or _read_json(dec_dir / "summary.json")
+            if isinstance(saved, dict) and isinstance(saved.get("outcome"), dict):
+                outcome = saved["outcome"]
+        if outcome is None:
+            res_info = (latest_decision_ev.get("public_payload") or {}).get("resolution") or {}
+            outcome = compute_three_layer_outcome(
+                ws,
+                branch_id=active_branch,
+                resolution=res_info.get("mode") or None,
+                decision_maker_id=res_info.get("decision_maker_id") or None,
+            )
+    if outcome is None:
+        outcome = compute_three_layer_outcome(ws, branch_id=active_branch)
 
     # 读取所有场次 summary
     sessions: list[dict[str, Any]] = []

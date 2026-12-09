@@ -309,6 +309,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     filters.append({
                         "require": include_tags,
                         "exclude": exclude_tags,
+                        "limit": target_n,
                     })
 
                 roster = build_roster(
@@ -317,7 +318,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     keywords=keywords or None,
                     pin=pin_ids or None,
                     filters=filters or None,
-                    recommend_target_n=target_n,
+                    recommend_target_n=None if filters else target_n,
                     personas_dir=self.server.personas_dir,
                     model_assignments=model_assignments,
                     seed=seed,
@@ -397,7 +398,14 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
             if path == "/api/project/decide":
                 ws = self._open_project(body.get("path"))
                 branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
-                session_id = _validate_safe_id(str(body.get("session_id") or "s_decision"), "session_id")
+                raw_sid = str(body.get("session_id") or "").strip()
+                if raw_sid:
+                    session_id = _validate_safe_id(raw_sid, "session_id")
+                else:
+                    idx = 1
+                    while (ws.sessions_dir / f"s_decision_{idx:02d}").exists():
+                        idx += 1
+                    session_id = f"s_decision_{idx:02d}"
                 resolution = body.get("resolution") or None
                 source_session = body.get("source_session") or None
                 if source_session:

@@ -224,7 +224,7 @@ def test_web_project_offline_operations_and_security(web_env):
     assert code == 201 and created["rel_path"] == "proj_web_new"
     assert (tmp_path / "proj_web_new" / "project.yaml").is_file()
 
-    # 2. 按标签推荐邀请
+    # 2. 按标签推荐邀请 + 带过滤条件时严格遵守标签与人数上限
     code, inv = _http_json(
         f"{base_url}/api/project/invite",
         method="POST",
@@ -232,6 +232,13 @@ def test_web_project_offline_operations_and_security(web_env):
     )
     assert code == 200 and len(inv["roster"]["members"]) == 2
     assert (tmp_path / "proj_web_new" / "roster.json").is_file()
+
+    code, inv_filtered = _http_json(
+        f"{base_url}/api/project/invite",
+        method="POST",
+        body={"path": "proj_web_new", "include_tags": "nonexistent:tag_xyz", "target_n": 2},
+    )
+    assert code == 200 and len(inv_filtered["roster"]["members"]) == 0
 
     # 3. 分叉分支 + 修订方案 + 注入事件 + 分支对比
     code, forked = _http_json(
@@ -280,9 +287,21 @@ def test_web_project_offline_operations_and_security(web_env):
     code, dec = _http_json(
         f"{base_url}/api/project/decide",
         method="POST",
-        body={"path": "proj_demo", "branch": "main", "session_id": "s_dec"},
+        body={"path": "proj_demo", "branch": "main"},
     )
     assert code == 200 and dec["decision"]["outcome"]["public_outcome"]["resolution"]["winner"] == "conditional"
+    first_dec_sid = dec["decision"]["session_id"]
+
+    # 再次用覆写机制（consensus）决定：应生成新 session_id 不覆盖旧 summary，且总览反映最新机制
+    code, dec2 = _http_json(
+        f"{base_url}/api/project/decide",
+        method="POST",
+        body={"path": "proj_demo", "branch": "main", "resolution": "consensus"},
+    )
+    assert code == 200 and dec2["decision"]["session_id"] != first_dec_sid
+    assert (tmp_path / "proj_demo" / "sessions" / first_dec_sid / "summary.main.json").is_file()
+    code, proj_after = _http_json(f"{base_url}/api/target?path=proj_demo")
+    assert code == 200 and proj_after["outcome"]["public_outcome"]["resolution"]["mode"] == "consensus"
 
     # 5. 安全校验：禁止目录穿越、非法 ID、跨站写请求与非回环绑定
     code, _ = _http_json(f"{base_url}/api/target?path={urllib.parse.quote('../etc')}")
