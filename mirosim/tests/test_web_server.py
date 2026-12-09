@@ -344,6 +344,22 @@ def test_web_project_offline_operations_and_security(web_env):
     code, child_detail = _http_json(f"{base_url}/api/target?path=proj_demo&branch=pilot.v2")
     assert code == 200
     assert child_detail["outcome"]["public_outcome"]["resolution"]["mode"] == "collect_only"
+
+    # 父分支在 fork 之后重用相同 session_id 覆盖决定时，子分支仍保持 fork 时的原决定
+    code, _ = _http_json(
+        f"{base_url}/api/project/decide",
+        method="POST",
+        body={
+            "path": "proj_demo",
+            "branch": "branch_b",
+            "session_id": first_dec_sid,
+            "resolution": "consensus",
+        },
+    )
+    assert code == 200
+    code, child_after_parent_overwrite = _http_json(f"{base_url}/api/target?path=proj_demo&branch=pilot.v2")
+    assert code == 200
+    assert child_after_parent_overwrite["outcome"]["public_outcome"]["resolution"]["mode"] == "collect_only"
     code, cmp_dot = _http_json(
         f"{base_url}/api/project/compare?path=proj_demo&branch_a=main&branch_b=pilot.v2"
     )

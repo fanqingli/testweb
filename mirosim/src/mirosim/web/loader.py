@@ -206,6 +206,7 @@ def _load_project_detail(
                 isinstance(saved, dict)
                 and isinstance(saved.get("outcome"), dict)
                 and saved.get("branch_id") in (None, ev_branch)
+                and saved.get("event_id") == latest_decision_ev.get("event_id")
             ):
                 outcome = saved["outcome"]
         if outcome is None:
