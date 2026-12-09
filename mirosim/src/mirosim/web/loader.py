@@ -1,0 +1,507 @@
+"""统一只读数据发现与加载层：兼容项目工作区与历史 panel / diffusion / deliberation 运行目录。"""
+
+from __future__ import annotations
+
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from mirosim.persona.tags import build_tag_index
+from mirosim.project.session_engine import compute_three_layer_outcome
+from mirosim.project.workspace import ProjectWorkspace
+
+SIMULATION_NOTICE = "模拟结果仅用于定性探索与方案对照，未经真实数据校准前不代表现实民意或市场预测。"
+
+
+def _read_json(path: Path) -> Any:
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def _read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.is_file():
+        return []
+    rows: list[dict[str, Any]] = []
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                obj = json.loads(line)
+                if isinstance(obj, dict):
+                    rows.append(obj)
+            except json.JSONDecodeError:
+                continue
+    except OSError:
+        return []
+    return rows
+
+
+def detect_dir_kind(directory: Path) -> str | None:
+    """识别目录类型：project / deliberation / diffusion / panel / None。"""
+    if not directory.is_dir():
+        return None
+    if (directory / "project.yaml").is_file():
+        return "project"
+    if (directory / "transcript.jsonl").is_file() or (directory / "deliberation_summary.json").is_file():
+        return "deliberation"
+    if (directory / "causal_graph.jsonl").is_file() or (directory / "diffusion_summary.json").is_file():
+        return "diffusion"
+    if (directory / "responses.jsonl").is_file() or (directory / "summary.json").is_file():
+        return "panel"
+    return None
+
+
+def _target_label(directory: Path, kind: str) -> str:
+    if kind == "project":
+        try:
+            cfg = yaml.safe_load((directory / "project.yaml").read_text(encoding="utf-8")) or {}
+            title = str(cfg.get("title") or "").strip()
+            if title:
+                return f"{title} ({directory.name})"
+        except OSError:
+            pass
+    return directory.name
+
+
+def discover_targets(root_dir: Path) -> list[dict[str, Any]]:
+    """扫描根目录，列出根目录自身（若为有效目标）及一层子目录中的项目与运行产物。"""
+    root = root_dir.resolve()
+    found: list[dict[str, Any]] = []
+
+    root_kind = detect_dir_kind(root)
+    if root_kind:
+        found.append({
+            "rel_path": ".",
+            "name": root.name,
+            "label": _target_label(root, root_kind),
+            "kind": root_kind,
+        })
+
+    if root.is_dir():
+        for child in sorted(root.iterdir(), key=lambda p: p.name):
+            if not child.is_dir() or child.name.startswith("."):
+                continue
+            kind = detect_dir_kind(child)
+            if kind:
+                found.append({
+                    "rel_path": child.name,
+                    "name": child.name,
+                    "label": _target_label(child, kind),
+                    "kind": kind,
+                })
+            elif child.name == "projects":
+                for sub in sorted(child.iterdir(), key=lambda p: p.name):
+                    sub_kind = detect_dir_kind(sub)
+                    if sub_kind:
+                        found.append({
+                            "rel_path": f"projects/{sub.name}",
+                            "name": sub.name,
+                            "label": _target_label(sub, sub_kind),
+                            "kind": sub_kind,
+                        })
+    return found
+
+
+def resolve_safe_subdir(root_dir: Path, rel_path: str | None) -> Path:
+    """将相对路径安全解析到 root_dir 之下，禁止目录穿越。"""
+    root = root_dir.resolve()
+    if not rel_path or rel_path in (".", "/"):
+        return root
+    # 禁止绝对路径或包含 .. 的路径
+    raw = Path(rel_path)
+    if raw.is_absolute() or ".." in raw.parts:
+        raise ValueError("非法路径：不允许绝对路径或上级目录穿越")
+    candidate = (root / raw).resolve()
+    try:
+        candidate.relative_to(root)
+    except ValueError as exc:
+        raise ValueError("非法路径：超出工作根目录范围") from exc
+    return candidate
+
+
+def load_personas_index(personas_dir: Path | None) -> dict[str, dict[str, Any]]:
+    """加载人物库并提取四类标签，返回 {persona_id: summary_dict}。"""
+    if not personas_dir or not personas_dir.is_dir():
+        return {}
+    model_assign = _read_json(personas_dir / "model_assignment.json") or {}
+    assignments = model_assign.get("assignments") if isinstance(model_assign, dict) else {}
+    if not isinstance(assignments, dict):
+        assignments = {}
+
+    raw_personas: list[dict[str, Any]] = []
+    for fp in sorted(personas_dir.glob("*.json")):
+        if fp.name in ("tags.json", "model_assignment.json", "manifest.json"):
+            continue
+        p = _read_json(fp)
+        if isinstance(p, dict) and p.get("persona_id"):
+            raw_personas.append(p)
+
+    tag_index = build_tag_index(raw_personas, personas_dir=personas_dir) if raw_personas else {}
+    index: dict[str, dict[str, Any]] = {}
+    for p in raw_personas:
+        pid = str(p["persona_id"])
+        demo = p.get("demographics") or {}
+        occ = p.get("occupation") or {}
+        mbti = (p.get("psyche") or {}).get("mbti") or p.get("mbti") or {}
+        index[pid] = {
+            "persona_id": pid,
+            "name": p.get("name") or pid,
+            "age": demo.get("age"),
+            "gender": demo.get("gender"),
+            "city": demo.get("city"),
+            "province": demo.get("province"),
+            "city_tier": demo.get("city_tier"),
+            "occupation_title": occ.get("title"),
+            "occupation_category": occ.get("category"),
+            "employment": occ.get("employment"),
+            "income_band": demo.get("income_band"),
+            "mbti_type": mbti.get("type"),
+            "model_member": assignments.get(pid),
+            "tags": tag_index.get(pid, {}),
+            "stakes": (p.get("situation") or {}).get("stakes", ""),
+        }
+    return index
+
+
+def _load_project_detail(
+    target_dir: Path,
+    *,
+    branch_id: str | None = None,
+    personas_index: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    ws = ProjectWorkspace.open(target_dir)
+    branches = ws.list_branches()
+    branch_ids = [b["branch_id"] for b in branches]
+    active_branch = branch_id if (branch_id and branch_id in branch_ids) else (branch_ids[0] if branch_ids else "main")
+
+    events = ws.branch_events(active_branch)
+    proposals = ws.proposals_for_branch(active_branch)
+    roster = ws.load_roster()
+    outcome = compute_three_layer_outcome(ws, branch_id=active_branch)
+
+    # 读取所有场次 summary
+    sessions: list[dict[str, Any]] = []
+    if ws.sessions_dir.is_dir():
+        for sdir in sorted(ws.sessions_dir.iterdir(), key=lambda p: p.name):
+            if not sdir.is_dir():
+                continue
+            summary = _read_json(sdir / f"summary.{active_branch}.json") or _read_json(sdir / "summary.json")
+            sessions.append({
+                "session_id": sdir.name,
+                "summary": summary,
+            })
+
+    # 构建个人轨迹
+    pidx = personas_index or {}
+    trajectories: dict[str, dict[str, Any]] = {}
+    for ev in events:
+        aid = ev.get("actor_id")
+        if not aid or aid in ("moderator", "system"):
+            continue
+        if aid not in trajectories:
+            meta = pidx.get(aid, {})
+            trajectories[aid] = {
+                "actor_id": aid,
+                "name": meta.get("name") or (ev.get("public_payload") or {}).get("speaker_name") or aid,
+                "role": ev.get("actor_role") or "stakeholder",
+                "model_member": ev.get("model_member") or meta.get("model_member"),
+                "profile": meta,
+                "steps": [],
+            }
+        pub = ev.get("public_payload") or {}
+        priv = ev.get("private_payload") or {}
+        trajectories[aid]["steps"].append({
+            "event_id": ev.get("event_id"),
+            "seq": ev.get("seq"),
+            "session_id": ev.get("session_id"),
+            "stage_type": ev.get("stage_type"),
+            "round": ev.get("round"),
+            "proposal_version": ev.get("proposal_version"),
+            "event_type": ev.get("event_type"),
+            "speech_act": pub.get("speech_act"),
+            "speech": pub.get("speech"),
+            "public_attitude": pub.get("public_attitude"),
+            "private_attitude": priv.get("private_attitude"),
+            "private_note": priv.get("private_note"),
+            "emotion_tension": priv.get("emotion_tension"),
+            "surface_compliance": priv.get("surface_compliance"),
+            "action_intent": priv.get("action_intent"),
+            "addressed_to": ev.get("addressed_to"),
+        })
+
+    # 丰富事件中的发言人姓名
+    enriched_events: list[dict[str, Any]] = []
+    for ev in events:
+        aid = ev.get("actor_id")
+        meta = pidx.get(str(aid), {}) if aid else {}
+        item = dict(ev)
+        item["actor_name"] = meta.get("name") or (ev.get("public_payload") or {}).get("speaker_name") or aid
+        enriched_events.append(item)
+
+    return {
+        "kind": "project",
+        "notice": SIMULATION_NOTICE,
+        "project_id": ws.project_id,
+        "config": ws.config,
+        "active_branch": active_branch,
+        "branches": branches,
+        "proposals": proposals,
+        "roster": roster,
+        "sessions": sessions,
+        "outcome": outcome,
+        "events": enriched_events,
+        "trajectories": list(trajectories.values()),
+    }
+
+
+def _load_deliberation_detail(
+    target_dir: Path,
+    *,
+    personas_index: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    summary = _read_json(target_dir / "deliberation_summary.json") or {}
+    rows = _read_jsonl(target_dir / "transcript.jsonl")
+    pidx = personas_index or {}
+
+    events: list[dict[str, Any]] = []
+    trajectories: dict[str, dict[str, Any]] = {}
+    for idx, row in enumerate(rows, 1):
+        pid = str(row.get("persona_id") or "")
+        payload = row.get("payload") or {}
+        name = row.get("speaker_name") or pidx.get(pid, {}).get("name") or pid
+        spoke = bool(row.get("spoke"))
+        ev = {
+            "event_id": f"tr_{idx:04d}",
+            "seq": idx,
+            "session_id": row.get("run_id") or target_dir.name,
+            "stage_type": "discussion",
+            "round": row.get("round", 1),
+            "proposal_version": row.get("variant_id", "v0"),
+            "actor_id": pid,
+            "actor_name": name,
+            "actor_role": "stakeholder",
+            "event_type": "speech" if spoke else "observer_update",
+            "visibility": "public" if spoke else "private",
+            "addressed_to": payload.get("addressed_to"),
+            "public_payload": {
+                "speech_act": "statement" if spoke else "pass",
+                "speech": payload.get("speech") if spoke else "",
+                "public_attitude": payload.get("public_stance") if spoke else None,
+                "condition": payload.get("condition"),
+            },
+            "private_payload": {
+                "private_attitude": payload.get("private_stance"),
+                "private_note": payload.get("private_note"),
+                "surface_compliance": bool(row.get("surface_compliance")),
+                "want_to_speak": payload.get("want_to_speak"),
+                "unsent_draft": payload.get("speech") if not spoke else None,
+            },
+        }
+        events.append(ev)
+        if pid not in trajectories:
+            trajectories[pid] = {
+                "actor_id": pid,
+                "name": name,
+                "role": "stakeholder",
+                "model_member": pidx.get(pid, {}).get("model_member"),
+                "profile": pidx.get(pid, {}),
+                "steps": [],
+            }
+        trajectories[pid]["steps"].append({
+            "event_id": ev["event_id"],
+            "seq": idx,
+            "round": ev["round"],
+            "event_type": ev["event_type"],
+            "speech": ev["public_payload"]["speech"],
+            "public_attitude": ev["public_payload"]["public_attitude"],
+            "private_attitude": ev["private_payload"]["private_attitude"],
+            "private_note": ev["private_payload"]["private_note"],
+            "surface_compliance": ev["private_payload"]["surface_compliance"],
+            "addressed_to": ev["addressed_to"],
+        })
+
+    return {
+        "kind": "deliberation",
+        "notice": SIMULATION_NOTICE,
+        "name": target_dir.name,
+        "summary": summary,
+        "events": events,
+        "trajectories": list(trajectories.values()),
+    }
+
+
+def _load_diffusion_detail(
+    target_dir: Path,
+    *,
+    personas_index: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    summary = _read_json(target_dir / "diffusion_summary.json") or {}
+    graph_rows = _read_jsonl(target_dir / "causal_graph.jsonl")
+    responses = _read_jsonl(target_dir / "responses.jsonl")
+    pidx = personas_index or {}
+
+    stage_counts: dict[str, dict[str, int]] = defaultdict(lambda: Counter())
+    edges: list[dict[str, Any]] = []
+    trajectories: dict[str, dict[str, Any]] = {}
+
+    for row in graph_rows:
+        et = row.get("event_type")
+        pid = str(row.get("persona_id") or "")
+        if et == "mindshare_transition":
+            step_key = f"{row.get('variant_id', '')}_s{row.get('step', 0)}"
+            stage_counts[step_key][str(row.get("to_stage") or "unknown")] += 1
+            if pid:
+                if pid not in trajectories:
+                    trajectories[pid] = {
+                        "actor_id": pid,
+                        "name": pidx.get(pid, {}).get("name") or pid,
+                        "role": "audience",
+                        "model_member": pidx.get(pid, {}).get("model_member"),
+                        "profile": pidx.get(pid, {}),
+                        "steps": [],
+                    }
+                trajectories[pid]["steps"].append({
+                    "event_id": row.get("event_id"),
+                    "variant_id": row.get("variant_id"),
+                    "round": row.get("step"),
+                    "source_kind": row.get("source_kind"),
+                    "from_stage": row.get("from_stage"),
+                    "to_stage": row.get("to_stage"),
+                    "familiarity": row.get("familiarity"),
+                    "trust": row.get("trust"),
+                    "action_intent": row.get("behavior"),
+                })
+        elif et in ("peer_share", "word_of_mouth", "exposure_edge"):
+            src = str(row.get("from_persona_id") or row.get("source_persona_id") or "")
+            dst = str(row.get("to_persona_id") or row.get("persona_id") or "")
+            edges.append({
+                "event_id": row.get("event_id"),
+                "variant_id": row.get("variant_id"),
+                "step": row.get("step"),
+                "from_id": src,
+                "from_name": pidx.get(src, {}).get("name") or src,
+                "to_id": dst,
+                "to_name": pidx.get(dst, {}).get("name") or dst,
+                "channel": row.get("channel") or row.get("source_kind"),
+                "message": row.get("message") or row.get("quote") or "",
+            })
+
+    # 将 responses 里的内心反应补充进 trajectories 便于查看
+    resp_preview: list[dict[str, Any]] = []
+    for r in responses[:200]:
+        pid = str(r.get("persona_id") or "")
+        payload = r.get("payload") or {}
+        resp_preview.append({
+            "response_id": r.get("response_id"),
+            "variant_id": r.get("variant_id"),
+            "step": r.get("step"),
+            "persona_id": pid,
+            "name": pidx.get(pid, {}).get("name") or pid,
+            "model_member": r.get("model_member") or pidx.get(pid, {}).get("model_member"),
+            "stance": payload.get("stance"),
+            "behavior": payload.get("behavior"),
+            "inner_reaction": payload.get("inner_reaction"),
+            "quote": payload.get("quote"),
+        })
+
+    return {
+        "kind": "diffusion",
+        "notice": SIMULATION_NOTICE,
+        "name": target_dir.name,
+        "summary": summary,
+        "stage_counts": {k: dict(v) for k, v in stage_counts.items()},
+        "causal_graph_count": len(graph_rows),
+        "edges": edges,
+        "responses_preview": resp_preview,
+        "trajectories": list(trajectories.values()),
+    }
+
+
+def _load_panel_detail(
+    target_dir: Path,
+    *,
+    personas_index: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    summary = _read_json(target_dir / "summary.json") or {}
+    responses = _read_jsonl(target_dir / "responses.jsonl")
+    report_md = ""
+    report_path = target_dir / "report.md"
+    if report_path.is_file():
+        report_md = report_path.read_text(encoding="utf-8")
+    pidx = personas_index or {}
+
+    items: list[dict[str, Any]] = []
+    trajectories: dict[str, dict[str, Any]] = {}
+    for r in responses:
+        pid = str(r.get("persona_id") or "")
+        payload = r.get("payload") or {}
+        name = pidx.get(pid, {}).get("name") or pid
+        entry = {
+            "response_id": r.get("response_id"),
+            "variant_id": r.get("variant_id"),
+            "persona_id": pid,
+            "name": name,
+            "model_member": r.get("model_member") or pidx.get(pid, {}).get("model_member"),
+            "valid": r.get("valid", True),
+            "stance": payload.get("stance"),
+            "behavior": payload.get("behavior"),
+            "inner_reaction": payload.get("inner_reaction"),
+            "quote": payload.get("quote"),
+        }
+        items.append(entry)
+        if pid:
+            if pid not in trajectories:
+                trajectories[pid] = {
+                    "actor_id": pid,
+                    "name": name,
+                    "role": "panelist",
+                    "model_member": entry["model_member"],
+                    "profile": pidx.get(pid, {}),
+                    "steps": [],
+                }
+            trajectories[pid]["steps"].append({
+                "event_id": r.get("response_id"),
+                "round": r.get("replicate", 1),
+                "proposal_version": r.get("variant_id"),
+                "private_attitude": payload.get("stance"),
+                "private_note": payload.get("inner_reaction"),
+                "speech": payload.get("quote"),
+                "action_intent": payload.get("behavior"),
+            })
+
+    return {
+        "kind": "panel",
+        "notice": SIMULATION_NOTICE,
+        "name": target_dir.name,
+        "summary": summary,
+        "report_md": report_md,
+        "responses": items[:300],
+        "trajectories": list(trajectories.values()),
+    }
+
+
+def load_target_detail(
+    target_dir: Path,
+    kind: str,
+    *,
+    branch_id: str | None = None,
+    personas_index: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    if kind == "project":
+        return _load_project_detail(target_dir, branch_id=branch_id, personas_index=personas_index)
+    if kind == "deliberation":
+        return _load_deliberation_detail(target_dir, personas_index=personas_index)
+    if kind == "diffusion":
+        return _load_diffusion_detail(target_dir, personas_index=personas_index)
+    if kind == "panel":
+        return _load_panel_detail(target_dir, personas_index=personas_index)
+    raise ValueError(f"不支持的目录类型: {kind}")

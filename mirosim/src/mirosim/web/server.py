@@ -1,0 +1,414 @@
+"""MiroSim 本地 Web 观察与操作服务（纯标准库 ThreadingHTTPServer，零外部依赖）。"""
+
+from __future__ import annotations
+
+import json
+import re
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlparse
+
+from mirosim.engines.panel import load_personas
+from mirosim.experiment.invitation import build_roster
+from mirosim.project.session_engine import run_briefing_session, run_decision_session
+from mirosim.project.workspace import ProjectWorkspace
+from mirosim.web.loader import (
+    detect_dir_kind,
+    discover_targets,
+    load_personas_index,
+    load_target_detail,
+    resolve_safe_subdir,
+)
+
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_STATIC_INDEX = Path(__file__).resolve().parent / "static" / "index.html"
+_MAX_BODY_BYTES = 1_048_576  # 1 MB
+
+
+def _auto_personas_dir(root_dir: Path, personas_dir: Path | None) -> Path | None:
+    if personas_dir and personas_dir.is_dir():
+        return personas_dir.resolve()
+    candidate = root_dir / "lib"
+    if candidate.is_dir() and any(candidate.glob("*.json")):
+        return candidate.resolve()
+    return None
+
+
+def _parse_csv_list(val: Any) -> list[str]:
+    if isinstance(val, list):
+        return [str(x).strip() for x in val if str(x).strip()]
+    if isinstance(val, str):
+        return [s.strip() for s in re.split(r"[,，\s]+", val) if s.strip()]
+    return []
+
+
+class MiroSimHTTPServer(ThreadingHTTPServer):
+    """携带工作根目录与人物库路径的本地 HTTP 服务。"""
+
+    def __init__(
+        self,
+        server_address: tuple[str, int],
+        root_dir: Path,
+        personas_dir: Path | None = None,
+    ) -> None:
+        self.root_dir = root_dir.resolve()
+        self.personas_dir = _auto_personas_dir(self.root_dir, personas_dir)
+        super().__init__(server_address, _MiroSimHandler)
+
+
+class _MiroSimHandler(BaseHTTPRequestHandler):
+    server: MiroSimHTTPServer
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+    def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _send_html(self, html: str, status: int = HTTPStatus.OK) -> None:
+        data = html.encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _read_json_body(self) -> dict[str, Any]:
+        raw_len = self.headers.get("Content-Length")
+        if not raw_len:
+            return {}
+        try:
+            length = int(raw_len)
+        except ValueError as exc:
+            raise ValueError("无效的 Content-Length") from exc
+        if length < 0 or length > _MAX_BODY_BYTES:
+            raise ValueError("请求体大小超出限制")
+        raw = self.rfile.read(length)
+        if not raw:
+            return {}
+        obj = json.loads(raw.decode("utf-8"))
+        if not isinstance(obj, dict):
+            raise ValueError("请求体必须是 JSON 对象")
+        return obj
+
+    def _open_project(self, rel_path: str | None) -> ProjectWorkspace:
+        target = resolve_safe_subdir(self.server.root_dir, rel_path)
+        if not (target / "project.yaml").is_file():
+            raise FileNotFoundError("目标目录不是有效的项目工作区（缺少 project.yaml）")
+        return ProjectWorkspace.open(target)
+
+    def do_GET(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        path = parsed.path
+        qs = parse_qs(parsed.query)
+
+        try:
+            if path in ("/", "/index.html"):
+                self._send_html(_STATIC_INDEX.read_text(encoding="utf-8"))
+                return
+
+            if path == "/api/health":
+                self._send_json({
+                    "ok": True,
+                    "root_dir": self.server.root_dir.name,
+                    "has_personas": self.server.personas_dir is not None,
+                })
+                return
+
+            if path == "/api/targets":
+                targets = discover_targets(self.server.root_dir)
+                self._send_json({
+                    "targets": targets,
+                    "has_personas": self.server.personas_dir is not None,
+                })
+                return
+
+            if path == "/api/target":
+                rel = qs.get("path", ["."])[0]
+                branch = qs.get("branch", [None])[0]
+                target_dir = resolve_safe_subdir(self.server.root_dir, rel)
+                kind = detect_dir_kind(target_dir)
+                if not kind:
+                    self._send_json({"error": "未在目标目录找到可识别的 MiroSim 产物"}, HTTPStatus.NOT_FOUND)
+                    return
+                pidx = load_personas_index(self.server.personas_dir)
+                detail = load_target_detail(target_dir, kind, branch_id=branch, personas_index=pidx)
+                detail["rel_path"] = rel
+                self._send_json(detail)
+                return
+
+            if path == "/api/personas":
+                pidx = load_personas_index(self.server.personas_dir)
+                q = (qs.get("q", [""])[0] or "").strip().lower()
+                tag_filter = (qs.get("tag", [""])[0] or "").strip().lower()
+                items = list(pidx.values())
+                if q:
+                    items = [
+                        p for p in items
+                        if q in str(p.get("name", "")).lower()
+                        or q in str(p.get("persona_id", "")).lower()
+                        or q in str(p.get("occupation_title", "")).lower()
+                        or q in str(p.get("city", "")).lower()
+                        or q in str(p.get("stakes", "")).lower()
+                    ]
+                if tag_filter:
+                    filtered = []
+                    for p in items:
+                        all_tags = []
+                        for grp in (p.get("tags") or {}).values():
+                            if isinstance(grp, list):
+                                all_tags.extend(str(t).lower() for t in grp)
+                        if any(tag_filter in t for t in all_tags):
+                            filtered.append(p)
+                    items = filtered
+                self._send_json({"total": len(items), "personas": items})
+                return
+
+            if path == "/api/project/compare":
+                rel = qs.get("path", ["."])[0]
+                branch_a = qs.get("branch_a", ["main"])[0]
+                branch_b = qs.get("branch_b", [""])[0]
+                if not branch_b:
+                    self._send_json({"error": "缺少对比分支参数 branch_b"}, HTTPStatus.BAD_REQUEST)
+                    return
+                ws = self._open_project(rel)
+                out = ws.compare_branches(branch_a, branch_b)
+                self._send_json(out)
+                return
+
+            self._send_json({"error": f"未找到接口: {path}"}, HTTPStatus.NOT_FOUND)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+        except FileNotFoundError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
+        except OSError as exc:
+            self._send_json({"error": f"文件读写失败: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+    def do_POST(self) -> None:  # noqa: N802
+        parsed = urlparse(self.path)
+        path = parsed.path
+        try:
+            body = self._read_json_body()
+
+            if path == "/api/project/init":
+                project_id = str(body.get("project_id") or "").strip()
+                title = str(body.get("title") or "").strip()
+                initial_proposal = str(body.get("initial_proposal") or "").strip()
+                resolution = str(body.get("resolution") or "collect_only").strip()
+                if not _SAFE_ID_RE.match(project_id):
+                    raise ValueError("project_id 仅允许字母、数字、下划线和连字符，且以字母或数字开头")
+                if not title or not initial_proposal:
+                    raise ValueError("title 和 initial_proposal 不能为空")
+
+                # 如果 root_dir 自身就是个产物目录，则建在 projects/ 下，避免污染原目录
+                parent = (
+                    self.server.root_dir / "projects"
+                    if detect_dir_kind(self.server.root_dir) is not None
+                    else self.server.root_dir
+                )
+                proj_dir = (parent / project_id).resolve()
+                proj_dir.relative_to(self.server.root_dir)
+                if (proj_dir / "project.yaml").is_file():
+                    raise ValueError(f"项目 {project_id} 已存在")
+
+                attitude_spec = body.get("attitude_spec")
+                if attitude_spec is not None and not isinstance(attitude_spec, dict):
+                    raise ValueError("attitude_spec 必须是对象")
+
+                ws = ProjectWorkspace.init(
+                    proj_dir,
+                    project_id=project_id,
+                    title=title,
+                    initial_proposal=initial_proposal,
+                    resolution=resolution,
+                    attitude_spec=attitude_spec,
+                )
+                rel_path = str(proj_dir.relative_to(self.server.root_dir)).replace("\\", "/")
+                self._send_json(
+                    {"ok": True, "project_id": ws.project_id, "rel_path": rel_path},
+                    HTTPStatus.CREATED,
+                )
+                return
+
+            if path == "/api/project/invite":
+                ws = self._open_project(body.get("path"))
+                if not self.server.personas_dir:
+                    raise ValueError("当前服务未配置人物库（启动时请传 --personas <目录>）")
+                personas = load_personas(self.server.personas_dir)
+                model_assign_path = self.server.personas_dir / "model_assignment.json"
+                model_assignments = None
+                if model_assign_path.is_file():
+                    raw_ma = json.loads(model_assign_path.read_text(encoding="utf-8"))
+                    if isinstance(raw_ma, dict) and isinstance(raw_ma.get("assignments"), dict):
+                        model_assignments = raw_ma["assignments"]
+
+                keywords = _parse_csv_list(body.get("keywords"))
+                pin_ids = _parse_csv_list(body.get("pin"))
+                include_tags = _parse_csv_list(body.get("include_tags"))
+                exclude_tags = _parse_csv_list(body.get("exclude_tags"))
+                target_n = int(body.get("target_n") or 8)
+                seed = int(body.get("seed") or 42)
+                if target_n < 1 or target_n > 500:
+                    raise ValueError("target_n 必须在 1 到 500 之间")
+
+                filters = []
+                if include_tags or exclude_tags:
+                    filters.append({
+                        "require": include_tags,
+                        "exclude": exclude_tags,
+                    })
+
+                roster = build_roster(
+                    personas,
+                    topic=str(ws.config.get("title") or ""),
+                    keywords=keywords or None,
+                    pin=pin_ids or None,
+                    filters=filters or None,
+                    recommend_target_n=target_n,
+                    personas_dir=self.server.personas_dir,
+                    model_assignments=model_assignments,
+                    seed=seed,
+                )
+                ws.save_roster(roster)
+                self._send_json({"ok": True, "roster": roster})
+                return
+
+            if path == "/api/project/revise":
+                ws = self._open_project(body.get("path"))
+                branch = str(body.get("branch") or "main").strip()
+                title = str(body.get("title") or "").strip()
+                content = str(body.get("content") or "").strip()
+                diff_note = str(body.get("diff_note") or "").strip()
+                author_id = str(body.get("author_id") or "operator").strip()
+                if not content:
+                    raise ValueError("修订方案内容 content 不能为空")
+                prop = ws.add_proposal(
+                    branch_id=branch,
+                    title=title or "修订方案",
+                    content=content,
+                    author_id=author_id,
+                    diff_note=diff_note,
+                )
+                self._send_json({"ok": True, "proposal": prop})
+                return
+
+            if path == "/api/project/inject":
+                ws = self._open_project(body.get("path"))
+                branch = str(body.get("branch") or "main").strip()
+                kind = str(body.get("kind") or "news").strip()
+                content = str(body.get("content") or "").strip()
+                session_id = str(body.get("session_id") or "manual").strip()
+                if not content:
+                    raise ValueError("注入内容 content 不能为空")
+                ev = ws.inject_intervention(
+                    branch,
+                    kind=kind,
+                    content=content,
+                    session_id=session_id,
+                )
+                self._send_json({"ok": True, "event": ev})
+                return
+
+            if path == "/api/project/fork":
+                ws = self._open_project(body.get("path"))
+                parent_branch = str(body.get("parent_branch") or "main").strip()
+                new_branch = str(body.get("new_branch") or "").strip()
+                reason = str(body.get("reason") or "").strip()
+                fork_at_seq = body.get("fork_at_seq")
+                if not _SAFE_ID_RE.match(new_branch):
+                    raise ValueError("new_branch 仅允许字母、数字、下划线和连字符")
+                meta = ws.fork_branch(
+                    new_branch,
+                    from_branch=parent_branch,
+                    at_seq=int(fork_at_seq) if fork_at_seq not in (None, "") else None,
+                    reason=reason,
+                )
+                self._send_json({"ok": True, "branch": meta}, HTTPStatus.CREATED)
+                return
+
+            if path == "/api/project/briefing":
+                ws = self._open_project(body.get("path"))
+                branch = str(body.get("branch") or "main").strip()
+                session_id = str(body.get("session_id") or "s_briefing").strip()
+                from_session = str(body.get("from_session") or "").strip()
+                if not from_session:
+                    raise ValueError("缺少源场次 from_session")
+                out = run_briefing_session(
+                    ws,
+                    session_id=session_id,
+                    from_session_id=from_session,
+                    branch_id=branch,
+                )
+                self._send_json({"ok": True, "briefing": out})
+                return
+
+            if path == "/api/project/decide":
+                ws = self._open_project(body.get("path"))
+                branch = str(body.get("branch") or "main").strip()
+                session_id = str(body.get("session_id") or "s_decision").strip()
+                resolution = body.get("resolution") or None
+                source_session = body.get("source_session") or None
+                decision_maker = body.get("decision_maker") or None
+                out = run_decision_session(
+                    ws,
+                    session_id=session_id,
+                    branch_id=branch,
+                    source_session_id=source_session,
+                    resolution=resolution,
+                    decision_maker_id=decision_maker,
+                )
+                self._send_json({"ok": True, "decision": out})
+                return
+
+            self._send_json({"error": f"未找到接口: {path}"}, HTTPStatus.NOT_FOUND)
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+        except FileNotFoundError as exc:
+            self._send_json({"error": str(exc)}, HTTPStatus.NOT_FOUND)
+        except json.JSONDecodeError:
+            self._send_json({"error": "请求体 JSON 格式不正确"}, HTTPStatus.BAD_REQUEST)
+        except OSError as exc:
+            self._send_json({"error": f"文件读写失败: {exc}"}, HTTPStatus.INTERNAL_SERVER_ERROR)
+
+
+def create_server(
+    root_dir: Path,
+    *,
+    personas_dir: Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+) -> MiroSimHTTPServer:
+    """创建本地 Web 服务实例（便于测试或外部托管）。"""
+    return MiroSimHTTPServer((host, port), root_dir=root_dir, personas_dir=personas_dir)
+
+
+def serve(
+    root_dir: Path,
+    *,
+    personas_dir: Path | None = None,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+) -> None:
+    """启动阻塞式本地 Web 观察与操作服务。"""
+    server = create_server(root_dir, personas_dir=personas_dir, host=host, port=port)
+    actual_host, actual_port = server.server_address[:2]
+    print(f"MiroSim Web 已启动: http://{actual_host}:{actual_port}")
+    print(f"  工作目录: {server.root_dir}")
+    if server.personas_dir:
+        print(f"  人物库  : {server.personas_dir}")
+    print("按 Ctrl+C 停止服务。")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
