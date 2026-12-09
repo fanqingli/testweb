@@ -122,7 +122,11 @@ def audit_roster(
         p for p in invited
         if estimate_power(p) < 0.35
     ]
-    if relevant_low_power_in_lib and not low_power_in_roster:
+    relevant_low_power_in_roster = [
+        p for p in low_power_in_roster
+        if not keywords or topic_relevance(p, keywords)[0] > 0.0
+    ]
+    if relevant_low_power_in_lib and not relevant_low_power_in_roster:
         warnings.append({
             "code": "low_power_absent",
             "message": f"库中有 {len(relevant_low_power_in_lib)} 位低话语权相关人物（power < 0.35），但当前名单无人入选。",
