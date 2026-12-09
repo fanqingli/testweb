@@ -112,13 +112,13 @@ _STOP_RE = re.compile(r"[\s,，。、；;：:？?！!（）()「」\"'【】\[\]
 
 
 DEFAULT_GENERIC_CODEBOOK: list[dict] = [
-    {"id": "cost_and_benefit", "label": "成本与收益", "polarity": "neutral",
+    {"theme_id": "cost_and_benefit", "label": "成本与收益", "polarity": "neutral",
      "keywords": ["成本", "钱", "费用", "划算", "收益", "分摊", "补贴", "价钱", "预算"]},
-    {"id": "fairness_and_rights", "label": "公平与权责", "polarity": "neutral",
+    {"theme_id": "fairness_and_rights", "label": "公平与权责", "polarity": "neutral",
      "keywords": ["公平", "合理", "责任", "权利", "利益", "兜底", "保障", "透明"]},
-    {"id": "execution_feasibility", "label": "落地与可行性", "polarity": "neutral",
+    {"theme_id": "execution_feasibility", "label": "落地与可行性", "polarity": "neutral",
      "keywords": ["落地", "执行", "细则", "可行", "流程", "周期", "风险", "效果"]},
-    {"id": "trust_and_skepticism", "label": "信任与顾虑", "polarity": "negative",
+    {"theme_id": "trust_and_skepticism", "label": "信任与顾虑", "polarity": "negative",
      "keywords": ["不信", "担心", "顾虑", "怕", "怀疑", "套路", "画饼", "走过场"]},
 ]
 
