@@ -126,6 +126,11 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 self._send_html(_STATIC_INDEX.read_text(encoding="utf-8"))
                 return
 
+            if path == "/favicon.ico":
+                self.send_response(204)
+                self.end_headers()
+                return
+
             if path == "/api/health":
                 self._send_json({
                     "ok": True,

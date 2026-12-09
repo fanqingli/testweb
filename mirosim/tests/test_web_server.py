@@ -215,10 +215,16 @@ def test_web_discovery_and_readonly_views(web_env):
 
     code, panel = _http_json(f"{base_url}/api/target?path=panel_old")
     assert code == 200 and panel["kind"] == "panel" and "测试报告" in panel["report_md"]
+    assert panel["trajectories"][0]["steps"][0]["public_attitude"] == "support"
 
-    # 人物库接口与搜索
+    # /favicon.ico 不返回 404
+    with urllib.request.urlopen(f"{base_url}/favicon.ico") as resp:
+        assert resp.status == 204
+
+    # 人物库接口与搜索（兼容 identity 嵌套字段）
     code, plist = _http_json(f"{base_url}/api/personas")
     assert code == 200 and plist["total"] >= 3
+    assert any(p.get("occupation_title") and p.get("income_band") for p in plist["personas"])
 
 
 def test_web_project_offline_operations_and_security(web_env):

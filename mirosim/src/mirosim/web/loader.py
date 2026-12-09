@@ -149,21 +149,23 @@ def load_personas_index(personas_dir: Path | None) -> dict[str, dict[str, Any]]:
     index: dict[str, dict[str, Any]] = {}
     for p in raw_personas:
         pid = str(p["persona_id"])
-        demo = p.get("demographics") or {}
-        occ = p.get("occupation") or {}
+        ident = p.get("identity") or {}
+        demo = p.get("demographics") or ident
+        occ = ident.get("occupation") or p.get("occupation") or {}
         mbti = (p.get("psyche") or {}).get("mbti") or p.get("mbti") or {}
         index[pid] = {
             "persona_id": pid,
             "name": p.get("name") or pid,
-            "age": demo.get("age"),
-            "gender": demo.get("gender"),
-            "city": demo.get("city"),
-            "province": demo.get("province"),
-            "city_tier": demo.get("city_tier"),
+            "age": demo.get("age") if demo.get("age") is not None else ident.get("age"),
+            "gender": demo.get("gender") or ident.get("gender"),
+            "city": demo.get("city") or ident.get("city"),
+            "province": demo.get("province") or ident.get("province"),
+            "region": ident.get("residence_region") or demo.get("residence_region"),
+            "city_tier": demo.get("city_tier") or ident.get("city_tier"),
             "occupation_title": occ.get("title"),
             "occupation_category": occ.get("category"),
             "employment": occ.get("employment"),
-            "income_band": demo.get("income_band"),
+            "income_band": demo.get("income_band") or ident.get("income_band"),
             "mbti_type": mbti.get("type"),
             "model_member": assignments.get(pid),
             "tags": tag_index.get(pid, {}),
@@ -526,6 +528,7 @@ def _load_panel_detail(
                 "event_id": r.get("response_id"),
                 "round": r.get("replicate", 1),
                 "proposal_version": r.get("variant_id"),
+                "public_attitude": payload.get("stance"),
                 "private_attitude": payload.get("stance"),
                 "private_note": payload.get("inner_reaction"),
                 "speech": payload.get("quote"),

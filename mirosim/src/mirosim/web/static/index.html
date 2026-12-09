@@ -4,6 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>MiroSim 平行推演观察台</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='white'%3EM%3C/text%3E%3C/svg%3E" />
 <style>
   :root {
     --bg: #f6f8fb;
@@ -363,6 +364,11 @@ function renderOverview(d) {
     const priv = out.private_outcome || {};
     const act = out.action_outcome || {};
     const res = pub.resolution || {};
+    const cfgRes = d.config?.resolution;
+    const cfgResMode = typeof cfgRes === "string" ? cfgRes : (cfgRes?.mode || "collect_only");
+    const effectiveResText = (res.mode && res.mode !== cfgResMode)
+      ? `${cfgResMode}（当前决定覆写：${res.mode}）`
+      : cfgResMode;
     const props = d.proposals || [];
     const roster = d.roster;
     const warnings = (roster && roster.audit && roster.audit.warnings) ? roster.audit.warnings : [];
@@ -373,7 +379,7 @@ function renderOverview(d) {
         <h3>项目信息 <span class="badge accent">${esc(d.project_id)}</span> <span class="badge">当前分支: ${esc(d.active_branch)}</span></h3>
         <dl class="kv-list">
           <dt>标题</dt><dd>${esc(d.config?.title)}</dd>
-          <dt>结果机制</dt><dd>${esc(d.config?.resolution?.mode || "collect_only")}</dd>
+          <dt>结果机制</dt><dd>${esc(effectiveResText)}</dd>
           <dt>方案版本数</dt><dd>${props.length}（最新：${esc(out.proposal_version || "v0")}）</dd>
           <dt>总事件数</dt><dd>${(d.events || []).length} 条 · 场次数：${(d.sessions || []).length}</dd>
         </dl>
@@ -407,8 +413,15 @@ function renderOverview(d) {
         <div class="card">
           <h3>邀请名单与体检</h3>
           ${roster ? `
-            <div class="muted" style="margin-bottom:8px">已邀请 ${(roster.members || []).length} 人 · 代表性：${esc(roster.audit?.representativeness_claim || "定向邀请")}</div>
-            ${warnings.length ? warnings.map(w => `<div class="badge warn" style="display:block;margin:4px 0;white-space:normal">${esc(w.code || w.type || "提醒")}: ${esc(w.message || w)}</div>`).join("") : `<div class="badge ok">体检未发现明显结构失衡</div>`}
+            <div class="muted" style="margin-bottom:8px">已邀请 ${(roster.members || []).length} 人 · ${esc(roster.audit?.sampling_basis_note || roster.audit?.representativeness_claim || "定向邀请")}</div>
+            ${warnings.length ? warnings.map(w => `<div class="badge warn" style="display:block;margin:4px 0;white-space:normal">${esc(w.code || w.type || "提醒")}: ${esc(w.message || w)}</div>`).join("") : `<div class="badge ok" style="margin-bottom:8px">体检未发现明显结构失衡</div>`}
+            ${(roster.members || []).length ? `<table style="margin-top:8px"><thead><tr><th>人物</th><th>身份 / 模型</th><th>推荐理由</th></tr></thead><tbody>
+              ${(roster.members || []).map(m => `<tr>
+                <td><b>${esc(m.name || m.persona_id)}</b><div class="muted">${esc(m.persona_id)}</div></td>
+                <td>${esc(m.occupation || "—")}${m.model_member ? ` <span class="badge">${esc(m.model_member)}</span>` : ""}</td>
+                <td>${esc(Array.isArray(m.reasons) && m.reasons.length ? m.reasons.join("；") : (m.invite_source || "—"))}</td>
+              </tr>`).join("")}
+            </tbody></table>` : ""}
           ` : `<div class="muted">尚未生成邀请名单，可在“5. 项目控制台”按标签推荐邀请。</div>`}
         </div>
       </div>
@@ -592,7 +605,7 @@ function renderPersonas(d) {
         <h3>${esc(active.name)} <span class="badge accent">${esc(active.actor_id)}</span> ${active.model_member ? `<span class="badge">${esc(active.model_member)}</span>` : ""}</h3>
         <dl class="kv-list">
           <dt>角色</dt><dd>${esc(active.role || "—")}</dd>
-          <dt>职业与地域</dt><dd>${esc(prof.occupation_title || "—")} · ${esc(prof.province || "")} ${esc(prof.city || "")}</dd>
+          <dt>职业与地域</dt><dd>${esc(prof.occupation_title || "—")} · ${esc([prof.province, prof.city, prof.region, prof.city_tier].filter(Boolean).join(" ") || "—")}</dd>
           <dt>MBTI / 收入</dt><dd>${esc(prof.mbti_type || "—")} · ${esc(prof.income_band || "—")}</dd>
           ${prof.stakes ? `<dt>利害关系</dt><dd>${esc(prof.stakes)}</dd>` : ""}
         </dl>
