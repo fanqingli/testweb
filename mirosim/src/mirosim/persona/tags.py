@@ -46,6 +46,48 @@ def _age_band(birth_year: int | None, as_of_year: int) -> str | None:
     return "age:60+"
 
 
+def estimate_power(persona: dict[str, Any]) -> float:
+    """估算人物在公共讨论中的相对话语权 [0, 1]。
+
+    若人物卡显式含 situation.power 则直接采用；否则基于 schema 合法字段确定性估算，
+    使零工/低收入/仅使用者与业主/管理/监管者在体检和推荐中可区分。
+    """
+    sit = persona.get("situation") or {}
+    if isinstance(sit.get("power"), (int, float)):
+        return round(max(0.0, min(1.0, float(sit["power"]))), 3)
+
+    ident = persona.get("identity") or {}
+    occ = ident.get("occupation") or {}
+    emp = occ.get("employment_type") or ""
+    inc = ident.get("income_band") or ""
+    cat = ident.get("category") or ""
+    role = (sit.get("consumption") or {}).get("decision_role") or ""
+
+    score = 0.5
+    if emp == "owner":
+        score += 0.2
+    elif emp == "gig":
+        score -= 0.2
+    elif emp in ("unemployed", "student", "retired"):
+        score -= 0.15
+
+    if cat in ("regulator", "executive", "official", "entrepreneur"):
+        score += 0.15
+    elif cat in ("frontline", "worker"):
+        score -= 0.1
+
+    if inc in ("500k_plus", "500k_1m", "over_1m"):
+        score += 0.15
+    elif inc in ("200k_500k",):
+        score += 0.08
+    elif inc in ("under_30k", "30k_50k", "below_50k"):
+        score -= 0.15
+
+    if role == "user_only":
+        score -= 0.1
+    return round(max(0.0, min(1.0, score)), 3)
+
+
 def extract_profile_tags(persona: dict[str, Any], *, as_of_year: int = 2026) -> list[str]:
     ident = persona.get("identity") or {}
     sit = persona.get("situation") or {}
@@ -93,12 +135,11 @@ def extract_profile_tags(persona: dict[str, Any], *, as_of_year: int = 2026) -> 
         if float(ch.get("share", 0.0)) >= 0.2 and ch.get("channel"):
             tags.append(f"channel:{ch['channel']}")
 
-    power = sit.get("power")
-    if isinstance(power, (int, float)):
-        if float(power) < 0.35:
-            tags.append("low_power")
-        elif float(power) >= 0.7:
-            tags.append("high_power")
+    power = estimate_power(persona)
+    if power < 0.35:
+        tags.append("low_power")
+    elif power >= 0.7:
+        tags.append("high_power")
 
     return sorted(set(tags))
 

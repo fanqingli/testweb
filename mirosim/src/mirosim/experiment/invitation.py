@@ -19,7 +19,7 @@ from mirosim.analysis.drift import _leaning_bucket
 from mirosim.core.rng import u01
 from mirosim.experiment.sampling import draw_sample
 from mirosim.persona.behavior import hard_params
-from mirosim.persona.tags import build_tag_index
+from mirosim.persona.tags import build_tag_index, estimate_power
 
 
 def topic_relevance(persona: dict[str, Any], keywords: list[str] | None) -> tuple[float, list[str]]:
@@ -91,7 +91,7 @@ def _persona_summary(persona: dict[str, Any]) -> dict[str, Any]:
         "region": ident.get("residence_region") or ident.get("region") or "",
         "region_tier": ident.get("region_tier") or "",
         "leaning": _leaning_bucket(persona),
-        "power": float((persona.get("situation") or {}).get("power", 0.5)),
+        "power": estimate_power(persona),
     }
 
 
@@ -115,12 +115,12 @@ def audit_roster(
     # 1. 弱势受影响方缺席
     relevant_low_power_in_lib = [
         p for p in library
-        if float((p.get("situation") or {}).get("power", 0.5)) < 0.35
+        if estimate_power(p) < 0.35
         and (not keywords or topic_relevance(p, keywords)[0] > 0.0)
     ]
     low_power_in_roster = [
         p for p in invited
-        if float((p.get("situation") or {}).get("power", 0.5)) < 0.35
+        if estimate_power(p) < 0.35
     ]
     if relevant_low_power_in_lib and not low_power_in_roster:
         warnings.append({
@@ -320,7 +320,7 @@ def build_roster(
                 rel, rel_hits = topic_relevance(p, keywords)
                 lean = _leaning_bucket(p)
                 occ = str(((p.get("identity") or {}).get("occupation") or {}).get("title") or "")
-                power = float((p.get("situation") or {}).get("power", 0.5))
+                power = estimate_power(p)
                 model_m = (model_assignments or {}).get(pid)
 
                 bonus = 0.0
