@@ -78,9 +78,10 @@ def assess_panel(
     primary_measure: str,
     seed: int,
     n_boot: int = 1000,
+    pack_cfg: dict | None = None,
 ) -> dict:
     """对一次群体反应运行产出结构化质检报告，不发模型调用。"""
-    pack_cfg = measures_cfg[pack]
+    pack_cfg = pack_cfg if pack_cfg is not None else measures_cfg[pack]
     total = len(responses)
     exposed_rows = [r for r in responses if r.get("exposure", {}).get("exposed")]
     valid_rows = [r for r in exposed_rows if r.get("valid")]

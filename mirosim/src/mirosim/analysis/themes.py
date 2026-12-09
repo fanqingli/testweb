@@ -111,10 +111,22 @@ _ENUM_ANSWER_VALUES = frozenset({"support", "conditional", "oppose", "indifferen
 _STOP_RE = re.compile(r"[\s,，。、；;：:？?！!（）()「」\"'【】\[\]\-—…]+")
 
 
+DEFAULT_GENERIC_CODEBOOK: list[dict] = [
+    {"theme_id": "cost_and_benefit", "label": "成本与收益", "polarity": "neutral",
+     "keywords": ["成本", "钱", "费用", "划算", "收益", "分摊", "补贴", "价钱", "预算"]},
+    {"theme_id": "fairness_and_rights", "label": "公平与权责", "polarity": "neutral",
+     "keywords": ["公平", "合理", "责任", "权利", "利益", "兜底", "保障", "透明"]},
+    {"theme_id": "execution_feasibility", "label": "落地与可行性", "polarity": "neutral",
+     "keywords": ["落地", "执行", "细则", "可行", "流程", "周期", "风险", "效果"]},
+    {"theme_id": "trust_and_skepticism", "label": "信任与顾虑", "polarity": "negative",
+     "keywords": ["不信", "担心", "顾虑", "怕", "怀疑", "套路", "画饼", "走过场"]},
+]
+
+
 def get_codebook(pack: str, custom_codebook: list[dict] | None = None) -> list[dict]:
     if custom_codebook is not None:
         return list(custom_codebook)
-    return list(DEFAULT_CODEBOOKS.get(pack, DEFAULT_CODEBOOKS["policy"]))
+    return list(DEFAULT_CODEBOOKS.get(pack, DEFAULT_GENERIC_CODEBOOK))
 
 
 def verify_evidence(text: str, evidence: str | None) -> bool:

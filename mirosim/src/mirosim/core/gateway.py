@@ -197,9 +197,27 @@ class MockBackend:
         if spec.get("probe"):
             return json.dumps({"choice": "AB"[int(u01(seed, prompt, "probe") * 2)], "why": "[mock]"}, ensure_ascii=False)
         if spec.get("deliberation"):
-            stances = ("support", "conditional", "oppose", "indifferent")
-            priv = stances[int(u01(seed, prompt, "priv") * len(stances))]
-            pub = "conditional" if (priv == "oppose" and u01(seed, prompt, "comply") < 0.35) else priv
+            att_cfg = spec.get("attitude_spec")
+            if att_cfg:
+                from mirosim.core.attitude import AttitudeSpec
+                att = AttitudeSpec.from_config(att_cfg)
+                if att.is_discrete:
+                    priv = att.options[int(u01(seed, prompt, "priv") * len(att.options))]
+                    if len(att.options) >= 2 and u01(seed, prompt, "comply") < 0.25:
+                        pub = att.options[0]
+                    else:
+                        pub = priv
+                else:
+                    assert att.min_value is not None and att.max_value is not None
+                    raw = att.min_value + (att.max_value - att.min_value) * u01(seed, prompt, "priv")
+                    priv = int(round(raw)) if att.kind == "likert_scale" else round(raw, 2)
+                    pub = priv
+                cond = "需要明确细则" if (att.is_discrete and pub in att.condition_options) else None
+            else:
+                stances = ("support", "conditional", "oppose", "indifferent")
+                priv = stances[int(u01(seed, prompt, "priv") * len(stances))]
+                pub = "conditional" if (priv == "oppose" and u01(seed, prompt, "comply") < 0.35) else priv
+                cond = "需要明确细则" if pub == "conditional" else None
             return json.dumps({
                 "private_stance": priv,
                 "private_note": "[mock]",
@@ -207,7 +225,7 @@ class MockBackend:
                 "speech": "[mock] 站在我的角度，我更关心落地后的实际影响。",
                 "addressed_to": None,
                 "public_stance": pub,
-                "condition": "需要明确细则" if pub == "conditional" else None,
+                "condition": cond,
             }, ensure_ascii=False)
 
         def pick(key: str, n: int) -> int:

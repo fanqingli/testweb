@@ -20,6 +20,7 @@ from jsonschema import Draft202012Validator
 
 from mirosim import NOTICE, ROOT
 from mirosim.core import manifest
+from mirosim.core.attitude import resolve_pack_measures
 from mirosim.core.gateway import Gateway, Stopped
 from mirosim.core.rng import u01
 from mirosim.engines.panel import (
@@ -56,6 +57,27 @@ _POSITIVE_BEHAVIORS = frozenset({"buy_now", "try_or_keep", "comply"})
 _ADVOCATE_BEHAVIORS = frozenset({"recommend"})
 _CONSIDER_BEHAVIORS = frozenset({"learn_more", "wait_deal", "watch", "wait"})
 _RESIST_BEHAVIORS = frozenset({"switch_away", "badmouth", "exit", "voice", "workaround", "pass_on"})
+
+
+def _behavior_stage_sets(spec: dict | None) -> tuple[set[str], set[str], set[str], set[str]]:
+    adv = set(_ADVOCATE_BEHAVIORS)
+    pos = set(_POSITIVE_BEHAVIORS)
+    res = set(_RESIST_BEHAVIORS)
+    con = set(_CONSIDER_BEHAVIORS)
+    for beh, st in ((spec or {}).get("behavior_stage_map") or {}).items():
+        adv.discard(beh)
+        pos.discard(beh)
+        res.discard(beh)
+        con.discard(beh)
+        if st == "advocate":
+            adv.add(beh)
+        elif st == "converted":
+            pos.add(beh)
+        elif st == "resistant":
+            res.add(beh)
+        elif st == "consideration":
+            con.add(beh)
+    return adv, pos, res, con
 _RTYPE_KEYWORDS = {
     "family": ("家人", "老婆", "丈夫", "父母", "爸妈", "亲戚", "家里"),
     "employ": ("同事", "同行", "站长", "骑手", "老板", "领导", "工友", "群友"),
@@ -159,13 +181,14 @@ def advance_mindshare(
     elif reasons:
         new_imps.append(reasons[0][:30])
 
-    if behavior in _ADVOCATE_BEHAVIORS:
+    adv_set, pos_set, res_set, con_set = _behavior_stage_sets(spec)
+    if behavior in adv_set:
         stage = "advocate"
-    elif behavior in _POSITIVE_BEHAVIORS:
+    elif behavior in pos_set:
         stage = "converted"
-    elif behavior in _RESIST_BEHAVIORS:
+    elif behavior in res_set:
         stage = "resistant"
-    elif behavior in _CONSIDER_BEHAVIORS:
+    elif behavior in con_set:
         stage = prev_stage if prev_stage in ("converted", "advocate") else "consideration"
     else:
         if prev_stage == "unaware":
@@ -315,8 +338,11 @@ def _summarize_diffusion(
     total_personas: int,
     primary_measure: str,
     triggers_by_step: dict[int, dict],
+    spec: dict | None = None,
 ) -> dict:
     """计算每步触达、再传播系数、直接 vs 转述分化、心智漏斗与触发转化率。"""
+    adv_set, pos_set, _, _ = _behavior_stage_sets(spec)
+    converted_behaviors = pos_set | adv_set
     cells: list[dict] = []
     for vid in variant_ids:
         for rep in range(1, replicates + 1):
@@ -402,7 +428,7 @@ def _summarize_diffusion(
                         if (
                             ps not in ("converted", "advocate")
                             and pl.get("noticed")
-                            and pl.get("behavior") in (_POSITIVE_BEHAVIORS | _ADVOCATE_BEHAVIORS)
+                            and pl.get("behavior") in converted_behaviors
                         ):
                             by_prior[ps]["converted"] += 1
                     entry["trigger_id"] = trig_id
@@ -476,7 +502,7 @@ def run_diffusion(
         "panel_reaction": load_template(root, "panel_reaction"),
     }
 
-    spec = measure_spec(measures_cfg[x["pack"]], measures_cfg["scales"], x["measures"])
+    spec = measure_spec(resolve_pack_measures(measures_cfg, x), measures_cfg["scales"], x["measures"])
     library = load_personas(personas_dir)
     sample = draw_sample(frame, library, x["design"]["seed"])
     if not sample["members"]:
@@ -1019,6 +1045,7 @@ def run_diffusion(
         total_personas=len(personas),
         primary_measure=primary_measure,
         triggers_by_step=triggers_by_step,
+        spec=spec,
     )
     summary["sample"] = {k: v for k, v in sample.items() if k != "members"}
     if pool_members is None:
