@@ -87,10 +87,6 @@ def _format_visible_transcript(
 
 
 def _attitude_format_json(spec: AttitudeSpec) -> str:
-    if spec.kind == "numeric_threshold":
-        return "0"
-    if spec.kind == "likert_scale":
-        return str(spec.scale_min)
     return json.dumps(spec.prompt_format(), ensure_ascii=False)
 
 
