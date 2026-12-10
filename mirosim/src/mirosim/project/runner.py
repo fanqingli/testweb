@@ -214,7 +214,7 @@ def _build_session_gateways(
     max_calls: int | None,
     rpm: float | None,
     replay: bool,
-) -> tuple[Gateway, Gateway | None, str | None]:
+) -> tuple[Gateway, Gateway | None, str | None, dict[str, str] | None]:
     spec = ws.attitude_spec
     models_cfg = yaml.safe_load(models_path.read_text(encoding="utf-8")) if models_path.is_file() else {}
 
@@ -231,7 +231,7 @@ def _build_session_gateways(
                     max_calls=max_calls,
                     requests_per_minute=rpm,
                 )
-                return gw, gw, None
+                return gw, gw, members[0], model_assignments
         stub = SessionMockBackend(spec)
         gw = Gateway(
             stub,
@@ -240,10 +240,13 @@ def _build_session_gateways(
             max_calls=max_calls,
             requests_per_minute=rpm,
         )
-        return gw, gw, None
+        return gw, gw, None, None
 
     if backend != "openai":
         raise ValueError(f"不支持的 backend：{backend}，可选 mock / openai")
+
+    mod_member: str | None = None
+    effective_assignments: dict[str, str] | None = model_assignments if use_pool else None
 
     if use_pool:
         configured = {item["member"]: item["tier"] for item in models_cfg.get("persona_pool", [])}
@@ -257,44 +260,50 @@ def _build_session_gateways(
             m: from_tier(models_cfg, configured[m], require_key=not replay)
             for m in needed_members
         }
+        tiers_by = {m: configured[m] for m in needed_members}
+        if moderator_tier:
+            backends["__moderator__"] = from_tier(models_cfg, moderator_tier, require_key=not replay)
+            tiers_by["__moderator__"] = moderator_tier
+            mod_member = "__moderator__"
+        else:
+            mod_member = needed_members[0]
         gw = Gateway(
             recording=recording_path,
             backends=backends,
             params_by={m: getattr(b, "key_params", {}) for m, b in backends.items()},
-            tiers_by={m: configured[m] for m in needed_members},
+            tiers_by=tiers_by,
             replay=replay,
             max_calls=max_calls,
             requests_per_minute=rpm,
         )
-    else:
-        chosen_tier = tier or "tier-economy"
-        b = from_tier(models_cfg, chosen_tier, require_key=not replay)
-        gw = Gateway(
-            b,
-            recording_path,
-            replay=replay,
-            params=getattr(b, "key_params", None),
-            max_calls=max_calls,
-            requests_per_minute=rpm,
-        )
+        return gw, gw, mod_member, effective_assignments
 
-    mod_gw: Gateway | None = gw
-    mod_member: str | None = None
+    chosen_tier = tier or "tier-economy"
+    b = from_tier(models_cfg, chosen_tier, require_key=not replay)
     if moderator_tier:
         mb = from_tier(models_cfg, moderator_tier, require_key=not replay)
-        mod_rec = recording_path.with_name(recording_path.stem + ".moderator.jsonl")
-        mod_gw = Gateway(
-            mb,
-            mod_rec,
+        backends = {"__default__": b, "__moderator__": mb}
+        gw = Gateway(
+            recording=recording_path,
+            backends=backends,
+            params_by={m: getattr(item, "key_params", {}) for m, item in backends.items()},
+            tiers_by={"__default__": chosen_tier, "__moderator__": moderator_tier},
             replay=replay,
-            params=getattr(mb, "key_params", None),
             max_calls=max_calls,
             requests_per_minute=rpm,
         )
-    elif use_pool and gw.backends:
-        mod_member = sorted(gw.backends.keys())[0]
+        effective_assignments = {p["persona_id"]: "__default__" for p in participants}
+        return gw, gw, "__moderator__", effective_assignments
 
-    return gw, mod_gw, mod_member
+    gw = Gateway(
+        b,
+        recording_path,
+        replay=replay,
+        params=getattr(b, "key_params", None),
+        max_calls=max_calls,
+        requests_per_minute=rpm,
+    )
+    return gw, gw, None, None
 
 
 def _load_briefing_text(ws: ProjectWorkspace, briefing_session_id: str | None, branch_id: str) -> str:
@@ -375,7 +384,7 @@ def execute_project_session(
     rec_path.parent.mkdir(parents=True, exist_ok=True)
     mpath = models_path or (ROOT / "config" / "model_tiers.yaml")
 
-    gw, mod_gw, mod_member = _build_session_gateways(
+    gw, mod_gw, mod_member, effective_assignments = _build_session_gateways(
         ws=ws,
         recording_path=rec_path,
         backend=backend,
@@ -405,7 +414,7 @@ def execute_project_session(
             moderator_member=mod_member,
             chair_persona_id=chair_persona_id,
             roles_by_pid=roles_by_pid,
-            model_assignments=model_assignments if use_pool else None,
+            model_assignments=effective_assignments,
             library_by_pid=library_by_pid,
             briefing_summary=briefing_summary,
             auto_adopt_amendments=auto_adopt_amendments,
@@ -428,7 +437,7 @@ def execute_project_session(
             moderator_gateway=mod_gw,
             moderator_member=mod_member,
             roles_by_pid=roles_by_pid,
-            model_assignments=model_assignments if use_pool else None,
+            model_assignments=effective_assignments,
             seed=seed,
         )
     elif stage_type == "caucus":
@@ -440,7 +449,7 @@ def execute_project_session(
             branch_id=branch_id,
             rounds=rounds,
             roles_by_pid=roles_by_pid,
-            model_assignments=model_assignments if use_pool else None,
+            model_assignments=effective_assignments,
             seed=seed,
         )
     else:
