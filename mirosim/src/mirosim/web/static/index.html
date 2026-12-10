@@ -543,18 +543,19 @@ function renderTimeline(d) {
 }
 
 function renderDiffusion(d) {
-  if (d.kind !== "diffusion") {
-    return `<div class="card"><div class="muted">当前打开的是 ${esc(d.kind)} 类型。请在左上角切换到 diffusion 运行目录（例如 diff-live-1）查看心智漏斗与口碑传播归因。</div></div>`;
+  const diffSrc = d.kind === "diffusion" ? d : (d.kind === "project" ? d.diffusion : null);
+  if (!diffSrc) {
+    return `<div class="card"><div class="muted">当前打开的是 ${esc(d.kind)} 类型。请在左上角切换到 diffusion 运行目录或包含传播场次的项目查看心智漏斗与口碑传播归因。</div></div>`;
   }
-  const stageBlocks = Object.entries(d.stage_counts || {}).map(([k, counts]) => `
+  const stageBlocks = Object.entries(diffSrc.stage_counts || {}).map(([k, counts]) => `
     <div class="card">
       <h3>步骤心智分布 <span class="badge accent">${esc(k)}</span></h3>
       ${renderDistBars(counts)}
     </div>
   `).join("");
 
-  const edges = d.edges || [];
-  const resps = d.responses_preview || [];
+  const edges = diffSrc.edges || [];
+  const resps = diffSrc.responses_preview || [];
   return `
     <div class="grid-2">${stageBlocks || `<div class="card muted">暂无心智迁移记录</div>`}</div>
     <div class="card">
@@ -694,9 +695,11 @@ function renderConsole(d) {
         <div class="muted" style="margin-bottom:8px">开跑前可先估算预计调用次数并生成终端真实运行命令；点击离线试跑将使用确定性 Mock 跑通全流程写入时间线。</div>
         <div class="form-inline" style="margin-bottom:8px">
           <select id="runStageType">
-            <option value="discussion">discussion（同场轮流讨论）</option>
+            <option value="panel">panel（匿名独立摸底）</option>
+            <option value="discussion" selected>discussion（同场轮流讨论）</option>
             <option value="breakout">breakout（分组并行讨论）</option>
             <option value="caucus">caucus（私下串联沟通）</option>
+            <option value="diffusion">diffusion（多步口碑传播）</option>
           </select>
           <select id="runModMode">
             <option value="scripted">scripted（固定主持）</option>

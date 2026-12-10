@@ -260,6 +260,9 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--chair-id", default=None, help="stakeholder_chair 模式下的主持人 persona_id")
     p_run.add_argument("--participants", default="", help="可选：逗号分隔 persona_id，省略则读 roster.json")
     p_run.add_argument("--groups", type=int, default=2, help="breakout 分组数（默认 2）")
+    p_run.add_argument("--steps", type=int, default=3, help="diffusion 传播步数（默认 3）")
+    p_run.add_argument("--fanout", type=int, default=2, help="diffusion 单人单步最大转发数（默认 2）")
+    p_run.add_argument("--seed-ids", default="", help="可选：diffusion 初始直达触达的 persona_id（逗号分隔）")
     p_run.add_argument("--briefing-session", default=None, help="可选：引入某次 briefing 场次的公开纪要")
     p_run.add_argument("--auto-adopt-amendments", action="store_true")
     p_run.add_argument("--backend", choices=["mock", "openai"], default="mock")
@@ -586,13 +589,16 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
 
             if args.proj_cmd == "run-session":
-                if args.rounds < 1 or args.start_round < 1 or args.groups < 1:
-                    raise ValueError("--rounds、--start-round、--groups 必须至少为 1")
+                if args.rounds < 1 or args.start_round < 1 or args.groups < 1 or args.steps < 1:
+                    raise ValueError("--rounds、--start-round、--groups、--steps 必须至少为 1")
+                if args.fanout < 0:
+                    raise ValueError("--fanout 不能为负数")
                 if args.max_calls is not None and args.max_calls < 1:
                     raise ValueError("--max-calls 必须至少为 1")
                 if args.rpm is not None and args.rpm <= 0:
                     raise ValueError("--rpm 必须大于 0")
                 pids = [s.strip() for s in args.participants.split(",") if s.strip()] or None
+                seed_pids = [s.strip() for s in args.seed_ids.split(",") if s.strip()] or None
                 out = execute_project_session(
                     ws,
                     stage_type=args.stage_type,
@@ -606,6 +612,9 @@ def main(argv: list[str] | None = None) -> int:
                     moderator_style=args.moderator_style,
                     chair_persona_id=args.chair_id,
                     groups_count=args.groups,
+                    steps=args.steps,
+                    fanout=args.fanout,
+                    seed_persona_ids=seed_pids,
                     briefing_session_id=args.briefing_session,
                     auto_adopt_amendments=args.auto_adopt_amendments,
                     backend=args.backend,

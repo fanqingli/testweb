@@ -680,7 +680,7 @@ def compute_three_layer_outcome(
                 "version": pub.get("version"),
                 "diff_note": pub.get("diff_note", ""),
             })
-        elif et in ("speech", "observer_update") and pid:
+        elif et in ("speech", "observer_update", "panel_response", "diffusion_step") and pid:
             last_role[pid] = str(ev.get("actor_role") or "stakeholder")
             if "private_attitude" in priv and priv["private_attitude"] is not None:
                 if pid not in first_priv:
