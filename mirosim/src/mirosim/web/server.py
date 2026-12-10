@@ -435,6 +435,8 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 stage_type = str(body.get("stage_type") or "discussion").strip()
                 rounds = int(body.get("rounds") or 2)
                 groups = int(body.get("groups") or 2)
+                steps = int(body.get("steps") or rounds or 3)
+                fanout = int(body.get("fanout") if body.get("fanout") is not None else 2)
                 moderator_mode = str(body.get("moderator_mode") or "scripted").strip()
                 pids = _parse_csv_list(body.get("participants")) or None
                 pdir = self.server.personas_dir
@@ -447,6 +449,8 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     rounds=rounds,
                     moderator_mode=moderator_mode,
                     groups_count=groups,
+                    steps=steps,
+                    fanout=fanout,
                     dry_run=True,
                 )
                 est_calls = res["estimate"]["estimated_calls"]
@@ -455,9 +459,11 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     "--dir", str(ws.root),
                     "--stage-type", stage_type,
                     "--branch", branch,
-                    "--rounds", str(rounds),
-                    "--moderator-mode", moderator_mode,
                 ]
+                if stage_type == "diffusion":
+                    cli_args.extend(["--steps", str(steps), "--fanout", str(fanout)])
+                elif stage_type != "panel":
+                    cli_args.extend(["--rounds", str(rounds), "--moderator-mode", moderator_mode])
                 if stage_type == "breakout":
                     cli_args.extend(["--groups", str(groups)])
                 if pdir:
@@ -481,6 +487,9 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 rounds = int(body.get("rounds") or 2)
                 start_round = int(body.get("start_round") or 1)
                 groups = int(body.get("groups") or 2)
+                steps = int(body.get("steps") or rounds or 3)
+                fanout = int(body.get("fanout") if body.get("fanout") is not None else 2)
+                seed_pids = _parse_csv_list(body.get("seed_ids")) or None
                 moderator_mode = str(body.get("moderator_mode") or "scripted").strip()
                 moderator_style = str(body.get("moderator_style") or "neutral").strip()
                 pids = _parse_csv_list(body.get("participants")) or None
@@ -497,6 +506,9 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     moderator_mode=moderator_mode,
                     moderator_style=moderator_style,
                     groups_count=groups,
+                    steps=steps,
+                    fanout=fanout,
+                    seed_persona_ids=seed_pids,
                     briefing_session_id=briefing_sid,
                     backend="mock",
                     use_pool=bool(body.get("use_pool", True)),
