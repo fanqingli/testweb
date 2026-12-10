@@ -281,6 +281,33 @@ def _load_project_detail(
         item["actor_name"] = meta.get("name") or (ev.get("public_payload") or {}).get("speaker_name") or aid
         enriched_events.append(item)
 
+    # 提取项目内的传播归因边与心智漏斗（供「传播与心智」视图直接渲染）
+    diff_stage_counts: dict[str, dict[str, int]] = {}
+    for s in sessions:
+        sm = s.get("summary") or {}
+        if sm.get("stage_type") == "diffusion" and isinstance(sm.get("mindshare_funnel_by_step"), dict):
+            for k, v in sm["mindshare_funnel_by_step"].items():
+                if isinstance(v, dict):
+                    diff_stage_counts[str(k)] = {str(st): int(cnt) for st, cnt in v.items()}
+
+    diff_edges: list[dict[str, Any]] = []
+    for ev in events:
+        if ev.get("event_type") == "share_edge":
+            pub = ev.get("public_payload") or {}
+            src = str(pub.get("from_persona_id") or ev.get("actor_id") or "")
+            dst = str(pub.get("to_persona_id") or ev.get("addressed_to") or "")
+            diff_edges.append({
+                "event_id": ev.get("event_id"),
+                "variant_id": ev.get("session_id"),
+                "step": ev.get("round"),
+                "from_id": src,
+                "from_name": pidx.get(src, {}).get("name") or pub.get("speaker_name") or src,
+                "to_id": dst,
+                "to_name": pidx.get(dst, {}).get("name") or pub.get("to_name") or dst,
+                "channel": pub.get("channel") or "word_of_mouth",
+                "message": pub.get("share_text") or "",
+            })
+
     return {
         "kind": "project",
         "notice": SIMULATION_NOTICE,
@@ -294,6 +321,10 @@ def _load_project_detail(
         "outcome": outcome,
         "events": enriched_events,
         "trajectories": list(trajectories.values()),
+        "diffusion": {
+            "stage_counts": diff_stage_counts,
+            "edges": diff_edges,
+        },
     }
 
 

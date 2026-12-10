@@ -13,6 +13,11 @@ from mirosim.core.gateway import Gateway
 from mirosim.core.openai_backend import from_tier
 from mirosim.core.rng import u01
 from mirosim.engines.panel import load_personas
+from mirosim.project.bridge_sessions import (
+    VALID_ACTIVE_STAGES,
+    run_diffusion_session,
+    run_panel_session,
+)
 from mirosim.project.session_engine import (
     VALID_MODERATOR_MODES,
     run_breakout_session,
@@ -22,7 +27,7 @@ from mirosim.project.session_engine import (
 from mirosim.project.workspace import ProjectWorkspace
 
 ROOT = Path(__file__).resolve().parents[3]
-VALID_RUNNABLE_STAGES = ("discussion", "breakout", "caucus")
+VALID_RUNNABLE_STAGES = ("panel", "discussion", "breakout", "caucus", "diffusion")
 
 
 def estimate_session_calls(
@@ -32,6 +37,8 @@ def estimate_session_calls(
     rounds: int = 2,
     moderator_mode: str = "scripted",
     groups_count: int = 2,
+    steps: int = 3,
+    fanout: int = 2,
 ) -> dict[str, Any]:
     """开跑前估算模型调用次数与规模建议，不发出任何请求。"""
     if stage_type not in VALID_RUNNABLE_STAGES:
@@ -40,6 +47,10 @@ def estimate_session_calls(
         raise ValueError("参会人数至少为 1")
     if rounds < 1:
         raise ValueError("轮数至少为 1")
+    if steps < 1:
+        raise ValueError("步数至少为 1")
+    if fanout < 0:
+        raise ValueError("fanout 不能为负数")
     if moderator_mode not in VALID_MODERATOR_MODES:
         raise ValueError(f"非法主持人模式：{moderator_mode}")
 
@@ -47,10 +58,16 @@ def estimate_session_calls(
     if stage_type == "breakout":
         effective_groups = max(1, min(int(groups_count), participant_count))
 
-    participant_calls = participant_count * rounds
     moderator_calls = 0
-    if stage_type in ("discussion", "breakout") and moderator_mode == "ai_moderator":
-        moderator_calls = rounds * effective_groups
+    if stage_type == "panel":
+        participant_calls = participant_count
+    elif stage_type == "diffusion":
+        # 传播按触达队列调用：给出上限估算（全员每步触达）
+        participant_calls = participant_count * steps
+    else:
+        participant_calls = participant_count * rounds
+        if stage_type in ("discussion", "breakout") and moderator_mode == "ai_moderator":
+            moderator_calls = rounds * effective_groups
 
     scale_advisory = None
     if stage_type == "discussion" and participant_count > 12:
@@ -62,11 +79,15 @@ def estimate_session_calls(
         scale_advisory = (
             f"当前私下沟通人数为 {participant_count} 人（建议 2–6 人小范围串联）。"
         )
+    elif stage_type == "diffusion":
+        scale_advisory = (
+            f"传播场次按每步实际触达人数计费，{participant_calls} 次为 {steps} 步全员触达上限（fanout={fanout}）。"
+        )
 
     return {
         "stage_type": stage_type,
         "participant_count": participant_count,
-        "rounds": rounds,
+        "rounds": 1 if stage_type == "panel" else (steps if stage_type == "diffusion" else rounds),
         "moderator_mode": moderator_mode,
         "groups_count": effective_groups,
         "participant_calls": participant_calls,
@@ -103,7 +124,7 @@ class SessionMockBackend:
         return self.spec.default_mock_value("neutral")
 
     def complete(self, system: str, user: str, *, seed: int, spec: dict | None = None) -> str:
-        # 区分主持人提示词与参会人提示词
+        # 1. 主持人提示词
         if "focus_tension" in user and "proposed_compromise" in user:
             return json.dumps({
                 "prompt": "请各方围绕当前分歧点说明最看重的底线，并提出可落地的补充条件。",
@@ -115,6 +136,34 @@ class SessionMockBackend:
 
         key = f"{system[:160]}|{user[:160]}"
         priv_val = self._pick_attitude(key + ":priv", seed)
+        actions = ["adopt", "wait", "voice", "none", "resist"]
+        action_intent = actions[min(len(actions) - 1, int(u01("mock_intent", key, seed) * len(actions)))]
+        m_name = re.search(r"你是([^\n，。]{1,12})", system)
+        who = m_name.group(1) if m_name else "参会人"
+
+        # 2. 传播提示词
+        if "mindshare_stage" in user and "share_text" in user:
+            st_idx = min(len(VALID_ACTIVE_STAGES) - 1, int(u01("mock_stage", key, seed) * len(VALID_ACTIVE_STAGES)))
+            do_share = u01("mock_share", key, seed) < 0.75
+            return json.dumps({
+                "private_thought": f"（离线占位内心）{who}听到这条消息后正在评估与自身的利害关系。",
+                "attitude": priv_val,
+                "mindshare_stage": VALID_ACTIVE_STAGES[st_idx],
+                "share": do_share,
+                "share_text": f"（离线占位转述）听说这个新方案要调整细则，大家最好关注下兜底条款。" if do_share else "",
+                "action_intent": action_intent,
+            }, ensure_ascii=False)
+
+        # 3. 独立摸底提示词
+        if "匿名独立摸底" in user:
+            return json.dumps({
+                "private_thought": f"（离线占位内心）{who}认为该方案方向可行但执行细则还需观察。",
+                "attitude": priv_val,
+                "quote": f"（离线占位表态）先看第一批落地能不能真兑现，再决定下一步。",
+                "action_intent": action_intent,
+            }, ensure_ascii=False)
+
+        # 4. 讨论/分组/私下串联提示词
         # 约 25% 概率模拟表面服从（公开与私下态度不同）
         if u01("mock_sc", key, seed) < 0.25:
             pub_val = self._pick_attitude(key + ":pub", seed + 17)
@@ -123,11 +172,6 @@ class SessionMockBackend:
 
         acts = ["statement", "agree", "challenge", "negotiate", "question"]
         act = acts[min(len(acts) - 1, int(u01("mock_act", key, seed) * len(acts)))]
-        actions = ["adopt", "wait", "voice", "none", "resist"]
-        action_intent = actions[min(len(actions) - 1, int(u01("mock_intent", key, seed) * len(actions)))]
-
-        m_name = re.search(r"你是([^\n，。]{1,12})", system)
-        who = m_name.group(1) if m_name else "参会人"
 
         return json.dumps({
             "private_thought": f"（离线占位内心）{who}认为当前方案需要看落地细则与自身成本。",
@@ -333,6 +377,9 @@ def execute_project_session(
     moderator_style: str = "neutral",
     chair_persona_id: str | None = None,
     groups_count: int = 2,
+    steps: int = 3,
+    fanout: int = 2,
+    seed_persona_ids: list[str] | None = None,
     briefing_session_id: str | None = None,
     auto_adopt_amendments: bool = False,
     backend: str = "mock",
@@ -357,6 +404,8 @@ def execute_project_session(
         rounds=rounds,
         moderator_mode=moderator_mode,
         groups_count=groups_count,
+        steps=steps,
+        fanout=fanout,
     )
     if replay and not (session_id and session_id.strip()):
         raise ValueError("回放模式（--replay）必须通过 --session-id 指定既有场次")
@@ -383,9 +432,14 @@ def execute_project_session(
         }
 
     # 防止在已有同场次同轮次执行事件的分支上重复执行，避免旧事件混入 prompt 导致录制失效或重复计费；
-    # breakout/caucus 始终从第 1 轮开始执行，且不将事前注入（intervention 等）误判为已执行轮次
-    effective_start = start_round if stage_type == "discussion" else 1
-    target_rounds = set(range(effective_start, effective_start + rounds))
+    # 仅 discussion 支持 --start-round，其余环节均从第 1 轮/步开始，且不将事前注入误判为已执行轮次
+    if stage_type == "panel":
+        target_rounds = {1}
+    elif stage_type == "diffusion":
+        target_rounds = set(range(1, steps + 1))
+    else:
+        effective_start = start_round if stage_type == "discussion" else 1
+        target_rounds = set(range(effective_start, effective_start + rounds))
     executed_event_types = {
         "moderator",
         "speech",
@@ -431,7 +485,34 @@ def execute_project_session(
         replay=replay,
     )
 
-    if stage_type == "discussion":
+    if stage_type == "panel":
+        summary = run_panel_session(
+            ws,
+            session_id=sid,
+            participants=participants,
+            gateway=gw,
+            branch_id=branch_id,
+            roles_by_pid=roles_by_pid,
+            model_assignments=effective_assignments,
+            briefing_summary=briefing_summary,
+            seed=seed,
+        )
+    elif stage_type == "diffusion":
+        summary = run_diffusion_session(
+            ws,
+            session_id=sid,
+            participants=participants,
+            gateway=gw,
+            branch_id=branch_id,
+            steps=steps,
+            fanout=fanout,
+            seed_persona_ids=seed_persona_ids,
+            roles_by_pid=roles_by_pid,
+            model_assignments=effective_assignments,
+            briefing_summary=briefing_summary,
+            seed=seed,
+        )
+    elif stage_type == "discussion":
         summary = run_discussion_session(
             ws,
             session_id=sid,
