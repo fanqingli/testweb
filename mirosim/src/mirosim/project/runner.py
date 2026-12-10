@@ -382,12 +382,16 @@ def execute_project_session(
             "estimate": estimate,
         }
 
-    # 防止在已有同场次同轮次事件的分支上重复执行，避免旧事件混入 prompt 导致录制失效或重复计费
-    target_rounds = set(range(start_round, start_round + rounds))
+    # 防止在已有同场次同轮次执行事件的分支上重复执行，避免旧事件混入 prompt 导致录制失效或重复计费；
+    # breakout/caucus 始终从第 1 轮开始执行，且不将事前注入（intervention 等）误判为已执行轮次
+    effective_start = start_round if stage_type == "discussion" else 1
+    target_rounds = set(range(effective_start, effective_start + rounds))
+    executed_event_types = {"speech", "observer_update", "moderator_prompt", "panel_response", "diffusion_step"}
     existing_overlap = sorted({
         int(ev.get("round") or 0)
         for ev in ws.branch_events(branch_id)
-        if (
+        if ev.get("event_type") in executed_event_types
+        and (
             ev.get("session_id") == sid
             or str(ev.get("session_id") or "").startswith(f"{sid}__")
         )

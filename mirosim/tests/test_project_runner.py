@@ -210,6 +210,50 @@ def test_cli_project_run_session_full_offline_flow(tmp_path: Path, capsys: pytes
     rep_out = json.loads(capsys.readouterr().out)
     assert rep_out["recorded_calls"] == 3
 
+    # 先向未开跑的第 2 轮注入干预事件，随后继续跑第 2 轮不得被误拦
+    assert cli_main([
+        "project", "inject",
+        "--dir", str(proj_rep),
+        "--session-id", "s_rep_01",
+        "--round", "2",
+        "--kind", "news",
+        "--content", "会中补充了试点补贴细则",
+    ]) == 0
+    capsys.readouterr()
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj_rep),
+        "--session-id", "s_rep_01",
+        "--stage-type", "discussion",
+        "--start-round", "2",
+        "--rounds", "1",
+        "--backend", "mock",
+    ]) == 0
+    capsys.readouterr()
+
+    # breakout 始终从第 1 轮跑，即使传 --start-round 2 也必须拦截重复执行
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj_rep),
+        "--session-id", "s_brk_dup",
+        "--stage-type", "breakout",
+        "--rounds", "1",
+        "--groups", "2",
+        "--backend", "mock",
+    ]) == 0
+    capsys.readouterr()
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj_rep),
+        "--session-id", "s_brk_dup",
+        "--stage-type", "breakout",
+        "--start-round", "2",
+        "--rounds", "1",
+        "--groups", "2",
+        "--backend", "mock",
+    ]) == 2
+    capsys.readouterr()
+
 
 def test_web_estimate_and_run_session_api(tmp_path: Path) -> None:
     root = tmp_path / "ws_root"
