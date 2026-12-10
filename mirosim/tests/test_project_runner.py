@@ -224,7 +224,7 @@ def test_web_estimate_and_run_session_api(tmp_path: Path) -> None:
         })
         assert st == 200
         assert est["estimate"]["estimated_calls"] == 8
-        assert "mirosim project run-session" in est["cli_command"]
+        assert "python -m mirosim.cli project run-session" in est["cli_command"]
         assert "--max-calls" in est["cli_command"]
 
         # Web 拒绝直接调 openai 防止误烧额度

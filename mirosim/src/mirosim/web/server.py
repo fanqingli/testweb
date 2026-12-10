@@ -451,7 +451,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 )
                 est_calls = res["estimate"]["estimated_calls"]
                 cli_args = [
-                    "mirosim", "project", "run-session",
+                    "python", "-m", "mirosim.cli", "project", "run-session",
                     "--dir", str(ws.root),
                     "--stage-type", stage_type,
                     "--branch", branch,
