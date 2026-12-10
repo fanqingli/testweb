@@ -358,6 +358,9 @@ def execute_project_session(
         moderator_mode=moderator_mode,
         groups_count=groups_count,
     )
+    if replay and not (session_id and session_id.strip()):
+        raise ValueError("回放模式（--replay）必须通过 --session-id 指定既有场次")
+
     sid = session_id.strip() if session_id and session_id.strip() else _next_session_id(ws, stage_type)
 
     if dry_run:
@@ -378,6 +381,23 @@ def execute_project_session(
             ],
             "estimate": estimate,
         }
+
+    # 防止在已有同场次同轮次事件的分支上重复执行，避免旧事件混入 prompt 导致录制失效或重复计费
+    target_rounds = set(range(start_round, start_round + rounds))
+    existing_overlap = sorted({
+        int(ev.get("round") or 0)
+        for ev in ws.branch_events(branch_id)
+        if (
+            ev.get("session_id") == sid
+            or str(ev.get("session_id") or "").startswith(f"{sid}__")
+        )
+        and int(ev.get("round") or 0) in target_rounds
+    })
+    if existing_overlap:
+        raise ValueError(
+            f"分支 {branch_id} 上场次 {sid} 的第 {existing_overlap} 轮已写入时间线；"
+            "若要继续下一轮请设置 --start-round，若要重跑或回放请从场次前分叉新分支或使用新 --session-id。"
+        )
 
     briefing_summary = _load_briefing_text(ws, briefing_session_id, branch_id)
     rec_path = ws.sessions_dir / sid / f"recording.{branch_id}.jsonl"

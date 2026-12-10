@@ -100,7 +100,8 @@ def test_cli_project_run_session_full_offline_flow(tmp_path: Path, capsys: pytes
     assert run_out["dry_run"] is False
     assert run_out["recorded_calls"] == 8
     assert run_out["summary"]["session_id"] == "s_disc_01"
-    assert run_out["summary"]["outcome"]["private_outcome"]["n"] == 3
+    assert run_out["summary"]["outcome"]["private_outcome"]["speech_count"] >= 3
+    assert sum(run_out["summary"]["outcome"]["private_outcome"]["private_attitude"].values()) == 3
 
     # 3. 纪要回传 + breakout 衔接
     assert cli_main([
@@ -150,7 +151,25 @@ def test_cli_project_run_session_full_offline_flow(tmp_path: Path, capsys: pytes
     assert rec_file.is_file()
     assert len([line for line in rec_file.read_text(encoding="utf-8").splitlines() if line.strip()]) == 2
 
-    # 6. 干净分支上的 --replay 零新增调用回放验证
+    # 6. --replay 缺少 --session-id 报错，重复执行已存在的同场次同轮次报错
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--stage-type", "discussion",
+        "--backend", "mock",
+        "--replay",
+    ]) == 2
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--session-id", "s_disc_01",
+        "--stage-type", "discussion",
+        "--rounds", "1",
+        "--start-round", "1",
+        "--backend", "mock",
+    ]) == 2
+
+    # 7. 干净分支上的 --replay 零新增调用回放验证
     proj_rep = tmp_path / "proj_rep"
     assert cli_main([
         "project", "init",
