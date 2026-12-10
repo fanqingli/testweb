@@ -386,7 +386,15 @@ def execute_project_session(
     # breakout/caucus 始终从第 1 轮开始执行，且不将事前注入（intervention 等）误判为已执行轮次
     effective_start = start_round if stage_type == "discussion" else 1
     target_rounds = set(range(effective_start, effective_start + rounds))
-    executed_event_types = {"speech", "observer_update", "moderator_prompt", "panel_response", "diffusion_step"}
+    executed_event_types = {
+        "moderator",
+        "speech",
+        "observer_update",
+        "invalid_turn",
+        "panel_response",
+        "diffusion_step",
+        "share_edge",
+    }
     existing_overlap = sorted({
         int(ev.get("round") or 0)
         for ev in ws.branch_events(branch_id)
