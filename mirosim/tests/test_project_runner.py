@@ -100,6 +100,7 @@ def test_cli_project_run_session_full_offline_flow(tmp_path: Path, capsys: pytes
     assert run_out["dry_run"] is False
     assert run_out["recorded_calls"] == 8
     assert run_out["summary"]["session_id"] == "s_disc_01"
+    assert run_out["summary"]["outcome"]["private_outcome"]["n"] == 3
 
     # 3. 纪要回传 + breakout 衔接
     assert cli_main([

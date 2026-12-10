@@ -89,21 +89,18 @@ class SessionMockBackend:
 
     def _pick_attitude(self, key: str, seed: int) -> Any:
         r = u01("mock_att", key, seed)
-        if self.spec.kind == "stance_4":
-            opts = ["support", "conditional", "oppose", "indifferent"]
-            return opts[min(len(opts) - 1, int(r * len(opts)))]
-        if self.spec.kind == "choice_among_options":
-            opts = list(self.spec.options) or ["A", "B"]
+        if self.spec.options:
+            opts = list(self.spec.options)
             return opts[min(len(opts) - 1, int(r * len(opts)))]
         if self.spec.kind == "numeric_threshold":
             lo = float(self.spec.min_value if self.spec.min_value is not None else 0.0)
             hi = float(self.spec.max_value if self.spec.max_value is not None else 100.0)
             return round(lo + r * (hi - lo), 1)
-        if self.spec.kind == "likert":
+        if self.spec.kind == "likert_scale":
             lo = int(self.spec.min_value if self.spec.min_value is not None else 1)
             hi = int(self.spec.max_value if self.spec.max_value is not None else 5)
             return min(hi, max(lo, lo + int(r * (hi - lo + 1))))
-        return "观察中"
+        return self.spec.default_mock_value("neutral")
 
     def complete(self, system: str, user: str, *, seed: int, spec: dict | None = None) -> str:
         # 区分主持人提示词与参会人提示词
