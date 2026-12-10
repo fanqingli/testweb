@@ -1,0 +1,458 @@
+"""项目场次估算、参会人解析与统一执行入口（供 CLI 与 Web 控制台共用）。"""
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from mirosim.core.attitude import AttitudeSpec
+from mirosim.core.gateway import Gateway
+from mirosim.core.openai_backend import from_tier
+from mirosim.core.rng import u01
+from mirosim.engines.panel import load_personas
+from mirosim.project.session_engine import (
+    VALID_MODERATOR_MODES,
+    run_breakout_session,
+    run_caucus_session,
+    run_discussion_session,
+)
+from mirosim.project.workspace import ProjectWorkspace
+
+ROOT = Path(__file__).resolve().parents[3]
+VALID_RUNNABLE_STAGES = ("discussion", "breakout", "caucus")
+
+
+def estimate_session_calls(
+    *,
+    stage_type: str,
+    participant_count: int,
+    rounds: int = 2,
+    moderator_mode: str = "scripted",
+    groups_count: int = 2,
+) -> dict[str, Any]:
+    """开跑前估算模型调用次数与规模建议，不发出任何请求。"""
+    if stage_type not in VALID_RUNNABLE_STAGES:
+        raise ValueError(f"不支持的场次类型：{stage_type}，可选 {VALID_RUNNABLE_STAGES}")
+    if participant_count < 1:
+        raise ValueError("参会人数至少为 1")
+    if rounds < 1:
+        raise ValueError("轮数至少为 1")
+    if moderator_mode not in VALID_MODERATOR_MODES:
+        raise ValueError(f"非法主持人模式：{moderator_mode}")
+
+    effective_groups = 1
+    if stage_type == "breakout":
+        effective_groups = max(1, min(int(groups_count), participant_count))
+
+    participant_calls = participant_count * rounds
+    moderator_calls = 0
+    if stage_type in ("discussion", "breakout") and moderator_mode == "ai_moderator":
+        moderator_calls = rounds * effective_groups
+
+    scale_advisory = None
+    if stage_type == "discussion" and participant_count > 12:
+        scale_advisory = (
+            f"当前同场人数为 {participant_count} 人（超过建议上限 12 人），"
+            "建议改用 breakout 分组讨论或先 panel 摸底再选代表 discussion。"
+        )
+    elif stage_type == "caucus" and participant_count > 6:
+        scale_advisory = (
+            f"当前私下沟通人数为 {participant_count} 人（建议 2–6 人小范围串联）。"
+        )
+
+    return {
+        "stage_type": stage_type,
+        "participant_count": participant_count,
+        "rounds": rounds,
+        "moderator_mode": moderator_mode,
+        "groups_count": effective_groups,
+        "participant_calls": participant_calls,
+        "moderator_calls": moderator_calls,
+        "estimated_calls": participant_calls + moderator_calls,
+        "scale_advisory": scale_advisory,
+    }
+
+
+class SessionMockBackend:
+    """确定性离线 Mock 后端：按 AttitudeSpec 产出合法的主持人与参会人 JSON（仅用于离线验收，绝非真实推演）。"""
+
+    model_id = "mock:session-stub-v1"
+    key_params: dict[str, Any] = {}
+
+    def __init__(self, attitude_spec: AttitudeSpec, *, model_id: str | None = None) -> None:
+        self.spec = attitude_spec
+        if model_id:
+            self.model_id = model_id
+
+    def _pick_attitude(self, key: str, seed: int) -> Any:
+        r = u01("mock_att", key, seed)
+        if self.spec.kind == "stance_4":
+            opts = ["support", "conditional", "oppose", "indifferent"]
+            return opts[min(len(opts) - 1, int(r * len(opts)))]
+        if self.spec.kind == "choice_among_options":
+            opts = list(self.spec.options) or ["A", "B"]
+            return opts[min(len(opts) - 1, int(r * len(opts)))]
+        if self.spec.kind == "numeric_threshold":
+            lo = float(self.spec.min_value if self.spec.min_value is not None else 0.0)
+            hi = float(self.spec.max_value if self.spec.max_value is not None else 100.0)
+            return round(lo + r * (hi - lo), 1)
+        if self.spec.kind == "likert":
+            lo = int(self.spec.min_value if self.spec.min_value is not None else 1)
+            hi = int(self.spec.max_value if self.spec.max_value is not None else 5)
+            return min(hi, max(lo, lo + int(r * (hi - lo + 1))))
+        return "观察中"
+
+    def complete(self, system: str, user: str, *, seed: int, spec: dict | None = None) -> str:
+        # 区分主持人提示词与参会人提示词
+        if "focus_tension" in user and "proposed_compromise" in user:
+            return json.dumps({
+                "prompt": "请各方围绕当前分歧点说明最看重的底线，并提出可落地的补充条件。",
+                "call_on": None,
+                "focus_tension": "执行责任与成本分担",
+                "proposed_compromise": None,
+                "recommend_decision": False,
+            }, ensure_ascii=False)
+
+        key = f"{system[:160]}|{user[:160]}"
+        priv_val = self._pick_attitude(key + ":priv", seed)
+        # 约 25% 概率模拟表面服从（公开与私下态度不同）
+        if u01("mock_sc", key, seed) < 0.25:
+            pub_val = self._pick_attitude(key + ":pub", seed + 17)
+        else:
+            pub_val = priv_val
+
+        acts = ["statement", "agree", "challenge", "negotiate", "question"]
+        act = acts[min(len(acts) - 1, int(u01("mock_act", key, seed) * len(acts)))]
+        actions = ["adopt", "wait", "voice", "none", "resist"]
+        action_intent = actions[min(len(actions) - 1, int(u01("mock_intent", key, seed) * len(actions)))]
+
+        m_name = re.search(r"你是([^\n，。]{1,12})", system)
+        who = m_name.group(1) if m_name else "参会人"
+
+        return json.dumps({
+            "private_thought": f"（离线占位内心）{who}认为当前方案需要看落地细则与自身成本。",
+            "private_attitude": priv_val,
+            "public_attitude": pub_val,
+            "speech_act": act,
+            "speech": f"（离线占位发言）从{who}的角度看，建议明确执行边界与申诉兜底条款。",
+            "reply_to": None,
+            "addressed_to": None,
+            "condition": "需明确兜底责任" if act == "negotiate" else None,
+            "proposed_amendment": None,
+            "action_intent": action_intent,
+        }, ensure_ascii=False)
+
+
+def _next_session_id(ws: ProjectWorkspace, stage_type: str) -> str:
+    prefix = f"s_{stage_type}_"
+    idx = 1
+    while True:
+        cand = f"{prefix}{idx:02d}"
+        if not (ws.sessions_dir / cand).exists():
+            return cand
+        idx += 1
+
+
+def load_project_participants(
+    ws: ProjectWorkspace,
+    *,
+    personas_dir: Path | None = None,
+    participant_ids: list[str] | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str], dict[str, dict[str, Any]]]:
+    """解析项目参会人列表、角色映射、模型池分配及完整人物库索引。"""
+    pdir = personas_dir
+    if pdir is None and ws.config.get("personas_dir"):
+        pdir = Path(str(ws.config["personas_dir"]))
+    if pdir is None or not pdir.is_dir():
+        raise ValueError("缺少有效的人物库目录（请传 --personas 或在 project.yaml 中设置 personas_dir）")
+
+    all_personas = load_personas(pdir)
+    library_by_pid = {str(p["persona_id"]): p for p in all_personas}
+
+    roles_by_pid: dict[str, str] = {}
+    selected_ids: list[str] = []
+    if participant_ids:
+        selected_ids = [pid.strip() for pid in participant_ids if pid.strip()]
+    else:
+        roster = ws.load_roster()
+        if not roster or not roster.get("members"):
+            raise ValueError("项目尚未生成邀请名单（roster.json），请先运行 project invite 或显式指定 --participants")
+        for m in roster["members"]:
+            pid = str(m["persona_id"])
+            selected_ids.append(pid)
+            if m.get("role"):
+                roles_by_pid[pid] = str(m["role"])
+
+    missing = [pid for pid in selected_ids if pid not in library_by_pid]
+    if missing:
+        raise ValueError(f"人物库中找不到以下 persona_id：{', '.join(missing)}")
+
+    participants = [library_by_pid[pid] for pid in selected_ids]
+
+    model_assignments: dict[str, str] = {}
+    assign_path = pdir / "model_assignment.json"
+    if assign_path.is_file():
+        doc = json.loads(assign_path.read_text(encoding="utf-8"))
+        raw = doc.get("assignments") if isinstance(doc, dict) else None
+        if isinstance(raw, dict):
+            model_assignments = {str(k): str(v) for k, v in raw.items()}
+
+    return participants, roles_by_pid, model_assignments, library_by_pid
+
+
+def _build_session_gateways(
+    *,
+    ws: ProjectWorkspace,
+    recording_path: Path,
+    backend: str,
+    use_pool: bool,
+    tier: str | None,
+    moderator_tier: str | None,
+    models_path: Path,
+    model_assignments: dict[str, str],
+    participants: list[dict[str, Any]],
+    max_calls: int | None,
+    rpm: float | None,
+    replay: bool,
+) -> tuple[Gateway, Gateway | None, str | None]:
+    spec = ws.attitude_spec
+    models_cfg = yaml.safe_load(models_path.read_text(encoding="utf-8")) if models_path.is_file() else {}
+
+    if backend == "mock":
+        if use_pool and model_assignments:
+            members = sorted({model_assignments[p["persona_id"]] for p in participants if p["persona_id"] in model_assignments})
+            if members:
+                backends = {m: SessionMockBackend(spec, model_id=f"mock:{m}") for m in members}
+                gw = Gateway(
+                    recording=recording_path,
+                    backends=backends,
+                    tiers_by={m: m for m in members},
+                    replay=replay,
+                    max_calls=max_calls,
+                    requests_per_minute=rpm,
+                )
+                return gw, gw, None
+        stub = SessionMockBackend(spec)
+        gw = Gateway(
+            stub,
+            recording_path,
+            replay=replay,
+            max_calls=max_calls,
+            requests_per_minute=rpm,
+        )
+        return gw, gw, None
+
+    if backend != "openai":
+        raise ValueError(f"不支持的 backend：{backend}，可选 mock / openai")
+
+    if use_pool:
+        configured = {item["member"]: item["tier"] for item in models_cfg.get("persona_pool", [])}
+        needed_members = sorted({model_assignments.get(p["persona_id"], "") for p in participants} - {""})
+        if not needed_members:
+            raise ValueError("启用 --pool 需要人物库包含 model_assignment.json 且覆盖参会人物")
+        missing_members = [m for m in needed_members if m not in configured]
+        if missing_members:
+            raise ValueError(f"model_tiers.yaml persona_pool 缺少 member：{', '.join(missing_members)}")
+        backends = {
+            m: from_tier(models_cfg, configured[m], require_key=not replay)
+            for m in needed_members
+        }
+        gw = Gateway(
+            recording=recording_path,
+            backends=backends,
+            params_by={m: getattr(b, "key_params", {}) for m, b in backends.items()},
+            tiers_by={m: configured[m] for m in needed_members},
+            replay=replay,
+            max_calls=max_calls,
+            requests_per_minute=rpm,
+        )
+    else:
+        chosen_tier = tier or "tier-economy"
+        b = from_tier(models_cfg, chosen_tier, require_key=not replay)
+        gw = Gateway(
+            b,
+            recording_path,
+            replay=replay,
+            params=getattr(b, "key_params", None),
+            max_calls=max_calls,
+            requests_per_minute=rpm,
+        )
+
+    mod_gw: Gateway | None = gw
+    mod_member: str | None = None
+    if moderator_tier:
+        mb = from_tier(models_cfg, moderator_tier, require_key=not replay)
+        mod_rec = recording_path.with_name(recording_path.stem + ".moderator.jsonl")
+        mod_gw = Gateway(
+            mb,
+            mod_rec,
+            replay=replay,
+            params=getattr(mb, "key_params", None),
+            max_calls=max_calls,
+            requests_per_minute=rpm,
+        )
+    elif use_pool and gw.backends:
+        mod_member = sorted(gw.backends.keys())[0]
+
+    return gw, mod_gw, mod_member
+
+
+def _load_briefing_text(ws: ProjectWorkspace, briefing_session_id: str | None, branch_id: str) -> str:
+    if not briefing_session_id:
+        return ""
+    sdir = ws.sessions_dir / briefing_session_id
+    candidates = [sdir / f"summary.{branch_id}.json", sdir / "summary.json"]
+    for p in candidates:
+        if p.is_file():
+            doc = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(doc, dict) and doc.get("summary"):
+                return str(doc["summary"])
+    raise ValueError(f"找不到纪要场次 {briefing_session_id} 的 summary 文件")
+
+
+def execute_project_session(
+    ws: ProjectWorkspace,
+    *,
+    stage_type: str = "discussion",
+    session_id: str | None = None,
+    branch_id: str = "main",
+    personas_dir: Path | None = None,
+    participant_ids: list[str] | None = None,
+    rounds: int = 2,
+    start_round: int = 1,
+    moderator_mode: str = "scripted",
+    moderator_style: str = "neutral",
+    chair_persona_id: str | None = None,
+    groups_count: int = 2,
+    briefing_session_id: str | None = None,
+    auto_adopt_amendments: bool = False,
+    backend: str = "mock",
+    use_pool: bool = False,
+    tier: str | None = None,
+    moderator_tier: str | None = None,
+    models_path: Path | None = None,
+    max_calls: int | None = None,
+    rpm: float | None = None,
+    replay: bool = False,
+    dry_run: bool = False,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """统一执行项目场次（支持 dry_run 估算、mock 离线试跑与 openai 真实运行）。"""
+    ws.branch_meta(branch_id)
+    participants, roles_by_pid, model_assignments, library_by_pid = load_project_participants(
+        ws, personas_dir=personas_dir, participant_ids=participant_ids
+    )
+    estimate = estimate_session_calls(
+        stage_type=stage_type,
+        participant_count=len(participants),
+        rounds=rounds,
+        moderator_mode=moderator_mode,
+        groups_count=groups_count,
+    )
+    sid = session_id.strip() if session_id and session_id.strip() else _next_session_id(ws, stage_type)
+
+    if dry_run:
+        return {
+            "dry_run": True,
+            "project_id": ws.project_id,
+            "branch_id": branch_id,
+            "session_id": sid,
+            "backend": backend,
+            "participants": [
+                {
+                    "persona_id": p["persona_id"],
+                    "name": p.get("name", p["persona_id"]),
+                    "role": roles_by_pid.get(p["persona_id"], "participant"),
+                    "model_member": model_assignments.get(p["persona_id"]),
+                }
+                for p in participants
+            ],
+            "estimate": estimate,
+        }
+
+    briefing_summary = _load_briefing_text(ws, briefing_session_id, branch_id)
+    rec_path = ws.sessions_dir / sid / f"recording.{branch_id}.jsonl"
+    rec_path.parent.mkdir(parents=True, exist_ok=True)
+    mpath = models_path or (ROOT / "config" / "model_tiers.yaml")
+
+    gw, mod_gw, mod_member = _build_session_gateways(
+        ws=ws,
+        recording_path=rec_path,
+        backend=backend,
+        use_pool=use_pool,
+        tier=tier,
+        moderator_tier=moderator_tier,
+        models_path=mpath,
+        model_assignments=model_assignments,
+        participants=participants,
+        max_calls=max_calls,
+        rpm=rpm,
+        replay=replay,
+    )
+
+    if stage_type == "discussion":
+        summary = run_discussion_session(
+            ws,
+            session_id=sid,
+            participants=participants,
+            gateway=gw,
+            branch_id=branch_id,
+            rounds=rounds,
+            start_round=start_round,
+            moderator_mode=moderator_mode,
+            moderator_style=moderator_style,
+            moderator_gateway=mod_gw,
+            moderator_member=mod_member,
+            chair_persona_id=chair_persona_id,
+            roles_by_pid=roles_by_pid,
+            model_assignments=model_assignments if use_pool else None,
+            library_by_pid=library_by_pid,
+            briefing_summary=briefing_summary,
+            auto_adopt_amendments=auto_adopt_amendments,
+            seed=seed,
+        )
+    elif stage_type == "breakout":
+        k = max(1, min(int(groups_count), len(participants)))
+        groups: dict[str, list[dict[str, Any]]] = {f"g{i + 1}": [] for i in range(k)}
+        for idx, p in enumerate(participants):
+            groups[f"g{(idx % k) + 1}"].append(p)
+        summary = run_breakout_session(
+            ws,
+            session_id=sid,
+            groups=groups,
+            gateway=gw,
+            branch_id=branch_id,
+            rounds=rounds,
+            moderator_mode=moderator_mode,
+            moderator_style=moderator_style,
+            moderator_gateway=mod_gw,
+            moderator_member=mod_member,
+            roles_by_pid=roles_by_pid,
+            model_assignments=model_assignments if use_pool else None,
+            seed=seed,
+        )
+    elif stage_type == "caucus":
+        summary = run_caucus_session(
+            ws,
+            session_id=sid,
+            participants=participants,
+            gateway=gw,
+            branch_id=branch_id,
+            rounds=rounds,
+            roles_by_pid=roles_by_pid,
+            model_assignments=model_assignments if use_pool else None,
+            seed=seed,
+        )
+    else:
+        raise ValueError(f"不支持的场次类型：{stage_type}")
+
+    return {
+        "dry_run": False,
+        "backend": backend,
+        "estimate": estimate,
+        "recorded_calls": gw.recorded_calls,
+        "summary": summary,
+    }
