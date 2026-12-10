@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -449,20 +450,20 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     dry_run=True,
                 )
                 est_calls = res["estimate"]["estimated_calls"]
-                cli_parts = [
-                    "mirosim project run-session",
-                    f"--dir {ws.root}",
-                    f"--stage-type {stage_type}",
-                    f"--branch {branch}",
-                    f"--rounds {rounds}",
-                    f"--moderator-mode {moderator_mode}",
+                cli_args = [
+                    "mirosim", "project", "run-session",
+                    "--dir", str(ws.root),
+                    "--stage-type", stage_type,
+                    "--branch", branch,
+                    "--rounds", str(rounds),
+                    "--moderator-mode", moderator_mode,
                 ]
                 if stage_type == "breakout":
-                    cli_parts.append(f"--groups {groups}")
+                    cli_args.extend(["--groups", str(groups)])
                 if pdir:
-                    cli_parts.append(f"--personas {pdir}")
-                cli_parts.append(f"--backend openai --pool --max-calls {est_calls + 4}")
-                res["cli_command"] = " ".join(cli_parts)
+                    cli_args.extend(["--personas", str(pdir)])
+                cli_args.extend(["--backend", "openai", "--pool", "--max-calls", str(est_calls + 4)])
+                res["cli_command"] = shlex.join(cli_args)
                 self._send_json({"ok": True, **res})
                 return
 
