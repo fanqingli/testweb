@@ -688,6 +688,34 @@ function renderConsole(d) {
           <button class="secondary" id="btnDecide">立即计算并写入三层决定</button>
         </div>
       </div>
+
+      <div class="card">
+        <h3>6. 场次调用估算与离线试跑（0 模型额度）</h3>
+        <div class="muted" style="margin-bottom:8px">开跑前可先估算预计调用次数并生成终端真实运行命令；点击离线试跑将使用确定性 Mock 跑通全流程写入时间线。</div>
+        <div class="form-inline" style="margin-bottom:8px">
+          <select id="runStageType">
+            <option value="discussion">discussion（同场轮流讨论）</option>
+            <option value="breakout">breakout（分组并行讨论）</option>
+            <option value="caucus">caucus（私下串联沟通）</option>
+          </select>
+          <select id="runModMode">
+            <option value="scripted">scripted（固定主持）</option>
+            <option value="ai_moderator">ai_moderator（AI 动态主持）</option>
+            <option value="none">none（无主持）</option>
+          </select>
+          <input id="runRounds" type="number" value="2" min="1" max="10" style="width:76px" title="轮数" />
+          <input id="runGroups" type="number" value="2" min="1" max="10" style="width:76px" title="分组数（仅 breakout）" />
+        </div>
+        <div class="form-inline">
+          <button class="secondary" id="btnEstimateSession">估算调用量 &amp; 生成 CLI 命令</button>
+          <button class="primary" id="btnRunMockSession">离线试跑场次（Mock）</button>
+        </div>
+        ${state.estimateResult ? `<div style="margin-top:10px">
+          <div class="badge accent">预计调用：${esc(state.estimateResult.estimate?.estimated_calls)} 次（人物 ${esc(state.estimateResult.estimate?.participant_calls)} + 主持 ${esc(state.estimateResult.estimate?.moderator_calls)}）</div>
+          ${state.estimateResult.estimate?.scale_advisory ? `<div class="badge warn" style="display:block;margin-top:6px;white-space:normal">${esc(state.estimateResult.estimate.scale_advisory)}</div>` : ""}
+          <pre class="md-box" style="margin-top:8px">${esc(state.estimateResult.cli_command || "")}</pre>
+        </div>` : ""}
+      </div>
     </div>
   `;
 }
@@ -812,6 +840,45 @@ function bindViewEvents() {
       } catch (e) { toast(e.message, true); }
     };
   }
+
+  const btnEst = document.getElementById("btnEstimateSession");
+  if (btnEst) {
+    btnEst.onclick = async () => {
+      try {
+        state.estimateResult = await apiPost("/api/project/estimate", {
+          path: state.currentPath,
+          branch: state.currentBranch,
+          stage_type: document.getElementById("runStageType").value,
+          moderator_mode: document.getElementById("runModMode").value,
+          rounds: Number(document.getElementById("runRounds").value || 2),
+          groups: Number(document.getElementById("runGroups").value || 2),
+        });
+        toast(`预计调用 ${state.estimateResult.estimate?.estimated_calls || 0} 次`);
+        render();
+      } catch (e) { toast(e.message, true); }
+    };
+  }
+
+  const btnRunMock = document.getElementById("btnRunMockSession");
+  if (btnRunMock) {
+    btnRunMock.onclick = async () => {
+      try {
+        const res = await apiPost("/api/project/run-session", {
+          path: state.currentPath,
+          branch: state.currentBranch,
+          stage_type: document.getElementById("runStageType").value,
+          moderator_mode: document.getElementById("runModMode").value,
+          rounds: Number(document.getElementById("runRounds").value || 2),
+          groups: Number(document.getElementById("runGroups").value || 2),
+          backend: "mock",
+        });
+        toast(`离线场次 ${res.summary?.session_id || ""} 已完成（${res.recorded_calls || 0} 次占位调用）`);
+        state.activeTab = "timeline";
+        document.querySelectorAll("#tabNav button").forEach(b => b.classList.toggle("active", b.dataset.tab === "timeline"));
+        await loadDetail();
+      } catch (e) { toast(e.message, true); }
+    };
+  }
 }
 
 document.getElementById("targetSelect").onchange = async (e) => {
@@ -819,10 +886,12 @@ document.getElementById("targetSelect").onchange = async (e) => {
   state.currentBranch = null;
   state.filterRound = "";
   state.filterSession = "";
+  state.estimateResult = null;
   await loadDetail();
 };
 
 document.getElementById("branchSelect").onchange = async (e) => {
+  state.estimateResult = null;
   await loadDetail(e.target.value);
 };
 
