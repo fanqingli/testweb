@@ -281,14 +281,28 @@ def _load_project_detail(
         item["actor_name"] = meta.get("name") or (ev.get("public_payload") or {}).get("speaker_name") or aid
         enriched_events.append(item)
 
-    # 提取项目内的传播归因边与心智漏斗（供「传播与心智」视图直接渲染）
+    # 提取项目内的传播归因边与心智漏斗（严格按当前分支的有效事件截断，供「传播与心智」视图直接渲染）
+    branch_diff_steps: set[tuple[str, int]] = {
+        (str(ev.get("session_id") or ""), int(ev.get("round") or 0))
+        for ev in events
+        if ev.get("event_type") == "diffusion_step"
+    }
     diff_stage_counts: dict[str, dict[str, int]] = {}
     for s in sessions:
         sm = s.get("summary") or {}
+        sid = str(sm.get("session_id") or s.get("session_id") or "")
         if sm.get("stage_type") == "diffusion" and isinstance(sm.get("mindshare_funnel_by_step"), dict):
+            prefix = f"{sid}_s"
             for k, v in sm["mindshare_funnel_by_step"].items():
-                if isinstance(v, dict):
-                    diff_stage_counts[str(k)] = {str(st): int(cnt) for st, cnt in v.items()}
+                k_str = str(k)
+                step_num: int | None = None
+                if k_str.startswith(prefix):
+                    try:
+                        step_num = int(k_str[len(prefix):])
+                    except ValueError:
+                        step_num = None
+                if step_num is not None and (sid, step_num) in branch_diff_steps and isinstance(v, dict):
+                    diff_stage_counts[k_str] = {str(st): int(cnt) for st, cnt in v.items()}
 
     diff_edges: list[dict[str, Any]] = []
     for ev in events:
