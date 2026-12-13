@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 import threading
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from mirosim.engines.panel import load_personas
 from mirosim.experiment.invitation import build_roster
+from mirosim.project.runner import execute_project_session
 from mirosim.project.session_engine import run_briefing_session, run_decision_session
 from mirosim.project.workspace import ProjectWorkspace
 from mirosim.web.loader import (
@@ -425,6 +427,82 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     decision_maker_id=decision_maker,
                 )
                 self._send_json({"ok": True, "decision": out})
+                return
+
+            if path == "/api/project/estimate":
+                ws = self._open_project(body.get("path"))
+                branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
+                stage_type = str(body.get("stage_type") or "discussion").strip()
+                rounds = int(body.get("rounds") or 2)
+                groups = int(body.get("groups") or 2)
+                moderator_mode = str(body.get("moderator_mode") or "scripted").strip()
+                pids = _parse_csv_list(body.get("participants")) or None
+                pdir = self.server.personas_dir
+                res = execute_project_session(
+                    ws,
+                    stage_type=stage_type,
+                    branch_id=branch,
+                    personas_dir=pdir,
+                    participant_ids=pids,
+                    rounds=rounds,
+                    moderator_mode=moderator_mode,
+                    groups_count=groups,
+                    dry_run=True,
+                )
+                est_calls = res["estimate"]["estimated_calls"]
+                cli_args = [
+                    "python", "-m", "mirosim.cli", "project", "run-session",
+                    "--dir", str(ws.root),
+                    "--stage-type", stage_type,
+                    "--branch", branch,
+                    "--rounds", str(rounds),
+                    "--moderator-mode", moderator_mode,
+                ]
+                if stage_type == "breakout":
+                    cli_args.extend(["--groups", str(groups)])
+                if pdir:
+                    cli_args.extend(["--personas", str(pdir)])
+                cli_args.extend(["--backend", "openai", "--pool", "--max-calls", str(est_calls + 4)])
+                res["cli_command"] = shlex.join(cli_args)
+                self._send_json({"ok": True, **res})
+                return
+
+            if path == "/api/project/run-session":
+                ws = self._open_project(body.get("path"))
+                backend = str(body.get("backend") or "mock").strip()
+                if backend != "mock":
+                    raise PermissionError("为避免浏览器误消耗真实模型额度，Web 控制台仅支持 mock 离线试跑；真实模型请复制估算命令在终端运行")
+                branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
+                raw_sid = str(body.get("session_id") or "").strip()
+                session_id = _validate_safe_id(raw_sid, "session_id") if raw_sid else None
+                raw_brf = str(body.get("briefing_session") or "").strip()
+                briefing_sid = _validate_safe_id(raw_brf, "briefing_session") if raw_brf else None
+                stage_type = str(body.get("stage_type") or "discussion").strip()
+                rounds = int(body.get("rounds") or 2)
+                start_round = int(body.get("start_round") or 1)
+                groups = int(body.get("groups") or 2)
+                moderator_mode = str(body.get("moderator_mode") or "scripted").strip()
+                moderator_style = str(body.get("moderator_style") or "neutral").strip()
+                pids = _parse_csv_list(body.get("participants")) or None
+                seed = int(body.get("seed") or 42)
+                res = execute_project_session(
+                    ws,
+                    stage_type=stage_type,
+                    session_id=session_id,
+                    branch_id=branch,
+                    personas_dir=self.server.personas_dir,
+                    participant_ids=pids,
+                    rounds=rounds,
+                    start_round=start_round,
+                    moderator_mode=moderator_mode,
+                    moderator_style=moderator_style,
+                    groups_count=groups,
+                    briefing_session_id=briefing_sid,
+                    backend="mock",
+                    use_pool=bool(body.get("use_pool", True)),
+                    seed=seed,
+                )
+                self._send_json({"ok": True, **res})
                 return
 
             self._send_json({"error": f"未找到接口: {path}"}, HTTPStatus.NOT_FOUND)

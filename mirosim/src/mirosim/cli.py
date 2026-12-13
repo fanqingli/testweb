@@ -35,7 +35,12 @@ from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.persona.probe import load_probes, run_probes, score
 from mirosim.persona.tags import build_tag_index, update_manual_tags
+from mirosim.project.runner import (
+    VALID_RUNNABLE_STAGES,
+    execute_project_session,
+)
 from mirosim.project.session_engine import (
+    VALID_MODERATOR_MODES,
     run_briefing_session,
     run_decision_session,
 )
@@ -241,6 +246,32 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp.add_argument("--dir", required=True, type=Path)
     p_cmp.add_argument("--branch-a", required=True)
     p_cmp.add_argument("--branch-b", required=True)
+
+    p_run = proj_sub.add_parser("run-session", help="运行项目场次（同场讨论/分组/私下沟通）或估算调用量")
+    p_run.add_argument("--dir", required=True, type=Path)
+    p_run.add_argument("--personas", type=Path, default=None, help="人物库目录（省略则读 project.yaml）")
+    p_run.add_argument("--stage-type", choices=list(VALID_RUNNABLE_STAGES), default="discussion")
+    p_run.add_argument("--session-id", default=None, help="可选：场次 ID，省略则自动递增")
+    p_run.add_argument("--branch", default="main")
+    p_run.add_argument("--rounds", type=int, default=2)
+    p_run.add_argument("--start-round", type=int, default=1)
+    p_run.add_argument("--moderator-mode", choices=list(VALID_MODERATOR_MODES), default="scripted")
+    p_run.add_argument("--moderator-style", default="neutral")
+    p_run.add_argument("--chair-id", default=None, help="stakeholder_chair 模式下的主持人 persona_id")
+    p_run.add_argument("--participants", default="", help="可选：逗号分隔 persona_id，省略则读 roster.json")
+    p_run.add_argument("--groups", type=int, default=2, help="breakout 分组数（默认 2）")
+    p_run.add_argument("--briefing-session", default=None, help="可选：引入某次 briefing 场次的公开纪要")
+    p_run.add_argument("--auto-adopt-amendments", action="store_true")
+    p_run.add_argument("--backend", choices=["mock", "openai"], default="mock")
+    p_run.add_argument("--pool", action="store_true", help="按 model_assignment.json 使用 persona_pool")
+    p_run.add_argument("--tier", default=None, help="单模型档位（非 --pool 时生效，默认 tier-economy）")
+    p_run.add_argument("--moderator-tier", default=None, help="可选：AI 主持人专用模型档位")
+    p_run.add_argument("--models", type=Path, default=ROOT / "config" / "model_tiers.yaml")
+    p_run.add_argument("--max-calls", type=int, default=None, help="单次场次硬预算调用上限")
+    p_run.add_argument("--rpm", type=float, default=None, help="每分钟请求上限")
+    p_run.add_argument("--replay", action="store_true", help="回放既有录制，不发新模型请求")
+    p_run.add_argument("--dry-run", action="store_true", help="仅估算调用次数与规模建议，不执行")
+    p_run.add_argument("--seed", type=int, default=42)
 
     serve_cmd = sub.add_parser("serve", help="启动本地 Web 观察与操作界面")
     serve_cmd.add_argument("--dir", required=True, type=Path, help="项目工作区、单次运行目录或包含多个目录的根目录")
@@ -553,6 +584,48 @@ def main(argv: list[str] | None = None) -> int:
                 out = ws.compare_branches(args.branch_a, args.branch_b)
                 print(json.dumps(out, ensure_ascii=False, indent=2))
                 return 0
+
+            if args.proj_cmd == "run-session":
+                if args.rounds < 1 or args.start_round < 1 or args.groups < 1:
+                    raise ValueError("--rounds、--start-round、--groups 必须至少为 1")
+                if args.max_calls is not None and args.max_calls < 1:
+                    raise ValueError("--max-calls 必须至少为 1")
+                if args.rpm is not None and args.rpm <= 0:
+                    raise ValueError("--rpm 必须大于 0")
+                pids = [s.strip() for s in args.participants.split(",") if s.strip()] or None
+                out = execute_project_session(
+                    ws,
+                    stage_type=args.stage_type,
+                    session_id=args.session_id,
+                    branch_id=args.branch,
+                    personas_dir=args.personas,
+                    participant_ids=pids,
+                    rounds=args.rounds,
+                    start_round=args.start_round,
+                    moderator_mode=args.moderator_mode,
+                    moderator_style=args.moderator_style,
+                    chair_persona_id=args.chair_id,
+                    groups_count=args.groups,
+                    briefing_session_id=args.briefing_session,
+                    auto_adopt_amendments=args.auto_adopt_amendments,
+                    backend=args.backend,
+                    use_pool=args.pool,
+                    tier=args.tier,
+                    moderator_tier=args.moderator_tier,
+                    models_path=args.models,
+                    max_calls=args.max_calls,
+                    rpm=args.rpm,
+                    replay=args.replay,
+                    dry_run=args.dry_run,
+                    seed=args.seed,
+                )
+                print(json.dumps(out, ensure_ascii=False, indent=2))
+                if not args.dry_run and args.backend == "mock":
+                    print(MOCK_WARNING, file=sys.stderr)
+                return 0
+        except (BackendError, BudgetExceeded, Stopped) as e:
+            print(f"中断：{e}\n已完成的调用保留在场次录制里，原样重跑可从断点继续，不重复计费。", file=sys.stderr)
+            return 1
         except (ValueError, FileNotFoundError, json.JSONDecodeError) as e:
             print(f"错误：{e}", file=sys.stderr)
             return 2

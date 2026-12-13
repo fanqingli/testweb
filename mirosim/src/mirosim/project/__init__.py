@@ -1,5 +1,12 @@
 """通用项目工作区与灵活场次引擎（docs/08）。"""
 from mirosim.project.workspace import ProjectWorkspace, VALID_RESOLUTIONS, VALID_STAGE_TYPES
+from mirosim.project.runner import (
+    SessionMockBackend,
+    VALID_RUNNABLE_STAGES,
+    estimate_session_calls,
+    execute_project_session,
+    load_project_participants,
+)
 from mirosim.project.session_engine import (
     VALID_MODERATOR_MODES,
     VALID_SPEECH_ACTS,
@@ -14,11 +21,16 @@ from mirosim.project.session_engine import (
 
 __all__ = [
     "ProjectWorkspace",
+    "SessionMockBackend",
     "VALID_RESOLUTIONS",
+    "VALID_RUNNABLE_STAGES",
     "VALID_STAGE_TYPES",
     "VALID_MODERATOR_MODES",
     "VALID_SPEECH_ACTS",
     "compute_three_layer_outcome",
+    "estimate_session_calls",
+    "execute_project_session",
+    "load_project_participants",
     "run_discussion_round",
     "run_discussion_session",
     "run_breakout_session",
