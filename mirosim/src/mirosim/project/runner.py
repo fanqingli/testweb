@@ -444,19 +444,23 @@ def execute_project_session(
         "share_edge",
     }
     if stage_type in ("panel", "diffusion"):
-        # 检查当前分支及本分支继承到的任意祖先分支上该场次是否已完整完成
-        completed_branches = {branch_id}
-        for ev in ws.branch_events(branch_id):
-            if ev.get("session_id") == sid and ev.get("event_type") in ("panel_response", "diffusion_step", "share_edge"):
-                ev_br = str(ev.get("branch_id") or "")
-                if ev_br:
-                    completed_branches.add(ev_br)
-        for br in sorted(completed_branches):
-            if (ws.sessions_dir / sid / f"summary.{br}.json").is_file():
-                raise ValueError(
-                    f"分支 {branch_id}（含继承自 {br}）上场次 {sid} 已完整执行；"
-                    "若要重跑或回放请从场次前分叉新分支或使用新 --session-id。"
-                )
+        if (ws.sessions_dir / sid / f"summary.{branch_id}.json").is_file():
+            raise ValueError(
+                f"分支 {branch_id} 上场次 {sid} 已完整执行；"
+                "若要重跑或回放请从场次前分叉新分支或使用新 --session-id。"
+            )
+        inherited_from = sorted({
+            str(ev.get("branch_id") or "")
+            for ev in ws.branch_events(branch_id)
+            if ev.get("session_id") == sid
+            and ev.get("event_type") in ("panel_response", "diffusion_step", "share_edge")
+            and str(ev.get("branch_id") or "") not in ("", branch_id)
+        })
+        if inherited_from:
+            raise ValueError(
+                f"分支 {branch_id} 已继承祖先分支 {inherited_from} 的场次 {sid} 事件（且无本地录制）；"
+                "请使用新的 --session-id，或回到原分支继续。"
+            )
     else:
         effective_start = start_round if stage_type == "discussion" else 1
         target_rounds = set(range(effective_start, effective_start + rounds))
