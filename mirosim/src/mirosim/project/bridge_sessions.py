@@ -178,10 +178,16 @@ def run_panel_session(
     actions: Counter = Counter()
     errors: list[dict[str, Any]] = []
 
-    # 续跑兼容：跳过本分支本场次已写入的 panel_response，避免重复调用或重复事件
+    # 续跑兼容：跳过本分支本场次已写入的 panel_response，但若中断期间方案版本已变更则拒绝混拼
     existing_panel_by_pid: dict[str, dict[str, Any]] = {}
     for ev in workspace.branch_events(branch_id):
         if ev.get("session_id") == session_id and ev.get("event_type") == "panel_response":
+            ev_ver = str(ev.get("proposal_version") or "")
+            if ev_ver and ev_ver != str(proposal["version"]):
+                raise ValueError(
+                    f"场次 {session_id} 已有方案版本 {ev_ver} 的记录，与当前版本 {proposal['version']} 不一致；"
+                    "请使用新的 --session-id 对新版本重新摸底。"
+                )
             aid = str(ev.get("actor_id") or "")
             if aid:
                 existing_panel_by_pid[aid] = ev
@@ -327,12 +333,19 @@ def run_diffusion_session(
     share_edges_count = 0
     errors: list[dict[str, Any]] = []
 
-    # 续跑兼容：记录本分支本场次已写入的 diffusion_step 与 share_edge，避免预算中断续跑时重复写事件
+    # 续跑兼容：记录本分支本场次已写入的 diffusion_step 与 share_edge，若方案版本已变更则拒绝混拼
     existing_diff_steps: set[tuple[int, str]] = set()
     existing_share_edges: set[tuple[int, str, str]] = set()
     for ev in workspace.branch_events(branch_id):
         if ev.get("session_id") != session_id:
             continue
+        if ev.get("event_type") in ("diffusion_step", "share_edge"):
+            ev_ver = str(ev.get("proposal_version") or "")
+            if ev_ver and ev_ver != str(proposal["version"]):
+                raise ValueError(
+                    f"场次 {session_id} 已有方案版本 {ev_ver} 的传播记录，与当前版本 {proposal['version']} 不一致；"
+                    "请使用新的 --session-id 对新版本重新传播。"
+                )
         r = int(ev.get("round") or 0)
         aid = str(ev.get("actor_id") or "")
         if ev.get("event_type") == "diffusion_step":
