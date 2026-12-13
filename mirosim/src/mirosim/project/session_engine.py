@@ -662,6 +662,7 @@ def compute_three_layer_outcome(
     last_priv: dict[str, Any] = {}
     last_pub: dict[str, Any] = {}
     last_role: dict[str, str] = {}
+    public_roles: dict[str, str] = {}
     last_act: dict[str, str] = {}
     public_arguments: list[dict[str, Any]] = []
     speech_acts: Counter = Counter()
@@ -681,7 +682,10 @@ def compute_three_layer_outcome(
                 "diff_note": pub.get("diff_note", ""),
             })
         elif et in ("speech", "observer_update", "panel_response", "diffusion_step") and pid:
-            last_role[pid] = str(ev.get("actor_role") or "stakeholder")
+            role_name = str(ev.get("actor_role") or "stakeholder")
+            last_role[pid] = role_name
+            if et in ("speech", "observer_update"):
+                public_roles[pid] = role_name
             if "private_attitude" in priv and priv["private_attitude"] is not None:
                 if pid not in first_priv:
                     first_priv[pid] = priv["private_attitude"]
@@ -713,16 +717,16 @@ def compute_three_layer_outcome(
     pub_summary = spec.summarize(list(last_pub.values()))
     priv_summary = spec.summarize(list(last_priv.values()))
 
-    # 公开层收尾判定（尊重角色权限 can_vote / can_decide）
+    # 公开层收尾判定（尊重角色权限 can_vote / can_decide；仅将公开讨论参与者计入表决/共识分母）
     def _can_vote(pid: str) -> bool:
-        role = last_role.get(pid, "stakeholder")
+        role = public_roles.get(pid, last_role.get(pid, "stakeholder"))
         return True if role == "chair" else bool(role_defs.get(role, {}).get("can_vote", True))
 
     def _can_decide(pid: str) -> bool:
-        role = last_role.get(pid, "stakeholder")
+        role = public_roles.get(pid, last_role.get(pid, "stakeholder"))
         return True if role == "chair" else bool(role_defs.get(role, {}).get("can_decide", False))
 
-    eligible_voters = {pid for pid in last_role if _can_vote(pid)}
+    eligible_voters = {pid for pid in public_roles if _can_vote(pid)}
     votable_pub = {pid: val for pid, val in last_pub.items() if _can_vote(pid)}
     votable_summary = spec.summarize(list(votable_pub.values()))
 

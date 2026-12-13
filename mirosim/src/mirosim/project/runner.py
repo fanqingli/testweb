@@ -432,14 +432,8 @@ def execute_project_session(
         }
 
     # 防止在已有同场次同轮次执行事件的分支上重复执行，避免旧事件混入 prompt 导致录制失效或重复计费；
-    # 仅 discussion 支持 --start-round，其余环节均从第 1 轮/步开始，且不将事前注入误判为已执行轮次
-    if stage_type == "panel":
-        target_rounds = {1}
-    elif stage_type == "diffusion":
-        target_rounds = set(range(1, steps + 1))
-    else:
-        effective_start = start_round if stage_type == "discussion" else 1
-        target_rounds = set(range(effective_start, effective_start + rounds))
+    # 仅 discussion 支持 --start-round，其余环节均从第 1 轮/步开始，且不将事前注入误判为已执行轮次；
+    # panel / diffusion 若因预算中断（尚未生成场次 summary），允许用同一 --session-id 续跑并复用已录制调用
     executed_event_types = {
         "moderator",
         "speech",
@@ -449,21 +443,31 @@ def execute_project_session(
         "diffusion_step",
         "share_edge",
     }
-    existing_overlap = sorted({
-        int(ev.get("round") or 0)
-        for ev in ws.branch_events(branch_id)
-        if ev.get("event_type") in executed_event_types
-        and (
-            ev.get("session_id") == sid
-            or str(ev.get("session_id") or "").startswith(f"{sid}__")
-        )
-        and int(ev.get("round") or 0) in target_rounds
-    })
-    if existing_overlap:
-        raise ValueError(
-            f"分支 {branch_id} 上场次 {sid} 的第 {existing_overlap} 轮已写入时间线；"
-            "若要继续下一轮请设置 --start-round，若要重跑或回放请从场次前分叉新分支或使用新 --session-id。"
-        )
+    if stage_type in ("panel", "diffusion"):
+        summary_path = ws.sessions_dir / sid / f"summary.{branch_id}.json"
+        if summary_path.is_file():
+            raise ValueError(
+                f"分支 {branch_id} 上场次 {sid} 已完整执行；"
+                "若要重跑或回放请从场次前分叉新分支或使用新 --session-id。"
+            )
+    else:
+        effective_start = start_round if stage_type == "discussion" else 1
+        target_rounds = set(range(effective_start, effective_start + rounds))
+        existing_overlap = sorted({
+            int(ev.get("round") or 0)
+            for ev in ws.branch_events(branch_id)
+            if ev.get("event_type") in executed_event_types
+            and (
+                ev.get("session_id") == sid
+                or str(ev.get("session_id") or "").startswith(f"{sid}__")
+            )
+            and int(ev.get("round") or 0) in target_rounds
+        })
+        if existing_overlap:
+            raise ValueError(
+                f"分支 {branch_id} 上场次 {sid} 的第 {existing_overlap} 轮已写入时间线；"
+                "若要继续下一轮请设置 --start-round，若要重跑或回放请从场次前分叉新分支或使用新 --session-id。"
+            )
 
     briefing_summary = _load_briefing_text(ws, briefing_session_id, branch_id)
     rec_path = ws.sessions_dir / sid / f"recording.{branch_id}.jsonl"

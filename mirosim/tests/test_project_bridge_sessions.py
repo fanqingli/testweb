@@ -121,3 +121,147 @@ def test_full_pipeline_panel_discussion_briefing_diffusion_decide(
     assert "s_diff_01_s1" in detail["diffusion"]["stage_counts"]
     assert isinstance(detail["diffusion"]["edges"], list)
     assert len(detail["trajectories"]) == 3
+
+
+def test_private_panel_does_not_block_public_consensus(tmp_path: Path) -> None:
+    proj = tmp_path / "proj_cons"
+    ws = ProjectWorkspace.init(
+        proj,
+        project_id="proj_cons",
+        title="共识判定隔离验证",
+        initial_proposal="方案v0",
+        resolution="consensus",
+        personas_dir=str(EXAMPLES_PERSONAS),
+    )
+    # p3 仅做了私下 panel 反应，p1/p2 参加了公开讨论且一致支持
+    ws.append_event(
+        branch_id="main",
+        session_id="s_panel",
+        stage_type="panel",
+        round_num=1,
+        proposal_version="v0",
+        actor_id="p3",
+        actor_role="stakeholder",
+        source="model",
+        event_type="panel_response",
+        visibility="private",
+        public_payload={"speaker_name": "P3", "speech_act": "panel_response"},
+        private_payload={"private_attitude": "oppose", "action_intent": "resist"},
+    )
+    for pid in ("p1", "p2"):
+        ws.append_event(
+            branch_id="main",
+            session_id="s_disc",
+            stage_type="discussion",
+            round_num=1,
+            proposal_version="v0",
+            actor_id=pid,
+            actor_role="stakeholder",
+            source="model",
+            event_type="speech",
+            visibility="public",
+            public_payload={"speaker_name": pid, "public_attitude": "support", "speech": "赞成", "speech_act": "agree"},
+            private_payload={"private_attitude": "support", "action_intent": "adopt", "surface_compliance": False},
+        )
+
+    from mirosim.project.session_engine import compute_three_layer_outcome
+    out = compute_three_layer_outcome(ws, branch_id="main")
+    res = out["public_outcome"]["resolution"]
+    assert res["mode"] == "consensus"
+    assert res["eligible_voters"] == 2
+    assert res["responded_voters"] == 2
+    assert res["reached"] is True
+    assert res["consensus_value"] == "support"
+
+
+def test_interrupted_panel_and_diffusion_resume_without_duplicates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    proj = tmp_path / "proj_resume"
+    assert cli_main([
+        "project", "init",
+        "--dir", str(proj),
+        "--id", "proj_resume",
+        "--title", "中断续跑验证",
+        "--proposal", "方案v0",
+        "--personas", str(EXAMPLES_PERSONAS),
+    ]) == 0
+    assert cli_main([
+        "project", "invite",
+        "--dir", str(proj),
+        "--personas", str(EXAMPLES_PERSONAS),
+        "--target-n", "3",
+    ]) == 0
+    capsys.readouterr()
+
+    # 1. panel 预算不足中断（仅完成 1 人）
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--session-id", "s_panel_res",
+        "--stage-type", "panel",
+        "--max-calls", "1",
+        "--backend", "mock",
+    ]) == 1
+    capsys.readouterr()
+
+    # 提高预算用同一 session-id 续跑，完成后总计恰好 3 条 panel_response、无重复事件
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--session-id", "s_panel_res",
+        "--stage-type", "panel",
+        "--max-calls", "5",
+        "--backend", "mock",
+    ]) == 0
+    p_res = json.loads(capsys.readouterr().out)
+    assert p_res["summary"]["valid_responses"] == 3
+    ws = ProjectWorkspace.open(proj)
+    panel_evs = [ev for ev in ws.branch_events("main", session_id="s_panel_res") if ev["event_type"] == "panel_response"]
+    assert len(panel_evs) == 3
+
+    # 已完整完成的 panel 再跑同 session-id 仍被拒绝
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--session-id", "s_panel_res",
+        "--stage-type", "panel",
+        "--backend", "mock",
+    ]) == 2
+    capsys.readouterr()
+
+    # 2. 在 diffusion 前分叉一个干净分支 pre_diff
+    ws.fork_branch("pre_diff", from_branch="main", reason="传播前分叉")
+
+    # 3. main 上 diffusion 预算不足中断再续跑
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--session-id", "s_diff_res",
+        "--stage-type", "diffusion",
+        "--steps", "3",
+        "--fanout", "2",
+        "--max-calls", "1",
+        "--backend", "mock",
+    ]) == 1
+    capsys.readouterr()
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--session-id", "s_diff_res",
+        "--stage-type", "diffusion",
+        "--steps", "3",
+        "--fanout", "2",
+        "--max-calls", "10",
+        "--backend", "mock",
+    ]) == 0
+    capsys.readouterr()
+    diff_evs = [ev for ev in ws.branch_events("main", session_id="s_diff_res") if ev["event_type"] == "diffusion_step"]
+    assert len({(ev["round"], ev["actor_id"]) for ev in diff_evs}) == len(diff_evs)
+
+    # 4. Web loader 在 pre_diff 分支上不应显示 main 后续跑出的 diffusion 漏斗
+    detail_main = load_target_detail(proj, "project", branch_id="main")
+    detail_pre = load_target_detail(proj, "project", branch_id="pre_diff")
+    assert "s_diff_res_s1" in detail_main["diffusion"]["stage_counts"]
+    assert detail_pre["diffusion"]["stage_counts"] == {}
+    assert detail_pre["diffusion"]["edges"] == []

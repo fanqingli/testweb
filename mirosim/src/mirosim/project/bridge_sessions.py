@@ -178,8 +178,23 @@ def run_panel_session(
     actions: Counter = Counter()
     errors: list[dict[str, Any]] = []
 
+    # 续跑兼容：跳过本分支本场次已写入的 panel_response，避免重复调用或重复事件
+    existing_panel_by_pid: dict[str, dict[str, Any]] = {}
+    for ev in workspace.branch_events(branch_id):
+        if ev.get("session_id") == session_id and ev.get("event_type") == "panel_response":
+            aid = str(ev.get("actor_id") or "")
+            if aid:
+                existing_panel_by_pid[aid] = ev
+
     for p in participants:
         pid = str(p["persona_id"])
+        if pid in existing_panel_by_pid:
+            priv = existing_panel_by_pid[pid].get("private_payload") or {}
+            if priv.get("private_attitude") is not None:
+                attitudes.append(priv["private_attitude"])
+            if priv.get("action_intent"):
+                actions[str(priv["action_intent"])] += 1
+            continue
         role = (roles_by_pid or {}).get(pid, "stakeholder")
         user_prompt = _panel_user_prompt(
             as_of_date=as_of_date,
@@ -312,6 +327,20 @@ def run_diffusion_session(
     share_edges_count = 0
     errors: list[dict[str, Any]] = []
 
+    # 续跑兼容：记录本分支本场次已写入的 diffusion_step 与 share_edge，避免预算中断续跑时重复写事件
+    existing_diff_steps: set[tuple[int, str]] = set()
+    existing_share_edges: set[tuple[int, str, str]] = set()
+    for ev in workspace.branch_events(branch_id):
+        if ev.get("session_id") != session_id:
+            continue
+        r = int(ev.get("round") or 0)
+        aid = str(ev.get("actor_id") or "")
+        if ev.get("event_type") == "diffusion_step":
+            existing_diff_steps.add((r, aid))
+        elif ev.get("event_type") == "share_edge":
+            dst_id = str(ev.get("addressed_to") or (ev.get("public_payload") or {}).get("to_persona_id") or "")
+            existing_share_edges.add((r, aid, dst_id))
+
     for step in range(1, steps + 1):
         next_inbox: dict[str, list[dict[str, Any]]] = {}
         active_pids = [pid for pid in all_pids if pid in current_inbox]
@@ -353,36 +382,38 @@ def run_diffusion_session(
             stage_by_pid[pid] = parsed["mindshare_stage"]
             primary_src = exposures[0]
 
-            workspace.append_event(
-                branch_id=branch_id,
-                session_id=session_id,
-                stage_type="diffusion",
-                round_num=step,
-                proposal_version=proposal["version"],
-                actor_id=pid,
-                actor_role=role,
-                source="model",
-                event_type="diffusion_step",
-                visibility="private",
-                public_payload={
-                    "speaker_name": p.get("name", pid),
-                    "speech_act": "diffusion_step",
-                    "prev_stage": prev_stage,
-                    "mindshare_stage": parsed["mindshare_stage"],
-                    "source_kind": primary_src.get("source_kind"),
-                    "from_persona_id": primary_src.get("from_persona_id"),
-                    "share": parsed["share"],
-                },
-                private_payload={
-                    "private_note": parsed["private_thought"],
-                    "private_attitude": parsed["attitude"],
-                    "action_intent": parsed["action_intent"],
-                    "mindshare_stage": parsed["mindshare_stage"],
-                    "share_text": parsed["share_text"] if parsed["share"] else "",
-                    "surface_compliance": False,
-                },
-                model_member=member_id,
-            )
+            if (step, pid) not in existing_diff_steps:
+                workspace.append_event(
+                    branch_id=branch_id,
+                    session_id=session_id,
+                    stage_type="diffusion",
+                    round_num=step,
+                    proposal_version=proposal["version"],
+                    actor_id=pid,
+                    actor_role=role,
+                    source="model",
+                    event_type="diffusion_step",
+                    visibility="private",
+                    public_payload={
+                        "speaker_name": p.get("name", pid),
+                        "speech_act": "diffusion_step",
+                        "prev_stage": prev_stage,
+                        "mindshare_stage": parsed["mindshare_stage"],
+                        "source_kind": primary_src.get("source_kind"),
+                        "from_persona_id": primary_src.get("from_persona_id"),
+                        "share": parsed["share"],
+                    },
+                    private_payload={
+                        "private_note": parsed["private_thought"],
+                        "private_attitude": parsed["attitude"],
+                        "action_intent": parsed["action_intent"],
+                        "mindshare_stage": parsed["mindshare_stage"],
+                        "share_text": parsed["share_text"] if parsed["share"] else "",
+                        "surface_compliance": False,
+                    },
+                    model_member=member_id,
+                )
+                existing_diff_steps.add((step, pid))
 
             # 若选择转发且还有下一步，向未触达（优先）或其余同行发送口碑边
             if parsed["share"] and fanout > 0 and step < steps:
@@ -393,28 +424,30 @@ def run_diffusion_session(
                 targets = (ranked_unreached + ranked_others)[:fanout]
                 for dst in targets:
                     share_edges_count += 1
-                    workspace.append_event(
-                        branch_id=branch_id,
-                        session_id=session_id,
-                        stage_type="diffusion",
-                        round_num=step,
-                        proposal_version=proposal["version"],
-                        actor_id=pid,
-                        actor_role=role,
-                        source="model",
-                        event_type="share_edge",
-                        visibility="public",
-                        addressed_to=dst,
-                        public_payload={
-                            "speaker_name": p.get("name", pid),
-                            "from_persona_id": pid,
-                            "to_persona_id": dst,
-                            "to_name": by_pid[dst].get("name", dst),
-                            "channel": "word_of_mouth",
-                            "share_text": parsed["share_text"],
-                        },
-                        model_member=member_id,
-                    )
+                    if (step, pid, dst) not in existing_share_edges:
+                        workspace.append_event(
+                            branch_id=branch_id,
+                            session_id=session_id,
+                            stage_type="diffusion",
+                            round_num=step,
+                            proposal_version=proposal["version"],
+                            actor_id=pid,
+                            actor_role=role,
+                            source="model",
+                            event_type="share_edge",
+                            visibility="public",
+                            addressed_to=dst,
+                            public_payload={
+                                "speaker_name": p.get("name", pid),
+                                "from_persona_id": pid,
+                                "to_persona_id": dst,
+                                "to_name": by_pid[dst].get("name", dst),
+                                "channel": "word_of_mouth",
+                                "share_text": parsed["share_text"],
+                            },
+                            model_member=member_id,
+                        )
+                        existing_share_edges.add((step, pid, dst))
                     next_inbox.setdefault(dst, []).append({
                         "source_kind": "word_of_mouth",
                         "from_persona_id": pid,
