@@ -422,7 +422,7 @@ def execute_project_session(
             "participants": [
                 {
                     "persona_id": p["persona_id"],
-                    "name": p.get("name", p["persona_id"]),
+                    "name": (p.get("identity") or {}).get("name") or p.get("name") or p["persona_id"],
                     "role": roles_by_pid.get(p["persona_id"], "participant"),
                     "model_member": model_assignments.get(p["persona_id"]),
                 }

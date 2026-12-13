@@ -315,3 +315,59 @@ def test_web_estimate_and_run_session_api(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
         t.join(timeout=2)
+
+
+def test_dry_run_returns_identity_name_and_speech_limit_400(tmp_path):
+    """P0-3 扫雷回归：dry-run 返回人物 identity.name，且 260 字发言默认不截断。"""
+    from mirosim.engines.panel import load_personas
+    from mirosim.project.session_engine import _validate_participant_payload
+
+    proj = tmp_path / "name_check"
+    ws = ProjectWorkspace.init(
+        proj,
+        project_id="name_check",
+        title="姓名检查项目",
+        initial_proposal="方案内容",
+        personas_dir=EXAMPLES_PERSONAS,
+    )
+    pids = [p["persona_id"] for p in load_personas(EXAMPLES_PERSONAS)[:2]]
+    out = execute_project_session(
+        ws,
+        personas_dir=EXAMPLES_PERSONAS,
+        participant_ids=pids,
+        stage_type="discussion",
+        rounds=1,
+        dry_run=True,
+    )
+    names = [p["name"] for p in out["participants"]]
+    assert names and all(n != p["persona_id"] for n, p in zip(names, out["participants"]))
+
+    spec = ws.attitude_spec
+    raw_260 = json.dumps({
+        "private_attitude": "conditional",
+        "private_note": "先看细则",
+        "emotion_tension": 0.4,
+        "speech_act": "statement",
+        "speech": "我" * 260,
+        "public_attitude": "conditional",
+        "action_intent": "watch",
+    }, ensure_ascii=False)
+    parsed, err = _validate_participant_payload(raw_260, spec=spec, spoke_this_round=True, action_options=["watch"])
+    assert err is None and parsed is not None
+    assert parsed["speech_truncated"] is False
+    assert len(parsed["speech"]) == 260
+
+    raw_450 = json.dumps({
+        "private_attitude": "conditional",
+        "private_note": "先看细则",
+        "emotion_tension": 0.4,
+        "speech_act": "statement",
+        "speech": "我" * 450,
+        "public_attitude": "conditional",
+        "action_intent": "watch",
+    }, ensure_ascii=False)
+    parsed2, err2 = _validate_participant_payload(raw_450, spec=spec, spoke_this_round=True, action_options=["watch"])
+    assert err2 is None and parsed2 is not None
+    assert parsed2["speech_truncated"] is True
+    assert len(parsed2["speech"]) == 400
+
