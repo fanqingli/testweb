@@ -875,6 +875,7 @@ def run_discussion_session(
         "moderator_mode": moderator_mode,
         "rounds_executed": rounds,
         "start_round": start_round,
+        "max_chars": max_chars,
         "scale_advisory": scale_advisory,
         "outcome": outcome,
     }
@@ -934,6 +935,7 @@ def run_breakout_session(
         "session_id": session_id,
         "stage_type": "breakout",
         "branch_id": branch_id,
+        "max_chars": max_chars,
         "groups": {gid: [p["persona_id"] for p in members] for gid, members in groups.items()},
         "group_outcomes": group_outcomes,
     }
@@ -982,6 +984,7 @@ def run_caucus_session(
         "stage_type": "caucus",
         "branch_id": branch_id,
         "visibility": channel,
+        "max_chars": max_chars,
         "participants": pids,
         "outcome": outcome,
     }

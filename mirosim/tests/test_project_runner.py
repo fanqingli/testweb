@@ -371,3 +371,85 @@ def test_dry_run_returns_identity_name_and_speech_limit_400(tmp_path):
     assert parsed2["speech_truncated"] is True
     assert len(parsed2["speech"]) == 400
 
+
+def test_legacy_200_char_recording_replays_cleanly_after_default_raise(tmp_path):
+    """旧版 max_chars=200 录制的长发言场次，在默认放宽到 400 后仍能零误差 replay。"""
+    from mirosim.core.gateway import Gateway
+    from mirosim.engines.panel import load_personas
+    from mirosim.project.session_engine import run_discussion_session
+
+    class _LongSpeechBackend:
+        model_id = "mock:session-stub-v1"
+        key_params = {}
+
+        def complete(self, system: str, user: str, *, seed: int, spec: dict | None = None) -> str:
+            return json.dumps({
+                "private_attitude": "conditional",
+                "private_note": "先看执行细则",
+                "emotion_tension": 0.4,
+                "speech_act": "statement",
+                "speech": "长" * 260,
+                "public_attitude": "conditional",
+                "action_intent": "watch",
+            }, ensure_ascii=False)
+
+    proj = tmp_path / "legacy_replay"
+    ws = ProjectWorkspace.init(
+        proj,
+        project_id="legacy_replay",
+        title="旧版录制回放兼容",
+        initial_proposal="方案内容",
+        personas_dir=EXAMPLES_PERSONAS,
+    )
+    personas = load_personas(EXAMPLES_PERSONAS)[:2]
+    pids = [p["persona_id"] for p in personas]
+
+    # 1. 保存会前 events.jsonl 快照，用于稍后在同一分支执行 replay
+    events_before = ws.events_path.read_text(encoding="utf-8")
+
+    # 2. 在 main 上按旧版 max_chars=200 录制（第 1 人 260 字被截断为 200 字后进入第 2 人 prompt）
+    sid = "s_legacy_200"
+    rec_path = ws.sessions_dir / sid / "recording.main.jsonl"
+    rec_path.parent.mkdir(parents=True, exist_ok=True)
+    gw = Gateway(_LongSpeechBackend(), rec_path, max_calls=10, replay=False)
+    run_discussion_session(
+        ws,
+        session_id=sid,
+        participants=personas,
+        gateway=gw,
+        branch_id="main",
+        rounds=1,
+        moderator_mode="scripted",
+        max_chars=200,
+        seed=42,
+    )
+    # 模拟旧版 summary（没有 max_chars 字段），并还原会前 events.jsonl 以执行同分支 replay
+    sum_path = ws.sessions_dir / sid / "summary.main.json"
+    doc = json.loads(sum_path.read_text(encoding="utf-8"))
+    doc.pop("max_chars", None)
+    sum_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2), encoding="utf-8")
+    ws.events_path.write_text(events_before, encoding="utf-8")
+
+    # 3. 执行 replay=True，应自动回退 max_chars=200 并命中全部录制键（含第 2 人的 prompt 哈希）
+    out = execute_project_session(
+        ws,
+        stage_type="discussion",
+        session_id=sid,
+        branch_id="main",
+        personas_dir=EXAMPLES_PERSONAS,
+        participant_ids=pids,
+        rounds=1,
+        moderator_mode="scripted",
+        backend="mock",
+        replay=True,
+        seed=42,
+    )
+    assert out["summary"]["max_chars"] == 200
+    speeches = [
+        ev["public_payload"]["speech"]
+        for ev in ws.branch_events("main")
+        if ev.get("session_id") == sid and ev.get("event_type") == "speech"
+    ]
+    assert len(speeches) >= 1 and all(len(s) == 200 for s in speeches)
+
+

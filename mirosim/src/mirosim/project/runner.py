@@ -363,6 +363,28 @@ def _load_briefing_text(ws: ProjectWorkspace, briefing_session_id: str | None, b
     raise ValueError(f"找不到纪要场次 {briefing_session_id} 的 summary 文件")
 
 
+def _resolve_session_max_chars(session_dir: Path, *, branch_id: str, replay: bool) -> int:
+    """新运行默认 400 字；replay 时沿用对应分支 summary 记录的 max_chars，旧版缺失时回退 200 保持录制哈希兼容。"""
+    if not replay:
+        return 400
+    candidates = [session_dir / f"summary.{branch_id}.json"] + [
+        p for p in sorted(session_dir.glob("summary*.json"))
+        if p.name != f"summary.{branch_id}.json"
+    ]
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        try:
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+        except Exception:
+            continue
+        if isinstance(data, dict):
+            if isinstance(data.get("max_chars"), int) and data["max_chars"] > 0:
+                return int(data["max_chars"])
+            return 200
+    return 200
+
+
 def execute_project_session(
     ws: ProjectWorkspace,
     *,
@@ -500,6 +522,10 @@ def execute_project_session(
         replay=replay,
     )
 
+    effective_max_chars = _resolve_session_max_chars(
+        ws.sessions_dir / sid, branch_id=branch_id, replay=replay
+    )
+
     if stage_type == "panel":
         summary = run_panel_session(
             ws,
@@ -546,6 +572,7 @@ def execute_project_session(
             library_by_pid=library_by_pid,
             briefing_summary=briefing_summary,
             auto_adopt_amendments=auto_adopt_amendments,
+            max_chars=effective_max_chars,
             seed=seed,
         )
     elif stage_type == "breakout":
@@ -566,6 +593,7 @@ def execute_project_session(
             moderator_member=mod_member,
             roles_by_pid=roles_by_pid,
             model_assignments=effective_assignments,
+            max_chars=effective_max_chars,
             seed=seed,
         )
     elif stage_type == "caucus":
@@ -578,6 +606,7 @@ def execute_project_session(
             rounds=rounds,
             roles_by_pid=roles_by_pid,
             model_assignments=effective_assignments,
+            max_chars=effective_max_chars,
             seed=seed,
         )
     else:
