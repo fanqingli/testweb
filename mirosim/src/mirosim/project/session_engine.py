@@ -96,7 +96,7 @@ def _validate_participant_payload(
     spec: AttitudeSpec,
     spoke_this_round: bool,
     action_options: list[str],
-    max_chars: int = 200,
+    max_chars: int = 400,
 ) -> tuple[dict[str, Any] | None, str | None]:
     obj = _first_json_object(raw_text)
     if obj is None:
@@ -313,7 +313,7 @@ def run_discussion_round(
     briefing_summary: str = "",
     auto_adopt_amendments: bool = False,
     seed: int = 42,
-    max_chars: int = 200,
+    max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """执行单轮顺序交互讨论（discussion / breakout / caucus 通用内核）。"""
@@ -827,7 +827,7 @@ def run_discussion_session(
     briefing_summary: str = "",
     auto_adopt_amendments: bool = False,
     seed: int = 42,
-    max_chars: int = 200,
+    max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """执行多轮同场讨论（可设 rounds=1 逐轮推进，也可一次跑完多轮）。"""
@@ -875,6 +875,7 @@ def run_discussion_session(
         "moderator_mode": moderator_mode,
         "rounds_executed": rounds,
         "start_round": start_round,
+        "max_chars": max_chars,
         "scale_advisory": scale_advisory,
         "outcome": outcome,
     }
@@ -897,7 +898,7 @@ def run_breakout_session(
     roles_by_pid: dict[str, str] | None = None,
     model_assignments: dict[str, str] | None = None,
     seed: int = 42,
-    max_chars: int = 200,
+    max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """分组讨论：各组使用独立 channel `group:<gid>`，组间发言严格不可见。"""
@@ -934,6 +935,7 @@ def run_breakout_session(
         "session_id": session_id,
         "stage_type": "breakout",
         "branch_id": branch_id,
+        "max_chars": max_chars,
         "groups": {gid: [p["persona_id"] for p in members] for gid, members in groups.items()},
         "group_outcomes": group_outcomes,
     }
@@ -952,7 +954,7 @@ def run_caucus_session(
     roles_by_pid: dict[str, str] | None = None,
     model_assignments: dict[str, str] | None = None,
     seed: int = 42,
-    max_chars: int = 200,
+    max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """私下沟通：小范围 `private:<sorted_pids>` 通道，组外人物不可见。"""
@@ -982,6 +984,7 @@ def run_caucus_session(
         "stage_type": "caucus",
         "branch_id": branch_id,
         "visibility": channel,
+        "max_chars": max_chars,
         "participants": pids,
         "outcome": outcome,
     }
