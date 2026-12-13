@@ -265,3 +265,48 @@ def test_interrupted_panel_and_diffusion_resume_without_duplicates(
     assert "s_diff_res_s1" in detail_main["diffusion"]["stage_counts"]
     assert detail_pre["diffusion"]["stage_counts"] == {}
     assert detail_pre["diffusion"]["edges"] == []
+
+    # 5. 从已完成 diffusion 之后分叉出的子分支不能再用同一 session-id 重跑该已完成场次
+    ws.fork_branch("post_diff", from_branch="main", reason="传播后分叉")
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--branch", "post_diff",
+        "--session-id", "s_diff_res",
+        "--stage-type", "diffusion",
+        "--steps", "3",
+        "--fanout", "2",
+        "--backend", "mock",
+    ]) == 2
+    capsys.readouterr()
+
+    # 6. panel 中断后若方案被修订，用同一 session-id 续跑必须拒绝混拼版本
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--branch", "pre_diff",
+        "--session-id", "s_panel_ver",
+        "--stage-type", "panel",
+        "--max-calls", "1",
+        "--backend", "mock",
+    ]) == 1
+    capsys.readouterr()
+    assert cli_main([
+        "project", "revise",
+        "--dir", str(proj),
+        "--branch", "pre_diff",
+        "--title", "修订版",
+        "--content", "方案v1：修订后版本",
+        "--diff-note", "修订版本",
+    ]) == 0
+    capsys.readouterr()
+    assert cli_main([
+        "project", "run-session",
+        "--dir", str(proj),
+        "--branch", "pre_diff",
+        "--session-id", "s_panel_ver",
+        "--stage-type", "panel",
+        "--max-calls", "5",
+        "--backend", "mock",
+    ]) == 2
+    capsys.readouterr()
