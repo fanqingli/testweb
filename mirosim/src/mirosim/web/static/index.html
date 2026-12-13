@@ -248,6 +248,10 @@ const state = {
   filterSession: "",
   compareResult: null,
   allPersonas: [],
+  runStageType: "discussion",
+  runModMode: "scripted",
+  runRounds: 2,
+  runGroups: 2,
 };
 
 function esc(v) {
@@ -543,18 +547,19 @@ function renderTimeline(d) {
 }
 
 function renderDiffusion(d) {
-  if (d.kind !== "diffusion") {
-    return `<div class="card"><div class="muted">当前打开的是 ${esc(d.kind)} 类型。请在左上角切换到 diffusion 运行目录（例如 diff-live-1）查看心智漏斗与口碑传播归因。</div></div>`;
+  const diffSrc = d.kind === "diffusion" ? d : (d.kind === "project" ? d.diffusion : null);
+  if (!diffSrc) {
+    return `<div class="card"><div class="muted">当前打开的是 ${esc(d.kind)} 类型。请在左上角切换到 diffusion 运行目录或包含传播场次的项目查看心智漏斗与口碑传播归因。</div></div>`;
   }
-  const stageBlocks = Object.entries(d.stage_counts || {}).map(([k, counts]) => `
+  const stageBlocks = Object.entries(diffSrc.stage_counts || {}).map(([k, counts]) => `
     <div class="card">
       <h3>步骤心智分布 <span class="badge accent">${esc(k)}</span></h3>
       ${renderDistBars(counts)}
     </div>
   `).join("");
 
-  const edges = d.edges || [];
-  const resps = d.responses_preview || [];
+  const edges = diffSrc.edges || [];
+  const resps = diffSrc.responses_preview || [];
   return `
     <div class="grid-2">${stageBlocks || `<div class="card muted">暂无心智迁移记录</div>`}</div>
     <div class="card">
@@ -694,17 +699,19 @@ function renderConsole(d) {
         <div class="muted" style="margin-bottom:8px">开跑前可先估算预计调用次数并生成终端真实运行命令；点击离线试跑将使用确定性 Mock 跑通全流程写入时间线。</div>
         <div class="form-inline" style="margin-bottom:8px">
           <select id="runStageType">
-            <option value="discussion">discussion（同场轮流讨论）</option>
-            <option value="breakout">breakout（分组并行讨论）</option>
-            <option value="caucus">caucus（私下串联沟通）</option>
+            <option value="panel" ${state.runStageType === "panel" ? "selected" : ""}>panel（匿名独立摸底）</option>
+            <option value="discussion" ${state.runStageType === "discussion" ? "selected" : ""}>discussion（同场轮流讨论）</option>
+            <option value="breakout" ${state.runStageType === "breakout" ? "selected" : ""}>breakout（分组并行讨论）</option>
+            <option value="caucus" ${state.runStageType === "caucus" ? "selected" : ""}>caucus（私下串联沟通）</option>
+            <option value="diffusion" ${state.runStageType === "diffusion" ? "selected" : ""}>diffusion（多步口碑传播）</option>
           </select>
           <select id="runModMode">
-            <option value="scripted">scripted（固定主持）</option>
-            <option value="ai_moderator">ai_moderator（AI 动态主持）</option>
-            <option value="none">none（无主持）</option>
+            <option value="scripted" ${state.runModMode === "scripted" ? "selected" : ""}>scripted（固定主持）</option>
+            <option value="ai_moderator" ${state.runModMode === "ai_moderator" ? "selected" : ""}>ai_moderator（AI 动态主持）</option>
+            <option value="none" ${state.runModMode === "none" ? "selected" : ""}>none（无主持）</option>
           </select>
-          <input id="runRounds" type="number" value="2" min="1" max="10" style="width:76px" title="轮数" />
-          <input id="runGroups" type="number" value="2" min="1" max="10" style="width:76px" title="分组数（仅 breakout）" />
+          <input id="runRounds" type="number" value="${esc(state.runRounds)}" min="1" max="10" style="width:76px" title="轮数" />
+          <input id="runGroups" type="number" value="${esc(state.runGroups)}" min="1" max="10" style="width:76px" title="分组数（仅 breakout）" />
         </div>
         <div class="form-inline">
           <button class="secondary" id="btnEstimateSession">估算调用量 &amp; 生成 CLI 命令</button>
@@ -841,17 +848,30 @@ function bindViewEvents() {
     };
   }
 
+  const selStage = document.getElementById("runStageType");
+  if (selStage) selStage.onchange = () => { state.runStageType = selStage.value; };
+  const selMod = document.getElementById("runModMode");
+  if (selMod) selMod.onchange = () => { state.runModMode = selMod.value; };
+  const inpRounds = document.getElementById("runRounds");
+  if (inpRounds) inpRounds.onchange = () => { state.runRounds = Number(inpRounds.value || 2); };
+  const inpGroups = document.getElementById("runGroups");
+  if (inpGroups) inpGroups.onchange = () => { state.runGroups = Number(inpGroups.value || 2); };
+
   const btnEst = document.getElementById("btnEstimateSession");
   if (btnEst) {
     btnEst.onclick = async () => {
       try {
+        state.runStageType = document.getElementById("runStageType").value;
+        state.runModMode = document.getElementById("runModMode").value;
+        state.runRounds = Number(document.getElementById("runRounds").value || 2);
+        state.runGroups = Number(document.getElementById("runGroups").value || 2);
         state.estimateResult = await apiPost("/api/project/estimate", {
           path: state.currentPath,
           branch: state.currentBranch,
-          stage_type: document.getElementById("runStageType").value,
-          moderator_mode: document.getElementById("runModMode").value,
-          rounds: Number(document.getElementById("runRounds").value || 2),
-          groups: Number(document.getElementById("runGroups").value || 2),
+          stage_type: state.runStageType,
+          moderator_mode: state.runModMode,
+          rounds: state.runRounds,
+          groups: state.runGroups,
         });
         toast(`预计调用 ${state.estimateResult.estimate?.estimated_calls || 0} 次`);
         render();
