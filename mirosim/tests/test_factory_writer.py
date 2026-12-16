@@ -149,6 +149,13 @@ def test_project_gap_rejects_failed_cards(tmp_path, monkeypatch, capsys):
     result = json.loads(capsys.readouterr().out)
     assert result["remaining"] == 1 and result["accepted"] == 0 and len(result["failures"]) == 1
     assert not list(lib.iterdir()) and not ws.load_roster()
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["live_calls"] == 0
+    backend.model_id = "replacement"
+    backend.outputs = [_generated("徐三")]
+    assert main(args) == 0
+    replaced = json.loads(capsys.readouterr().out)
+    assert replaced["live_calls"] == 1 and replaced["remaining"] == 0
 
 
 def test_writer_happy_path_builds_schema_valid_routed_card_and_region_prompt(tmp_path):

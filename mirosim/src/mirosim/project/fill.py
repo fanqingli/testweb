@@ -105,9 +105,11 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         skeletons = draw_skeletons(batch, people, behavior, batch_seed, region_shifts=shifts.get("shifts", []))
         # Only the writer's second attempt is budgeted, not transport retries.
         backend = from_tier(config, tier, max_retries=0)
-        batch_id = hashlib.sha256(json.dumps([frame, skeletons, tier], sort_keys=True).encode()).hexdigest()[:20]
+        params = getattr(backend, "key_params", {})
+        batch_key = [frame, skeletons, tier, backend.model_id, params]
+        batch_id = hashlib.sha256(json.dumps(batch_key, sort_keys=True).encode()).hexdigest()[:20]
         gateway = Gateway(backend, ws.root / "fill" / batch_id / "recording.jsonl",
-                          params=getattr(backend, "key_params", None), max_calls=max_calls)
+                          params=params, max_calls=max_calls)
         cards, failures = write_personas(skeletons, gateway, library=people, frame=frame,
                                          created_at=date.today().isoformat(), concurrency=1)
         for card in cards:
