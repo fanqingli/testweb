@@ -17,6 +17,7 @@ from mirosim.engines.panel import _first_json_object
 from mirosim.persona.behavior import hard_params
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
+from mirosim.project.archive import prior_context
 from mirosim.project.workspace import (
     ProjectWorkspace,
     VALID_RESOLUTIONS,
@@ -523,6 +524,7 @@ def run_discussion_round(
             attitude_format_json=_attitude_format_json(spec),
             action_options_hint=" | ".join(action_options),
         )
+        user_prompt += prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
         res = gateway.call(

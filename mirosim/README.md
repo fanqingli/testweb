@@ -24,6 +24,23 @@
 
 v3.0 的运行清单、分析台账、命题级共识、影响权重、证据回指、模型档位、行业树与岗位族、合规要求均保留沿用。详见 `docs/00-thinking-and-decisions.md` §3。
 
+## 人物结项、继承和补库
+
+项目没有固定的最后一场，用 `archive` 显式标记结项点，自动归纳指定分支的履历和模拟记忆。从本目录执行，`runs/old` 是已有推演结果的项目：
+
+```bash
+python -m mirosim.cli project archive --dir runs/old --branch main --out archives/old-main
+python -m mirosim.cli project init --dir runs/next --id next --title 后续回访 --as-of 2027-01-01 --personas runs/lib
+python -m mirosim.cli project inherit --dir runs/next --from-archive archives/old-main
+python -m mirosim.cli project invite --dir runs/next --personas runs/lib --require hist:active_debater
+python -m mirosim.cli project fill --dir runs/next --personas runs/lib --frame examples/frame.delivery_policy.yaml --limit 3
+```
+
+- 每个归档使用新目录，含冻结的 `MemoryStore` 子世界、履历摘要和 `tags.json`，不改人物卡、手工标签或基准世界。分支只继承分叉点前的祖先事件；按 `persona_id` 关联，请复用同一人物库。归档含模拟私下状态，仅限内部保存。
+- 继承是显式复制，只能在新项目首次邀请或运行前做一次，不能倒灌未来经历。CLI 和 Web 邀请自动加载履历（如 `hist:joined:old`）；仅讨论类回合统计发言行为。每人提示仅加入本人最近三段模拟经历，不复制私下独白，不发给主持人。Mock 试验请与正式项目分开。
+- `fill` 只认人群框架的结构化分群条件，不把标签推荐或点名的缺额当抽样配额。默认只估算，不改名单。真实生成需再加 `--apply --tier tier-ds-flash --max-calls 6`（本例上限三人，每人预留一次重试）。按分群分批补齐，调用串行、相同批次复用录制，改变种子可重新尝试失败者。请勿并发写同一人物库。
+- 只入库质检合格且不重名的新卡，已有模型池分配则补齐新成员。仅显式添加 `--refresh` 且框架缺口归零时才按框架**替换**邀请名单（不保留点名与手工筛选）。否则按原条件另行邀请。检查 `remaining` 与 `failures` 判断缺额是否补齐。
+
 ## 目录
 
 ```text

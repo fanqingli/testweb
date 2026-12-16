@@ -14,6 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from mirosim.engines.panel import load_personas
 from mirosim.experiment.invitation import build_roster
+from mirosim.project.archive import prior_history
 from mirosim.project.runner import execute_project_session
 from mirosim.project.session_engine import run_briefing_session, run_decision_session
 from mirosim.project.workspace import ProjectWorkspace
@@ -322,6 +323,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 roster = build_roster(
                     personas,
                     topic=str(ws.config.get("title") or ""),
+                    history_paths=prior_history(ws),
                     keywords=keywords or None,
                     pin=pin_ids or None,
                     filters=filters or None,

@@ -187,6 +187,7 @@ def extract_history_tags(history_paths: list[Path] | None) -> dict[str, list[str
     stats: dict[str, dict[str, int]] = defaultdict(
         lambda: {"turns": 0, "spoke": 0, "surface_comply": 0, "challenged": 0}
     )
+    archived = defaultdict(set)
     for path in history_paths:
         if not path.is_file():
             continue
@@ -203,6 +204,9 @@ def extract_history_tags(history_paths: list[Path] | None) -> dict[str, list[str
                 continue
             if "valid" in rec and not rec.get("valid"):
                 continue
+            if str(rec.get("history_tag", "")).startswith("hist:joined:"):
+                archived[pid].add(rec["history_tag"])
+                continue
             st = stats[pid]
             st["turns"] += 1
             spoke = bool(rec.get("spoke") or (rec.get("event_type") == "speech"))
@@ -215,9 +219,9 @@ def extract_history_tags(history_paths: list[Path] | None) -> dict[str, list[str
             if spoke and (pub_pl.get("addressed_to") or pub_pl.get("speech_act") in ("challenge", "pressure")):
                 st["challenged"] += 1
 
-    out: dict[str, list[str]] = {}
+    out = {pid: sorted(tags) for pid, tags in archived.items()}
     for pid, st in stats.items():
-        t: list[str] = []
+        t = list(archived[pid])
         turns = st["turns"]
         if turns >= 2:
             if st["surface_comply"] / turns >= 0.4:

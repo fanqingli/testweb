@@ -388,4 +388,8 @@ def build_roster(
     }
     if frame_sample_meta is not None:
         out["frame_sample"] = frame_sample_meta
+        gap = frame_sample_meta["shortfall"]
+        if gap:
+            audit["warnings"].append({"code": "frame_shortfall",
+                                      "message": f"框架分群尚缺 {gap} 人，可用 project fill 估算补人预算。"})
     return out
