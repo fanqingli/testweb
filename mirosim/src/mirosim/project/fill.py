@@ -12,6 +12,7 @@ import yaml
 from mirosim import NOTICE, ROOT
 from mirosim.core.gateway import Gateway
 from mirosim.core.openai_backend import from_tier
+from mirosim.core.rng import u01
 from mirosim.engines.panel import load_personas
 from mirosim.experiment.invitation import build_roster
 from mirosim.experiment.model_pool import assign_models
@@ -99,7 +100,9 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         batch = dict(frame, segments=[dict(s, n=targets[s["segment_id"]]) for s in frame["segments"]])
         behavior = yaml.safe_load((ROOT / "config/mbti_behavior_map.yaml").read_text(encoding="utf-8"))
         shifts = yaml.safe_load((ROOT / "config/region_trait_shift.yaml").read_text(encoding="utf-8"))
-        skeletons = draw_skeletons(batch, people, behavior, seed, region_shifts=shifts.get("shifts", []))
+        # 分批从第零号骨架开始抽，已入库人数变化后要换一组确定性抽签。
+        batch_seed = int(u01(seed, "fill", frame["frame_id"], sample["n_sampled"]) * 2**53)
+        skeletons = draw_skeletons(batch, people, behavior, batch_seed, region_shifts=shifts.get("shifts", []))
         # Only the writer's second attempt is budgeted, not transport retries.
         backend = from_tier(config, tier, max_retries=0)
         batch_id = hashlib.sha256(json.dumps([frame, skeletons, tier], sort_keys=True).encode()).hexdigest()[:20]

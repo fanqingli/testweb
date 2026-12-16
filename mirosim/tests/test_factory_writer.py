@@ -128,7 +128,10 @@ def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
     assert ws.load_roster() == {"marker": True}
     assert main(live + ["--max-calls", "2"]) == 0
     assert ws.load_roster()["invited_n"] == 2
-    assert len(json.loads(assignment.read_text())["assignments"]) == 2
+    ids = list(json.loads(assignment.read_text())["assignments"])
+    assert len(ids) == 2 and not ids[1].startswith(ids[0])
+    cards = [json.loads((lib / f"{pid}.json").read_text()) for pid in ids]
+    assert cards[0]["psyche"]["traits"] != cards[1]["psyche"]["traits"]
     assert main(live) == 0 and len(backend.prompts) == 2
 
 
