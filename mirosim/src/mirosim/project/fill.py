@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 import yaml
+from jsonschema import Draft202012Validator
 
 from mirosim import NOTICE, ROOT
 from mirosim.core.gateway import Gateway
@@ -59,10 +60,16 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         raise ValueError("--limit 必须为正整数")
     if not library.is_dir():
         raise ValueError("请先创建或指定已有的人物库目录")
-    if not isinstance(frame, dict) or not frame.get("segments") or any(
-        not isinstance(s, dict) or type(s.get("n")) is not int or s["n"] < 0 for s in frame["segments"]
-    ):
-        raise ValueError("人群框架须有分群，且每组 n 必须是非负整数")
+    schema = json.loads((ROOT / "schemas/population_frame.schema.json").read_text(encoding="utf-8"))
+    # 补人也支持单分群的局部框架，不要求整体抽样报告的元数据。
+    schema["required"] = ["frame_id", "segments"]
+    schema["properties"]["segments"]["minItems"] = 1
+    schema["properties"]["mbti_prior"]["required"] = ["mode"]
+    error = next(Draft202012Validator(schema).iter_errors(frame), None)
+    if error:
+        raise ValueError(f"人群框架 {error.json_path} 无效：{error.message}")
+    if any(type(s["n"]) is not int or not s["segment_id"].strip() for s in frame["segments"]):
+        raise ValueError("分群编号不能为空，且 n 必须为正整数")
     try:
         people = load_personas(library)
     except FileNotFoundError:

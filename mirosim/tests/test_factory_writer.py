@@ -119,6 +119,10 @@ def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
     assert main(args) == 0
     assert json.loads(capsys.readouterr().out)["call_upper_bound"] == 4
     live = args + ["--apply", "--tier", "fake", "--refresh"]
+    frame.write_text(yaml.safe_dump(_frame(filters={"identity.gender": "male"})))
+    assert main(live + ["--max-calls", "4"]) == 2
+    assert "filter" in capsys.readouterr().err
+    frame.write_text(yaml.safe_dump(_frame(n=2)))
     assert main(live) == 2
     assert main(live + ["--max-calls", "1"]) == 2
     assert not backend.prompts and not (ws.root / "fill").exists()
