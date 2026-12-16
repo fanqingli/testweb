@@ -50,6 +50,14 @@ def test_crisis_after_public_news(tmp_path, monkeypatch):
     assert len(prompts) == 2 and all("公开说明" in p and "不可见" not in p for p in prompts)
 
 
+def test_decision_on_initial_fork(tmp_path):
+    ws = ProjectWorkspace.init(tmp_path, project_id="fork", title="初始", template="policy")
+    ws.fork_branch("alt", at_seq=0)
+    run_decision_session(ws, session_id="end", branch_id="alt", resolution="vote")
+    detail = load_target_detail(tmp_path, "project", branch_id="alt")
+    assert detail["outcome"]["public_outcome"]["resolution"]["mode"] == "vote"
+
+
 def test_brand_decision_keeps_purchase_intent_private(tmp_path):
     ws = ProjectWorkspace.init(tmp_path, project_id="b", title="新品", template="brand")
     ws.append_event(branch_id="main", session_id="test", stage_type="panel", round_num=1,
