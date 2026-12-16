@@ -58,9 +58,11 @@ def archive_project(ws: ProjectWorkspace, branch: str, out: Path) -> dict:
         with history.open("a", encoding="utf-8") as fh:
             for e in events:
                 if e["event_type"] in ("speech", "observer_update"):
-                    row = dict(persona_id=e["actor_id"], spoke=e["event_type"] == "speech",
+                    public = e["public_payload"]
+                    spoke = e["event_type"] == "speech" and bool((public.get("speech") or "").strip())
+                    row = dict(persona_id=e["actor_id"], spoke=spoke,
                                surface_compliance=bool((e["private_payload"] or {}).get("surface_compliance")),
-                               public_payload={"speech_act": e["public_payload"].get("speech_act")})
+                               public_payload={"speech_act": public.get("speech_act")})
                     fh.write(json.dumps(row) + "\n")
             for pid, e in latest.items():
                 fh.write(json.dumps({"persona_id": pid, "history_tag": f"hist:joined:{ws.project_id}"}) + "\n")

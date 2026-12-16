@@ -19,7 +19,7 @@ def test_archive_fork_and_inherit(tmp_path, monkeypatch):
     def turn(pid, val):
         ws.append_event(branch_id="main", session_id="meet", stage_type="discussion", round_num=1,
                         proposal_version="v0", actor_id=pid, actor_role="stakeholder", source="model",
-                        event_type="speech", public_payload={"speech_act": "challenge"},
+                        event_type="speech", public_payload={"speech_act": "challenge", "speech": "我质疑"},
                         private_payload={"private_note": "不可复述", "private_attitude": val})
 
     turn(a, "独有态度")
@@ -56,3 +56,14 @@ def test_archive_fork_and_inherit(tmp_path, monkeypatch):
     next_snap = tmp_path / "again"
     meta = archive_project(new, "main", next_snap)
     assert len(MemoryStore(next_snap).visible_memories(a, meta["world"])) == 2
+
+
+def test_silent_passes_are_not_speeches(tmp_path):
+    ws = ProjectWorkspace.init(tmp_path / "old", project_id="old", title="讨论")
+    for n in (1, 2):
+        ws.append_event(branch_id="main", session_id="meet", stage_type="discussion", round_num=n,
+                        proposal_version="v0", actor_id="p_a", actor_role="stakeholder", source="model",
+                        event_type="speech", public_payload={"speech_act": "pass", "speech": ""})
+    snap = tmp_path / "snapshot"
+    archive_project(ws, "main", snap)
+    assert json.loads((snap / "tags.json").read_text())["p_a"] == ["hist:joined:old", "hist:silent_observer"]
