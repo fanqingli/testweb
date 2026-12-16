@@ -56,10 +56,15 @@ def test_brand_decision_keeps_purchase_intent_private(tmp_path):
                     proposal_version="v0", actor_id="a", actor_role="stakeholder", source="model",
                     event_type="panel_response", visibility="private",
                     private_payload={"private_attitude": "A", "action_intent": "skip"})
-    summary = run_decision_session(ws, session_id="end")
+    summary = run_decision_session(ws, session_id="end", source_session_id="test")
     assert summary["outcome"]["action_outcome"]["individual_choices"] == {"skip": 1}
     public = ws.branch_events()[-1]["public_payload"]
     assert "skip" not in str(public) and "choice_distribution" not in public["resolution"]
+    ws.append_event(branch_id="main", session_id="other", stage_type="panel", round_num=1,
+                    proposal_version="v0", actor_id="b", actor_role="stakeholder", source="model",
+                    event_type="panel_response", visibility="private",
+                    private_payload={"private_attitude": "B", "action_intent": "try"})
+    assert load_target_detail(tmp_path, "project")["outcome"] == summary["outcome"]
     ws.add_proposal("main", title="新版", content="调整定价")
     ws.append_event(branch_id="main", session_id="again", stage_type="panel", round_num=1,
                     proposal_version="v1", actor_id="a", actor_role="stakeholder", source="model",

@@ -210,8 +210,6 @@ def _load_project_detail(
                 and isinstance(saved.get("outcome"), dict)
                 and saved.get("branch_id") in (None, ev_branch)
                 and saved.get("event_id") == latest_decision_ev.get("event_id")
-                and not any(e["seq"] > latest_decision_ev["seq"] and e["event_type"] in
-                            ("panel_response", "speech", "observer_update", "diffusion_step") for e in events)
             ):
                 outcome = saved["outcome"]
         if outcome is None:
