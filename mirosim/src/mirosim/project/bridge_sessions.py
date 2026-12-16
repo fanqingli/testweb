@@ -33,6 +33,20 @@ VALID_MINDSHARE_STAGES = (
 VALID_ACTIVE_STAGES = VALID_MINDSHARE_STAGES[1:]
 
 
+def _crisis_news(ws: ProjectWorkspace, branch: str, session_id: str) -> str:
+    if ws.config.get("template") != "crisis":
+        return ""
+    news = []
+    for event in ws.branch_events(branch):
+        if event["session_id"] == session_id and event["event_type"] in ("panel_response", "diffusion_step"):
+            break  # 续跑沿用场次开始时的消息
+        if event["event_type"] == "intervention" and event["visibility"] == "public":
+            payload = event["public_payload"]
+            if payload.get("kind") == "news" and payload.get("content"):
+                news.append(str(payload["content"]))
+    return "\n【公开消息】\n" + "\n".join(news) if news else ""
+
+
 def _panel_user_prompt(
     *,
     as_of_date: str,
@@ -166,7 +180,7 @@ def run_panel_session(
     proposal = workspace.latest_proposal(branch_id)
     as_of_date = str(workspace.config.get("as_of_date") or "2026-12-01")
     title = str(workspace.config.get("title") or workspace.project_id)
-    background = str(workspace.config.get("background") or "")
+    background = str(workspace.config.get("background") or "") + _crisis_news(workspace, branch_id, session_id)
     action_options = list(workspace.config.get("action_options") or ["adopt", "wait", "voice", "none", "resist"])
 
     if behavior_cfg is None:
@@ -322,7 +336,7 @@ def run_diffusion_session(
 
     stage_by_pid: dict[str, str] = {pid: "unaware" for pid in all_pids}
     ever_reached: set[str] = set()
-    initial_msg = briefing_summary.strip() or proposal["content"]
+    initial_msg = (briefing_summary.strip() or proposal["content"]) + _crisis_news(workspace, branch_id, session_id)
 
     current_inbox: dict[str, list[dict[str, Any]]] = {
         pid: [{"source_kind": "direct", "from_persona_id": None, "from_name": "官方发布", "text": initial_msg}]

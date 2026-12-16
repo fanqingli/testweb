@@ -2,6 +2,8 @@ import pytest
 
 from mirosim import ROOT
 from mirosim.cli import main
+from mirosim.engines.panel import load_personas
+from mirosim.project.runner import SessionMockBackend, execute_project_session
 from mirosim.project.workspace import ProjectWorkspace
 
 
@@ -25,3 +27,22 @@ def test_template_cli_roundtrip(tmp_path, template, kind, stage):
         assert events and not any(e["event_type"] == "invalid_turn" for e in events)
     assert main(["project", "report", *directory, "--out", str(tmp_path / "audit.md")]) == 0
     assert "未经现实数据校准" in (tmp_path / "audit.md").read_text()
+
+
+def test_crisis_after_public_news(tmp_path, monkeypatch):
+    lib = ROOT / "examples/personas"
+    ws = ProjectWorkspace.init(tmp_path, project_id="c", title="危机", template="crisis", personas_dir=str(lib))
+    ws.inject_intervention("main", kind="news", content="公开说明")
+    ws.inject_intervention("main", kind="news", content="不可见", visibility="self")
+    prompts = []
+    original = SessionMockBackend.complete
+
+    def capture(self, system, user, **kwargs):
+        prompts.append(user)
+        return original(self, system, user, **kwargs)
+
+    monkeypatch.setattr(SessionMockBackend, "complete", capture)
+    for stage in ("diffusion", "panel"):
+        execute_project_session(ws, stage_type=stage, steps=1,
+                                participant_ids=[load_personas(lib)[0]["persona_id"]])
+    assert len(prompts) == 2 and all("公开说明" in p and "不可见" not in p for p in prompts)
