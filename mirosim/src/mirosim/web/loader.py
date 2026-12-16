@@ -195,7 +195,8 @@ def _load_project_detail(
         None,
     )
     outcome = None
-    if latest_decision_ev:
+    if (latest_decision_ev and proposals
+            and latest_decision_ev.get("proposal_version") == proposals[-1]["version"]):
         dec_sid = str(latest_decision_ev.get("session_id") or "")
         ev_branch = str(latest_decision_ev.get("branch_id") or active_branch)
         if dec_sid:
@@ -209,6 +210,8 @@ def _load_project_detail(
                 and isinstance(saved.get("outcome"), dict)
                 and saved.get("branch_id") in (None, ev_branch)
                 and saved.get("event_id") == latest_decision_ev.get("event_id")
+                and not any(e["seq"] > latest_decision_ev["seq"] and e["event_type"] in
+                            ("panel_response", "speech", "observer_update", "diffusion_step") for e in events)
             ):
                 outcome = saved["outcome"]
         if outcome is None:

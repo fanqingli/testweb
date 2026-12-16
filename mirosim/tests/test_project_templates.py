@@ -6,6 +6,7 @@ from mirosim.engines.panel import load_personas
 from mirosim.project.runner import SessionMockBackend, execute_project_session
 from mirosim.project.session_engine import run_decision_session
 from mirosim.project.workspace import ProjectWorkspace
+from mirosim.web.loader import load_target_detail
 
 
 @pytest.mark.parametrize("template,kind,stage", [
@@ -59,3 +60,11 @@ def test_brand_decision_keeps_purchase_intent_private(tmp_path):
     assert summary["outcome"]["action_outcome"]["individual_choices"] == {"skip": 1}
     public = ws.branch_events()[-1]["public_payload"]
     assert "skip" not in str(public) and "choice_distribution" not in public["resolution"]
+    ws.add_proposal("main", title="新版", content="调整定价")
+    ws.append_event(branch_id="main", session_id="again", stage_type="panel", round_num=1,
+                    proposal_version="v1", actor_id="a", actor_role="stakeholder", source="model",
+                    event_type="panel_response", visibility="private",
+                    private_payload={"private_attitude": "A", "action_intent": "buy"})
+    current = load_target_detail(tmp_path, "project")["outcome"]
+    assert current["proposal_version"] == "v1"
+    assert current["action_outcome"]["individual_choices"] == {"buy": 1}
