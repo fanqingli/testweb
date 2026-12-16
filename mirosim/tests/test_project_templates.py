@@ -77,6 +77,8 @@ def test_brand_decision_keeps_purchase_intent_private(tmp_path):
                     private_payload={"private_attitude": "B", "action_intent": "try"})
     detail = load_target_detail(tmp_path, "project")
     assert detail["outcome"] == summary["outcome"]
+    assert detail["decision_choices"] == {"skip": 1}
+    assert detail["current_outcome"]["action_outcome"]["individual_choices"] == {"skip": 1, "try": 1}
     assert detail["current_outcome"]["coverage"]["action_n"] == 2
     ws.fork_branch("original")
     ws.add_proposal("main", title="新版", content="调整定价")
@@ -84,7 +86,9 @@ def test_brand_decision_keeps_purchase_intent_private(tmp_path):
                     proposal_version="v1", actor_id="a", actor_role="stakeholder", source="model",
                     event_type="panel_response", visibility="private",
                     private_payload={"private_attitude": "A", "action_intent": "buy"})
-    current = load_target_detail(tmp_path, "project")["outcome"]
+    detail = load_target_detail(tmp_path, "project")
+    assert detail["decision_choices"] is None
+    current = detail["outcome"]
     assert current["proposal_version"] == "v1"
     assert current["action_outcome"]["individual_choices"] == {"buy": 1}
     comparison = ws.compare_branches("original", "main")

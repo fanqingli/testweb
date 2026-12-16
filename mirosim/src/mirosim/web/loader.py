@@ -195,6 +195,7 @@ def _load_project_detail(
         None,
     )
     outcome = None
+    decision_choices = None
     if latest_decision_ev and latest_decision_ev.get("proposal_version") == ws.latest_proposal(active_branch)["version"]:
         dec_sid = str(latest_decision_ev.get("session_id") or "")
         ev_branch = str(latest_decision_ev.get("branch_id") or active_branch)
@@ -211,6 +212,7 @@ def _load_project_detail(
                 and saved.get("event_id") == latest_decision_ev.get("event_id")
             ):
                 outcome = saved["outcome"]
+                decision_choices = (outcome.get("action_outcome") or {}).get("individual_choices")
         if outcome is None:
             res_info = (latest_decision_ev.get("public_payload") or {}).get("resolution") or {}
             outcome = compute_three_layer_outcome(
@@ -333,6 +335,7 @@ def _load_project_detail(
         "sessions": sessions,
         "outcome": outcome or current,
         "current_outcome": current,
+        "decision_choices": decision_choices,
         "events": enriched_events,
         "trajectories": list(trajectories.values()),
         "diffusion": {
