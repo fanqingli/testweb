@@ -13,6 +13,7 @@ from mirosim.cli import main
 from mirosim.core.gateway import Gateway
 from mirosim.experiment.sampling import segment_of
 from mirosim.persona.factory import draw_skeletons, write_personas
+from mirosim.project.workspace import ProjectWorkspace
 
 BEHAVIOR_MAP = yaml.safe_load((ROOT / "config" / "mbti_behavior_map.yaml").read_text(encoding="utf-8"))
 
@@ -98,6 +99,76 @@ def _writer(skeletons, frame, backend, recording, *, library=None, concurrency=1
 
 def _records(path):
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+
+def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
+    ws = ProjectWorkspace.init(tmp_path / "proj", project_id="demo", title="补人")
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    assignment = lib / "model_assignment.json"
+    assignment.write_text('{"version":1,"assignments":{}}')
+    frame = tmp_path / "frame.yaml"
+    partial = _frame(n=2)
+    partial["segments"][0].pop("label")
+    partial["segments"].insert(0, {"segment_id": "excluded", "filter": {"identity.gender": ["other"]},
+                                   "share": 0, "n": 0})
+    frame.write_text(yaml.safe_dump(partial))
+    args = ["project", "fill", "--dir", str(ws.root), "--personas", str(lib), "--frame", str(frame)]
+    backend = FakeBackend([_generated("徐一"), _generated("徐二")])
+    def fake_tier(config, tier, *, max_retries):
+        assert max_retries == 0
+        return backend
+
+    monkeypatch.setattr("mirosim.project.fill.from_tier", fake_tier)
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["call_upper_bound"] == 4
+    live = args + ["--apply", "--tier", "fake", "--refresh"]
+    frame.write_text(yaml.safe_dump(_frame(filters={"identity.gender": "male"})))
+    assert main(live + ["--max-calls", "4"]) == 2
+    assert "filter" in capsys.readouterr().err
+    frame.write_text(yaml.safe_dump(partial))
+    assert main(live) == 2
+    assert main(live + ["--max-calls", "1"]) == 2
+    assert not backend.prompts and not (ws.root / "fill").exists()
+    ws.save_roster({"marker": True})
+    frame.write_text(yaml.safe_dump(_frame(n=0)))
+    assert main(live + ["--max-calls", "2"]) == 2
+    assert "正配额" in capsys.readouterr().err
+    assert ws.load_roster() == {"marker": True}
+    frame.write_text(yaml.safe_dump(partial))
+    assert main(live + ["--limit", "1", "--max-calls", "2"]) == 0
+    assert json.loads(capsys.readouterr().out)["remaining"] == 1
+    assert ws.load_roster() == {"marker": True}
+    assert main(live + ["--max-calls", "2"]) == 0
+    assert ws.load_roster()["invited_n"] == 2
+    ids = list(json.loads(assignment.read_text())["assignments"])
+    assert len(ids) == 2 and not ids[1].startswith(ids[0])
+    cards = [json.loads((lib / f"{pid}.json").read_text()) for pid in ids]
+    assert cards[0]["psyche"]["traits"] != cards[1]["psyche"]["traits"]
+    assert main(live) == 0 and len(backend.prompts) == 2
+
+
+def test_project_gap_rejects_failed_cards(tmp_path, monkeypatch, capsys):
+    ws = ProjectWorkspace.init(tmp_path / "proj", project_id="demo", title="补人")
+    lib = tmp_path / "lib"
+    lib.mkdir()
+    frame = tmp_path / "frame.yaml"
+    frame.write_text(yaml.safe_dump(_frame()))
+    backend = FakeBackend(["invalid", "invalid"])
+    monkeypatch.setattr("mirosim.project.fill.from_tier", lambda *a, **kw: backend)
+    args = ["project", "fill", "--dir", str(ws.root), "--personas", str(lib), "--frame", str(frame),
+            "--apply", "--tier", "fake", "--max-calls", "2", "--refresh"]
+    assert main(args) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["remaining"] == 1 and result["accepted"] == 0 and len(result["failures"]) == 1
+    assert not list(lib.iterdir()) and not ws.load_roster()
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["live_calls"] == 0
+    backend.model_id = "replacement"
+    backend.outputs = [_generated("徐三")]
+    assert main(args) == 0
+    replaced = json.loads(capsys.readouterr().out)
+    assert replaced["live_calls"] == 1 and replaced["remaining"] == 0
 
 
 def test_writer_happy_path_builds_schema_valid_routed_card_and_region_prompt(tmp_path):

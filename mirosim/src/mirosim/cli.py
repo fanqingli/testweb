@@ -34,6 +34,8 @@ from mirosim.engines.diffusion import run_diffusion
 from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.persona.probe import load_probes, run_probes, score
+from mirosim.project.archive import archive_project, inherit_project, prior_history
+from mirosim.project.fill import fill_gaps
 from mirosim.persona.tags import build_tag_index, update_manual_tags
 from mirosim.project.templates import TEMPLATES
 from mirosim.project.report import project_report
@@ -250,6 +252,27 @@ def main(argv: list[str] | None = None) -> int:
     p_dec.add_argument("--source-session", default=None)
     p_dec.add_argument("--resolution", choices=list(VALID_RESOLUTIONS), default=None)
     p_dec.add_argument("--decision-maker", default=None)
+
+    p_fill = proj_sub.add_parser("fill", help="按人群框架补人，默认只估算分群缺口")
+    p_fill.add_argument("--dir", type=Path, required=True)
+    p_fill.add_argument("--personas", type=Path, required=True)
+    p_fill.add_argument("--frame", type=Path, required=True)
+    p_fill.add_argument("--apply", action="store_true", help="明确授权调用模型生成并入库")
+    p_fill.add_argument("--refresh", action="store_true", help="补齐后用纯框架抽样替换原名单")
+    p_fill.add_argument("--limit", type=int, help="本批最多补多少人")
+    p_fill.add_argument("--max-calls", type=int)
+    p_fill.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml")
+    p_fill.add_argument("--tier")
+    p_fill.add_argument("--seed", type=int, default=42)
+
+    p_archive = proj_sub.add_parser("archive", help="结项：按分支封存履历和模拟记忆")
+    p_archive.add_argument("--dir", type=Path, required=True)
+    p_archive.add_argument("--branch", default="main")
+    p_archive.add_argument("--out", type=Path, required=True)
+
+    p_inherit = proj_sub.add_parser("inherit", help="新项目继承一个已封存的模拟世界")
+    p_inherit.add_argument("--dir", type=Path, required=True)
+    p_inherit.add_argument("--from-archive", type=Path, required=True)
 
     p_cmp = proj_sub.add_parser("compare", help="并排对比两条分支的推演结果")
     p_cmp.add_argument("--dir", required=True, type=Path)
@@ -538,6 +561,7 @@ def main(argv: list[str] | None = None) -> int:
                 roster = build_roster(
                     personas,
                     topic=ws.title,
+                    history_paths=prior_history(ws),
                     keywords=keywords,
                     pin=args.pin,
                     filters=filters,
@@ -549,6 +573,21 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 ws.save_roster(roster)
                 print(json.dumps(roster, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "fill":
+                frame = yaml.safe_load(args.frame.read_text(encoding="utf-8"))
+                result = fill_gaps(ws, args.personas, frame, apply=args.apply, refresh=args.refresh,
+                                   limit=args.limit, seed=args.seed, max_calls=args.max_calls,
+                                   tier=args.tier, models=args.models)
+                print(json.dumps(result, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "archive":
+                print(json.dumps(archive_project(ws, args.branch, args.out), ensure_ascii=False))
+                return 0
+            if args.proj_cmd == "inherit":
+                print(json.dumps(inherit_project(ws, args.from_archive), ensure_ascii=False))
                 return 0
 
             if args.proj_cmd == "revise":
@@ -657,7 +696,7 @@ def main(argv: list[str] | None = None) -> int:
         except (BackendError, BudgetExceeded, Stopped) as e:
             print(f"中断：{e}\n已完成的调用保留在场次录制里，原样重跑可从断点继续，不重复计费。", file=sys.stderr)
             return 1
-        except (ValueError, FileNotFoundError, json.JSONDecodeError) as e:
+        except (ValueError, OSError, KeyError, yaml.YAMLError) as e:
             print(f"错误：{e}", file=sys.stderr)
             return 2
 

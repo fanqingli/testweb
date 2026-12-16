@@ -13,6 +13,7 @@ from mirosim.core.attitude import AttitudeSpec
 from mirosim.core.gateway import Gateway
 from mirosim.core.rng import u01
 from mirosim.persona.render import load_template, system_prompt
+from mirosim.project.archive import prior_context
 from mirosim.project.session_engine import (
     _attitude_format_json,
     _first_json_object,
@@ -226,6 +227,7 @@ def run_panel_session(
             spec=spec,
             action_options=action_options,
         )
+        user_prompt += prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
         res = gateway.call(
@@ -389,6 +391,7 @@ def run_diffusion_session(
                 spec=spec,
                 action_options=action_options,
             )
+            user_prompt += prior_context(workspace, pid)
             sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
             member_id = _resolve_member(pid, gateway, model_assignments)
             res = gateway.call(
