@@ -195,9 +195,12 @@ def test_web_template_and_internal_report(web_env):
     base, root = web_env
     assert set(_http_json(base + "/api/targets")[1]["templates"]) == {"policy", "brand", "crisis"}
     code, _ = _http_json(base + "/api/project/init", method="POST",
-                         body={"project_id": "new", "title": "新品", "template": "brand"})
+                         body={"project_id": "new", "title": "新品", "template": "brand",
+                               "initial_proposal": "红或蓝",
+                               "attitude_spec": {"kind": "choice_among_options", "options": ["红", "蓝"]}})
     assert code == 201
     assert ProjectWorkspace.open(root / "new").config["resolution"] == "individual_choice"
+    assert ProjectWorkspace.open(root / "new").attitude_spec.options == ("红", "蓝")
     ws = ProjectWorkspace.open(root / "proj_demo")
     ws.fork_branch("alt")
     for branch, visibility, speech in [("main", "public", "主线后续"), ("alt", "private:x,y", "私聊原文")]:

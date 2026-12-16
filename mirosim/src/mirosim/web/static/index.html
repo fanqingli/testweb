@@ -221,6 +221,10 @@
     <div class="form-row"><label>项目 ID（仅字母/数字/下划线/连字符）</label><input id="initId" placeholder="proj_policy_demo" /></div>
     <div class="form-row"><label>项目标题</label><input id="initTitle" placeholder="例如：外卖配送超时新规听证会" /></div>
     <div class="form-row"><label>初始方案（v0）</label><textarea id="initProposal" rows="3" placeholder="写明初始方案内容…"></textarea></div>
+    <div id="brandChoices" style="display:none">
+      <div class="form-row"><label>概念选项（逗号分隔，至少两项）</label><input id="initOptions" /></div>
+      <label><input type="checkbox" id="choicesConfirmed" /> 已确认选项与方案一致</label>
+    </div>
     <div class="form-row">
       <label>结果产生机制</label>
       <select id="initResolution">
@@ -305,6 +309,9 @@ async function loadTargets(preferPath = null) {
   presets.onchange = () => {
     const t = data.templates[presets.value];
     document.getElementById("initProposal").value = t?.proposal || "";
+    document.getElementById("brandChoices").style.display = presets.value === "brand" ? "block" : "none";
+    document.getElementById("initOptions").value = t?.attitude_spec?.options?.join(", ") || "";
+    document.getElementById("choicesConfirmed").checked = true;
     document.getElementById("initResolution").value = t?.resolution || "collect_only";
     document.getElementById("initStages").textContent = t ? `建议流程（可调整）：${t.stages.join(" → ")}` : "";
   };
@@ -959,11 +966,23 @@ document.getElementById("newProjectBtn").onclick = () => {
 document.getElementById("cancelInitBtn").onclick = () => {
   document.getElementById("initModal").style.display = "none";
 };
+for (const id of ["initProposal", "initOptions"]) {
+  document.getElementById(id).oninput = () => { document.getElementById("choicesConfirmed").checked = false; };
+}
 document.getElementById("submitInitBtn").onclick = async () => {
   try {
+    const template = document.getElementById("initTemplate").value;
+    let attitude_spec = null;
+    if (template === "brand") {
+      const options = document.getElementById("initOptions").value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      if (options.length < 2 || options.length !== new Set(options).size) throw Error("请填写至少两个不重复的概念选项");
+      if (!document.getElementById("initProposal").value.trim()) throw Error("请填写初始方案");
+      if (!document.getElementById("choicesConfirmed").checked) throw Error("请核对概念选项与方案后勾选确认");
+      attitude_spec = {kind: "choice_among_options", options};
+    }
     const res = await apiPost("/api/project/init", {
       project_id: document.getElementById("initId").value,
-      template: document.getElementById("initTemplate").value,
+      template, attitude_spec,
       title: document.getElementById("initTitle").value,
       initial_proposal: document.getElementById("initProposal").value,
       resolution: document.getElementById("initResolution").value,
