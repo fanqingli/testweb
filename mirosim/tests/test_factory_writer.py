@@ -131,6 +131,11 @@ def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
     assert main(live + ["--max-calls", "1"]) == 2
     assert not backend.prompts and not (ws.root / "fill").exists()
     ws.save_roster({"marker": True})
+    frame.write_text(yaml.safe_dump(_frame(n=0)))
+    assert main(live + ["--max-calls", "2"]) == 2
+    assert "正配额" in capsys.readouterr().err
+    assert ws.load_roster() == {"marker": True}
+    frame.write_text(yaml.safe_dump(partial))
     assert main(live + ["--limit", "1", "--max-calls", "2"]) == 0
     assert json.loads(capsys.readouterr().out)["remaining"] == 1
     assert ws.load_roster() == {"marker": True}

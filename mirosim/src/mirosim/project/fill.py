@@ -73,6 +73,8 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         raise ValueError(f"人群框架 {error.json_path} 无效：{error.message}")
     if any(type(s["n"]) is not int or not s["segment_id"].strip() for s in frame["segments"]):
         raise ValueError("分群编号不能为空，且 n 必须为非负整数")
+    if not any(s["n"] for s in frame["segments"]):
+        raise ValueError("人群框架至少需要一个正配额分群")
     try:
         people = load_personas(library)
     except FileNotFoundError:
