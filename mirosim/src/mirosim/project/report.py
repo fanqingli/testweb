@@ -77,4 +77,6 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         conflict = counts["challenge"] + counts["pressure"]
         lines.append(f"| {_text(session)} | {rnd} | {_text(ver)} | {conflict} / {counts.total()} |")
     lines.extend(["", "## 公开原话（按事件编号回查）", "", *(evidence or ["暂无公开发言。"]), ""])
+    if "individual_choices" in action:
+        lines.extend(["## 当前版本购买选择（私下意向）", "", _summary(action["individual_choices"]), ""])
     return "\n".join(lines)

@@ -405,7 +405,7 @@ function renderOverview(d) {
       <div class="grid-3">
         <div class="card">
           <h3>公开层结果 <span class="badge accent">${esc(res.mode || "")}</span></h3>
-          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · 结论：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
+          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · 结论：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.choice_source ? "购买选择见行动层" : res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
           ${renderDistBars(pub.public_attitude)}
         </div>
         <div class="card">
@@ -416,7 +416,8 @@ function renderOverview(d) {
         <div class="card">
           <h3>行动层结果 <span class="badge ok">行为</span></h3>
           <div class="muted" style="margin-bottom:8px">知行背离率：${((act.say_do_gap_rate || 0) * 100).toFixed(1)}%（${act.say_do_gap_count || 0} 人）</div>
-          ${renderDistBars(act.action_distribution)}
+          ${act.individual_choices ? "当前版本购买选择（私下意向）" : ""}
+          ${renderDistBars(act.individual_choices ?? act.action_distribution)}
         </div>
       </div>
 
