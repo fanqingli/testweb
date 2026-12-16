@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -577,46 +576,23 @@ class ProjectWorkspace:
     # ---------- 分支并排比较 ----------
 
     def compare_branches(self, branch_a: str, branch_b: str) -> dict[str, Any]:
-        spec = self.attitude_spec
+        from mirosim.project.session_engine import compute_three_layer_outcome
 
         def _summarize(branch_id: str) -> dict[str, Any]:
-            evs = self.branch_events(branch_id)
-            latest_pub: dict[str, Any] = {}
-            latest_priv: dict[str, Any] = {}
-            latest_act: dict[str, str] = {}
-            speech_acts: Counter = Counter()
-            surface_comply_n = 0
-            speech_n = 0
-            for ev in evs:
-                if ev.get("event_type") in ("speech", "observer_update"):
-                    pid = ev["actor_id"]
-                    pub = ev.get("public_payload") or {}
-                    priv = ev.get("private_payload") or {}
-                    if "public_attitude" in pub and pub["public_attitude"] is not None:
-                        latest_pub[pid] = pub["public_attitude"]
-                    if "private_attitude" in priv and priv["private_attitude"] is not None:
-                        latest_priv[pid] = priv["private_attitude"]
-                    if priv.get("action_intent"):
-                        latest_act[pid] = str(priv["action_intent"])
-                    if ev.get("event_type") == "speech":
-                        speech_n += 1
-                        act = pub.get("speech_act")
-                        if act:
-                            speech_acts[str(act)] += 1
-                        if priv.get("surface_compliance"):
-                            surface_comply_n += 1
-            conflict_n = speech_acts.get("challenge", 0) + speech_acts.get("pressure", 0)
+            result = compute_three_layer_outcome(self, branch_id=branch_id)
+            public, private = result["public_outcome"], result["private_outcome"]
             return {
                 "branch_id": branch_id,
-                "latest_proposal_version": self.latest_proposal(branch_id)["version"],
-                "event_count": len(evs),
-                "speech_count": speech_n,
-                "public_attitude": spec.summarize(list(latest_pub.values())),
-                "private_attitude": spec.summarize(list(latest_priv.values())),
-                "action_distribution": dict(Counter(latest_act.values())),
-                "surface_compliance_rate": round(surface_comply_n / speech_n, 4) if speech_n else 0.0,
-                "conflict_rate": round(conflict_n / speech_n, 4) if speech_n else 0.0,
-                "speech_acts": dict(speech_acts),
+                "latest_proposal_version": result["proposal_version"],
+                "event_count": len(self.branch_events(branch_id)),
+                "coverage": result["coverage"],
+                "speech_count": private["speech_count"],
+                "public_attitude": public["public_attitude"],
+                "private_attitude": private["private_attitude"],
+                "action_distribution": result["action_outcome"]["action_distribution"],
+                "surface_compliance_rate": private["surface_compliance_rate"],
+                "conflict_rate": public["conflict_rate"],
+                "speech_acts": public["speech_acts"],
             }
 
         sa = _summarize(branch_a)

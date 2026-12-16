@@ -1,8 +1,11 @@
+import json
+
 import pytest
 
 from mirosim import ROOT
 from mirosim.cli import main
 from mirosim.engines.panel import load_personas
+from mirosim.project.report import project_report
 from mirosim.project.runner import SessionMockBackend, execute_project_session
 from mirosim.project.session_engine import run_decision_session
 from mirosim.project.workspace import ProjectWorkspace
@@ -72,12 +75,45 @@ def test_brand_decision_keeps_purchase_intent_private(tmp_path):
                     proposal_version="v0", actor_id="b", actor_role="stakeholder", source="model",
                     event_type="panel_response", visibility="private",
                     private_payload={"private_attitude": "B", "action_intent": "try"})
-    assert load_target_detail(tmp_path, "project")["outcome"] == summary["outcome"]
+    detail = load_target_detail(tmp_path, "project")
+    assert detail["outcome"] == summary["outcome"]
+    assert detail["decision_choices"] == {"skip": 1}
+    assert detail["current_outcome"]["action_outcome"]["individual_choices"] == {"skip": 1, "try": 1}
+    assert detail["current_outcome"]["coverage"]["action_n"] == 2
+    ws.fork_branch("original")
     ws.add_proposal("main", title="新版", content="调整定价")
     ws.append_event(branch_id="main", session_id="again", stage_type="panel", round_num=1,
                     proposal_version="v1", actor_id="a", actor_role="stakeholder", source="model",
                     event_type="panel_response", visibility="private",
                     private_payload={"private_attitude": "A", "action_intent": "buy"})
-    current = load_target_detail(tmp_path, "project")["outcome"]
+    detail = load_target_detail(tmp_path, "project")
+    assert detail["decision_choices"] is None
+    current = detail["outcome"]
     assert current["proposal_version"] == "v1"
     assert current["action_outcome"]["individual_choices"] == {"buy": 1}
+    comparison = ws.compare_branches("original", "main")
+    assert comparison["branch_a"]["action_distribution"] == {"skip": 1, "try": 1}
+    assert comparison["branch_b"]["action_distribution"] == {"buy": 1}
+    assert comparison["branch_b"]["private_attitude"] == {"A": 1}
+    assert "行动（1 人）" in project_report(ws)
+
+
+@pytest.mark.parametrize("stage", ["panel", "diffusion", "discussion"])
+@pytest.mark.parametrize("malformed", [False, True])
+def test_bad_replies_do_not_become_purchases(tmp_path, monkeypatch, stage, malformed):
+    lib = ROOT / "examples/personas"
+    ws = ProjectWorkspace.init(tmp_path, project_id="b", title="新品", template="brand", personas_dir=str(lib))
+    pid = load_personas(lib)[0]["persona_id"]
+    ws.fork_branch("before")
+    raw = "invalid" if malformed else json.dumps({
+        "attitude": "A", "private_attitude": "A", "public_attitude": "A",
+        "speech": "喜欢 A", "mindshare_stage": "aware", "action_intent": "unknown",
+    })
+    monkeypatch.setattr(SessionMockBackend, "complete", lambda *a, **kw: raw)
+    execute_project_session(ws, stage_type=stage, participant_ids=[pid], steps=1, rounds=1)
+    result = ws.compare_branches("before", "main")["branch_b"]
+    assert result["coverage"]["invalid_turns"] == int(malformed)
+    assert result["coverage"]["invalid_actions"] == int(not malformed)
+    assert result["private_attitude"] == ({} if malformed else {"A": 1})
+    assert not result["action_distribution"]
+    assert "行动（0 人）" in project_report(ws)

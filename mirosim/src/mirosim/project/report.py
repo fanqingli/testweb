@@ -23,31 +23,28 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
     result = compute_three_layer_outcome(ws, branch_id=branch)
     private, action = result["private_outcome"], result["action_outcome"]
     version = result["proposal_version"]
+    coverage = result["coverage"]
     roster = ws.load_roster() or {}
     audit = roster.get("audit") or {}
     names = {m["persona_id"]: m.get("name") for m in roster.get("members", [])}
     groups = defaultdict(Counter)
     evidence = []
-    public = {}
     decisions = []
     for e in events:
         payload = e.get("public_payload") or {}
         if e["event_type"] == "decision" and e["visibility"] == "public":
             decisions.append(f"- {_text(e['event_id'])} · {_text(e['proposal_version'])}："
                              f"{_summary(payload.get('resolution'))}")
-        if e["event_type"] != "speech" or e["visibility"] != "public":
+        if e["event_type"] != "speech" or e["visibility"] != "public" or not payload.get("speech"):
             continue
         pid = e["actor_id"]
-        if e["proposal_version"] == version and payload.get("public_attitude") is not None:
-            public[pid] = payload["public_attitude"]
         groups[e["session_id"], e["round"], e["proposal_version"]][payload.get("speech_act")] += 1
-        if payload.get("speech"):
-            flag = "（录制已截断）" if payload.get("speech_truncated") else ""
-            evidence.append(
-                f"- {_text(e['event_id'])} · {_text(e['session_id'])} 第 {e['round']} 轮 · "
-                f"{_text(e['proposal_version'])} · {_text(names.get(pid) or pid)}（{_text(pid)}）"
-                f"：{_text(payload['speech'])}{flag}"
-            )
+        flag = "（录制已截断）" if payload.get("speech_truncated") else ""
+        evidence.append(
+            f"- {_text(e['event_id'])} · {_text(e['session_id'])} 第 {e['round']} 轮 · "
+            f"{_text(e['proposal_version'])} · {_text(names.get(pid) or pid)}（{_text(pid)}）"
+            f"：{_text(payload['speech'])}{flag}"
+        )
 
     lines = [
         f"# {_text(ws.title)}｜内部推演审计", "",
@@ -55,19 +52,20 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         "销量或政策效果。Mock 数据仅用于验证流程。含私下汇总，请勿对外发布。", "",
         f"项目：{_text(ws.project_id)} · 分支：{_text(branch)} · 事件：{len(events)} 条 · "
         f"无效回合：{sum(e['event_type'] == 'invalid_turn' for e in events)}", "",
-        f"当前项目名单（非历史快照）：{_text(audit.get('sampling_basis_note') or '未标明抽样依据')} "
-        f"人数：{roster.get('invited_n', '未知')}。以下计数均未加权。",
+        f"当前邀请名单（非历史快照，不作统计分母）：{_text(audit.get('sampling_basis_note') or '未标明抽样依据')} "
+        f"人数：{roster.get('invited_n', '未知')}。",
         *[f"- {_text(w['message'])}" for w in audit.get("warnings", [])],
         "", "## 方案版本", "",
         *[f"- {_text(p['version'])}：{_text(p['content'])}" for p in ws.proposals_for_branch(branch)],
         "", "## 三层结果", "",
-        f"- 公开：全场公开发言中，每人对 {_text(version)} 的末次表态："
-        f"{_summary(ws.attitude_spec.summarize(list(public.values())))}",
-        f"- 内心：每人末次记录（跨版本）：{_summary(private['private_attitude'])}；"
+        f"仅统计 {_text(version)}，每人取本版末次记录，未加权。无效回合 {coverage['invalid_turns']} 条，"
+        f"缺失或无效行动 {coverage['invalid_actions']} 条（不推定为任何选项）。",
+        f"- 公开（{coverage['public_n']} 人）：{_summary(result['public_outcome']['public_attitude'])}",
+        f"- 内心（{coverage['private_n']} 人）：{_summary(private['private_attitude'])}；"
         f"首末态度变化 {len(private['attitude_shifts'])} 人。",
-        f"- 行动：每人末次意向（跨版本）：{_summary(action['action_distribution'])}；"
-        f"知行背离 {action['say_do_gap_count']} 人。",
-        f"- 表面服从（含分组与私聊，按发言计）：{private['surface_compliance_count']} / "
+        f"- 行动（{coverage['action_n']} 人）：{_summary(action['action_distribution'])}；"
+        f"知行背离 {action['say_do_gap_count']} / {coverage['paired_n']} 人。",
+        f"- 表面服从（按全场公开发言计）：{private['surface_compliance_count']} / "
         f"{private['speech_count']} 条。", "",
         "## 已记录的决定（按原场次口径）", "", *(decisions or ["尚未形成决定。"]),
         "", "## 公开冲突演化", "", "| 场次 | 轮 | 版本 | 反驳或施压 / 发言 |",

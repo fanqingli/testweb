@@ -195,6 +195,7 @@ def _load_project_detail(
         None,
     )
     outcome = None
+    decision_choices = None
     if latest_decision_ev and latest_decision_ev.get("proposal_version") == ws.latest_proposal(active_branch)["version"]:
         dec_sid = str(latest_decision_ev.get("session_id") or "")
         ev_branch = str(latest_decision_ev.get("branch_id") or active_branch)
@@ -211,6 +212,7 @@ def _load_project_detail(
                 and saved.get("event_id") == latest_decision_ev.get("event_id")
             ):
                 outcome = saved["outcome"]
+                decision_choices = (outcome.get("action_outcome") or {}).get("individual_choices")
         if outcome is None:
             res_info = (latest_decision_ev.get("public_payload") or {}).get("resolution") or {}
             outcome = compute_three_layer_outcome(
@@ -219,8 +221,7 @@ def _load_project_detail(
                 resolution=res_info.get("mode") or None,
                 decision_maker_id=res_info.get("decision_maker_id") or None,
             )
-    if outcome is None:
-        outcome = compute_three_layer_outcome(ws, branch_id=active_branch)
+    current = compute_three_layer_outcome(ws, branch_id=active_branch)
 
     # 读取所有场次 summary
     sessions: list[dict[str, Any]] = []
@@ -332,7 +333,9 @@ def _load_project_detail(
         "proposals": proposals,
         "roster": roster,
         "sessions": sessions,
-        "outcome": outcome,
+        "outcome": outcome or current,
+        "current_outcome": current,
+        "decision_choices": decision_choices,
         "events": enriched_events,
         "trajectories": list(trajectories.values()),
         "diffusion": {
