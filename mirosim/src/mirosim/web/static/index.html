@@ -189,7 +189,7 @@
     position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
     display: none; align-items: center; justify-content: center; z-index: 40;
   }
-  .modal { background: #fff; border-radius: 12px; padding: 18px 20px; width: min(520px, 92vw); }
+  .modal { background: #fff; border-radius: 12px; padding: 18px 20px; width: min(520px, 92vw); max-height: 90vh; overflow: auto; }
 </style>
 </head>
 <body>
@@ -215,6 +215,9 @@
 <div class="modal-backdrop" id="initModal">
   <div class="modal">
     <h3 style="margin-top:0">新建项目工作区（离线）</h3>
+    <div class="form-row"><label>场景模板（切换会重填方案与结果机制）</label>
+      <select id="initTemplate"></select><div class="muted" id="initStages"></div>
+    </div>
     <div class="form-row"><label>项目 ID（仅字母/数字/下划线/连字符）</label><input id="initId" placeholder="proj_policy_demo" /></div>
     <div class="form-row"><label>项目标题</label><input id="initTitle" placeholder="例如：外卖配送超时新规听证会" /></div>
     <div class="form-row"><label>初始方案（v0）</label><textarea id="initProposal" rows="3" placeholder="写明初始方案内容…"></textarea></div>
@@ -296,6 +299,16 @@ async function apiPost(url, body) {
 
 async function loadTargets(preferPath = null) {
   const data = await apiGet("/api/targets");
+  const presets = document.getElementById("initTemplate");
+  presets.innerHTML = '<option value="">空白项目</option>' + Object.entries(data.templates)
+    .map(([key, t]) => `<option value="${esc(key)}">${esc(t.label)}</option>`).join("");
+  presets.onchange = () => {
+    const t = data.templates[presets.value];
+    document.getElementById("initProposal").value = t?.proposal || "";
+    document.getElementById("initResolution").value = t?.resolution || "collect_only";
+    document.getElementById("initStages").textContent = t ? `建议流程（可调整）：${t.stages.join(" → ")}` : "";
+  };
+  presets.onchange();
   state.targets = data.targets || [];
   const sel = document.getElementById("targetSelect");
   if (!state.targets.length) {
@@ -641,6 +654,8 @@ function renderConsole(d) {
   }
   const branch = d.active_branch || "main";
   return `
+    ${d.config?.suggested_stages ? `<p>建议流程（可跳过或重复）：${esc(d.config.suggested_stages.join(" → "))}</p>` : ""}
+    <p><button id="exportReport">导出当前分支审计报告（Markdown）</button> 含私下汇总，仅供内部使用</p>
     <div class="grid-2">
       <div class="card">
         <h3>1. 按标签推荐邀请名单</h3>
@@ -743,6 +758,18 @@ function render() {
 }
 
 function bindViewEvents() {
+  const exportBtn = document.getElementById("exportReport");
+  if (exportBtn) exportBtn.onclick = async () => {
+    try {
+      const branch = state.currentBranch;
+      const {markdown} = await apiPost("/api/project/report", {path: state.currentPath, branch});
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([markdown], {type: "text/markdown;charset=utf-8"}));
+      link.download = `audit-${branch}.md`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (e) { toast(e.message, true); }
+  };
   const fs = document.getElementById("filterSessionSel");
   if (fs) fs.onchange = () => { state.filterSession = fs.value; render(); };
   const fr = document.getElementById("filterRoundSel");
@@ -935,12 +962,14 @@ document.getElementById("submitInitBtn").onclick = async () => {
   try {
     const res = await apiPost("/api/project/init", {
       project_id: document.getElementById("initId").value,
+      template: document.getElementById("initTemplate").value,
       title: document.getElementById("initTitle").value,
       initial_proposal: document.getElementById("initProposal").value,
       resolution: document.getElementById("initResolution").value,
     });
     document.getElementById("initModal").style.display = "none";
     toast(`已创建项目 ${res.project_id}`);
+    state.currentBranch = null;
     await loadTargets(res.rel_path);
   } catch (e) { toast(e.message, true); }
 };

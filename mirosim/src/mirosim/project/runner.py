@@ -103,8 +103,10 @@ class SessionMockBackend:
     model_id = "mock:session-stub-v1"
     key_params: dict[str, Any] = {}
 
-    def __init__(self, attitude_spec: AttitudeSpec, *, model_id: str | None = None) -> None:
+    def __init__(self, attitude_spec: AttitudeSpec, *, model_id: str | None = None,
+                 actions: list[str] | None = None) -> None:
         self.spec = attitude_spec
+        self.actions = actions or ["adopt", "wait", "voice", "none", "resist"]
         if model_id:
             self.model_id = model_id
 
@@ -136,7 +138,7 @@ class SessionMockBackend:
 
         key = f"{system[:160]}|{user[:160]}"
         priv_val = self._pick_attitude(key + ":priv", seed)
-        actions = ["adopt", "wait", "voice", "none", "resist"]
+        actions = self.actions
         action_intent = actions[min(len(actions) - 1, int(u01("mock_intent", key, seed) * len(actions)))]
         m_name = re.search(r"你是([^\n，。]{1,12})", system)
         who = m_name.group(1) if m_name else "参会人"
@@ -266,7 +268,8 @@ def _build_session_gateways(
         if use_pool and model_assignments:
             members = sorted({model_assignments[p["persona_id"]] for p in participants if p["persona_id"] in model_assignments})
             if members:
-                backends = {m: SessionMockBackend(spec, model_id=f"mock:{m}") for m in members}
+                backends = {m: SessionMockBackend(spec, model_id=f"mock:{m}", actions=ws.action_options)
+                            for m in members}
                 gw = Gateway(
                     recording=recording_path,
                     backends=backends,
@@ -276,7 +279,7 @@ def _build_session_gateways(
                     requests_per_minute=rpm,
                 )
                 return gw, gw, members[0], model_assignments
-        stub = SessionMockBackend(spec)
+        stub = SessionMockBackend(spec, actions=ws.action_options)
         gw = Gateway(
             stub,
             recording_path,

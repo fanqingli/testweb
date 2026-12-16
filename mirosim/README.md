@@ -9,6 +9,21 @@
 
 一句话：**给定一件还没发生的事的几个候选版本，让同一批有长期档案的虚拟人在互不相通的平行世界里各经历一个版本，比较他们的理解、态度、打算和说法有什么不同，以及这些不同出现在哪类人身上。**
 
+## 项目模板与内部审计
+
+Web 新建项目时可选模板，在项目控制台导出当前分支的 Markdown。也可从本目录运行：
+
+```bash
+python -m mirosim.cli project init --dir runs/brand --id brand --title 新品共创 --template brand --personas examples/personas
+python -m mirosim.cli project invite --dir runs/brand --personas examples/personas --target-n 3
+python -m mirosim.cli project run-session --dir runs/brand --stage-type panel --backend mock
+python -m mirosim.cli project report --dir runs/brand --branch main --out runs/brand/audit.md
+```
+
+`policy` 政策听证（立场）、`brand` 新品共创（概念选择）、`crisis` 危机舆情（信任量表）只在建项时复制默认值，`suggested_stages` 不会自动执行。可用 `--proposal`、`--resolution`、`--attitude-spec`、`--actions` 覆盖，替换概念时需同步调整方案和选项。未选模板保持原有行为。
+
+审计从分支有效事件重建，不读取其他分支的场次摘要。公开原话和逐轮冲突只算全场公开发言，私下态度及行动按各人最后一次有效记录跨版本汇总，不导出内心独白或私聊原话。已记录的决定按当时口径列出，不把当前汇总当作正式表决。名单体检是当前项目级信息，不是历史快照。报告仅供内部分析。
+
 ## 相对 v3.0 做了什么
 
 | | v3.0 | 本设计 |
