@@ -11,6 +11,7 @@ import yaml
 
 from mirosim import NOTICE
 from mirosim.core.attitude import AttitudeSpec
+from mirosim.project.templates import TEMPLATES
 
 VALID_STAGE_TYPES = (
     "panel",
@@ -90,13 +91,23 @@ class ProjectWorkspace:
         initial_proposal: str = "",
         proposal_title: str = "初始方案",
         as_of_date: str = "2026-12-01",
-        resolution: str = "collect_only",
+        resolution: str | None = None,
+        template: str | None = None,
         attitude_spec: dict[str, Any] | None = None,
         action_options: list[str] | None = None,
         roles: dict[str, dict[str, Any]] | None = None,
         personas_dir: str | None = None,
         visibility_default: str = "public",
     ) -> "ProjectWorkspace":
+        if template and template not in TEMPLATES:
+            raise ValueError(f"未知场景模板：{template}")
+        preset = TEMPLATES.get(template, {})
+        if resolution is None:
+            resolution = preset.get("resolution", "collect_only")
+        if attitude_spec is None:
+            attitude_spec = preset.get("attitude_spec")
+        action_options = action_options or preset.get("action_options")
+        initial_proposal = initial_proposal or preset.get("proposal", "")
         if resolution not in VALID_RESOLUTIONS:
             raise ValueError(f"不支持的结果机制：{resolution}，可选 {VALID_RESOLUTIONS}")
         root = Path(root)
@@ -127,6 +138,8 @@ class ProjectWorkspace:
         }
         if personas_dir:
             cfg["personas_dir"] = str(personas_dir)
+        if template:
+            cfg.update(template=template, suggested_stages=preset["stages"])
 
         (root / "project.yaml").write_text(
             yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False),

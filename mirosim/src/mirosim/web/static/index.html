@@ -189,7 +189,7 @@
     position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
     display: none; align-items: center; justify-content: center; z-index: 40;
   }
-  .modal { background: #fff; border-radius: 12px; padding: 18px 20px; width: min(520px, 92vw); }
+  .modal { background: #fff; border-radius: 12px; padding: 18px 20px; width: min(520px, 92vw); max-height: 90vh; overflow: auto; }
 </style>
 </head>
 <body>
@@ -215,9 +215,16 @@
 <div class="modal-backdrop" id="initModal">
   <div class="modal">
     <h3 style="margin-top:0">新建项目工作区（离线）</h3>
+    <div class="form-row"><label>场景模板（切换会重填方案与结果机制）</label>
+      <select id="initTemplate"></select><div class="muted" id="initStages"></div>
+    </div>
     <div class="form-row"><label>项目 ID（仅字母/数字/下划线/连字符）</label><input id="initId" placeholder="proj_policy_demo" /></div>
     <div class="form-row"><label>项目标题</label><input id="initTitle" placeholder="例如：外卖配送超时新规听证会" /></div>
     <div class="form-row"><label>初始方案（v0）</label><textarea id="initProposal" rows="3" placeholder="写明初始方案内容…"></textarea></div>
+    <div id="brandChoices" style="display:none">
+      <div class="form-row"><label>概念选项（逗号分隔，至少两项）</label><input id="initOptions" /></div>
+      <label><input type="checkbox" id="choicesConfirmed" /> 已确认选项与方案一致</label>
+    </div>
     <div class="form-row">
       <label>结果产生机制</label>
       <select id="initResolution">
@@ -296,6 +303,19 @@ async function apiPost(url, body) {
 
 async function loadTargets(preferPath = null) {
   const data = await apiGet("/api/targets");
+  const presets = document.getElementById("initTemplate");
+  presets.innerHTML = '<option value="">空白项目</option>' + Object.entries(data.templates)
+    .map(([key, t]) => `<option value="${esc(key)}">${esc(t.label)}</option>`).join("");
+  presets.onchange = () => {
+    const t = data.templates[presets.value];
+    document.getElementById("initProposal").value = t?.proposal || "";
+    document.getElementById("brandChoices").style.display = presets.value === "brand" ? "block" : "none";
+    document.getElementById("initOptions").value = t?.attitude_spec?.options?.join(", ") || "";
+    document.getElementById("choicesConfirmed").checked = true;
+    document.getElementById("initResolution").value = t?.resolution || "collect_only";
+    document.getElementById("initStages").textContent = t ? `建议流程（可调整）：${t.stages.join(" → ")}` : "";
+  };
+  presets.onchange();
   state.targets = data.targets || [];
   const sel = document.getElementById("targetSelect");
   if (!state.targets.length) {
@@ -392,7 +412,7 @@ function renderOverview(d) {
       <div class="grid-3">
         <div class="card">
           <h3>公开层结果 <span class="badge accent">${esc(res.mode || "")}</span></h3>
-          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · 结论：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
+          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · 结论：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.choice_source ? "购买选择见行动层" : res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
           ${renderDistBars(pub.public_attitude)}
         </div>
         <div class="card">
@@ -403,7 +423,8 @@ function renderOverview(d) {
         <div class="card">
           <h3>行动层结果 <span class="badge ok">行为</span></h3>
           <div class="muted" style="margin-bottom:8px">知行背离率：${((act.say_do_gap_rate || 0) * 100).toFixed(1)}%（${act.say_do_gap_count || 0} 人）</div>
-          ${renderDistBars(act.action_distribution)}
+          ${act.individual_choices ? "当前版本购买选择（私下意向）" : ""}
+          ${renderDistBars(act.individual_choices ?? act.action_distribution)}
         </div>
       </div>
 
@@ -641,6 +662,8 @@ function renderConsole(d) {
   }
   const branch = d.active_branch || "main";
   return `
+    ${d.config?.suggested_stages ? `<p>建议流程（可跳过或重复）：${esc(d.config.suggested_stages.join(" → "))}</p>` : ""}
+    <p><button id="exportReport">导出当前分支审计报告（Markdown）</button> 含私下汇总，仅供内部使用</p>
     <div class="grid-2">
       <div class="card">
         <h3>1. 按标签推荐邀请名单</h3>
@@ -743,6 +766,18 @@ function render() {
 }
 
 function bindViewEvents() {
+  const exportBtn = document.getElementById("exportReport");
+  if (exportBtn) exportBtn.onclick = async () => {
+    try {
+      const branch = state.currentBranch;
+      const {markdown} = await apiPost("/api/project/report", {path: state.currentPath, branch});
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([markdown], {type: "text/markdown;charset=utf-8"}));
+      link.download = `audit-${branch}.md`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (e) { toast(e.message, true); }
+  };
   const fs = document.getElementById("filterSessionSel");
   if (fs) fs.onchange = () => { state.filterSession = fs.value; render(); };
   const fr = document.getElementById("filterRoundSel");
@@ -931,16 +966,30 @@ document.getElementById("newProjectBtn").onclick = () => {
 document.getElementById("cancelInitBtn").onclick = () => {
   document.getElementById("initModal").style.display = "none";
 };
+for (const id of ["initProposal", "initOptions"]) {
+  document.getElementById(id).oninput = () => { document.getElementById("choicesConfirmed").checked = false; };
+}
 document.getElementById("submitInitBtn").onclick = async () => {
   try {
+    const template = document.getElementById("initTemplate").value;
+    let attitude_spec = null;
+    if (template === "brand") {
+      const options = document.getElementById("initOptions").value.split(/[,，]/).map(s => s.trim()).filter(Boolean);
+      if (options.length < 2 || options.length !== new Set(options).size) throw Error("请填写至少两个不重复的概念选项");
+      if (!document.getElementById("initProposal").value.trim()) throw Error("请填写初始方案");
+      if (!document.getElementById("choicesConfirmed").checked) throw Error("请核对概念选项与方案后勾选确认");
+      attitude_spec = {kind: "choice_among_options", options};
+    }
     const res = await apiPost("/api/project/init", {
       project_id: document.getElementById("initId").value,
+      template, attitude_spec,
       title: document.getElementById("initTitle").value,
       initial_proposal: document.getElementById("initProposal").value,
       resolution: document.getElementById("initResolution").value,
     });
     document.getElementById("initModal").style.display = "none";
     toast(`已创建项目 ${res.project_id}`);
+    state.currentBranch = null;
     await loadTargets(res.rel_path);
   } catch (e) { toast(e.message, true); }
 };

@@ -15,6 +15,8 @@ from urllib.parse import parse_qs, urlparse
 from mirosim.engines.panel import load_personas
 from mirosim.experiment.invitation import build_roster
 from mirosim.project.runner import execute_project_session
+from mirosim.project.templates import TEMPLATES
+from mirosim.project.report import project_report
 from mirosim.project.session_engine import run_briefing_session, run_decision_session
 from mirosim.project.workspace import ProjectWorkspace
 from mirosim.web.loader import (
@@ -145,6 +147,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 targets = discover_targets(self.server.root_dir)
                 self._send_json({
                     "targets": targets,
+                    "templates": TEMPLATES,
                     "has_personas": self.server.personas_dir is not None,
                 })
                 return
@@ -250,14 +253,21 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
 
     def _handle_post(self, path: str, body: dict[str, Any]) -> None:
 
+            if path == "/api/project/report":
+                ws = self._open_project(body.get("path"))
+                branch = _validate_safe_id(str(body.get("branch") or "main"), "branch")
+                self._send_json({"markdown": project_report(ws, branch)})
+                return
+
             if path == "/api/project/init":
                 project_id = str(body.get("project_id") or "").strip()
                 title = str(body.get("title") or "").strip()
                 initial_proposal = str(body.get("initial_proposal") or "").strip()
-                resolution = str(body.get("resolution") or "collect_only").strip()
+                template = str(body.get("template") or "").strip()
+                resolution = str(body.get("resolution") or "").strip() or None
                 if not _SAFE_ID_RE.match(project_id):
                     raise ValueError("project_id 仅允许字母、数字、下划线和连字符，且以字母或数字开头")
-                if not title or not initial_proposal:
+                if not title or not (initial_proposal or template):
                     raise ValueError("title 和 initial_proposal 不能为空")
 
                 # 如果 root_dir 自身就是个产物目录，则建在 projects/ 下，避免污染原目录
@@ -280,6 +290,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     project_id=project_id,
                     title=title,
                     initial_proposal=initial_proposal,
+                    template=template,
                     resolution=resolution,
                     attitude_spec=attitude_spec,
                 )

@@ -195,7 +195,7 @@ def _load_project_detail(
         None,
     )
     outcome = None
-    if latest_decision_ev:
+    if latest_decision_ev and latest_decision_ev.get("proposal_version") == ws.latest_proposal(active_branch)["version"]:
         dec_sid = str(latest_decision_ev.get("session_id") or "")
         ev_branch = str(latest_decision_ev.get("branch_id") or active_branch)
         if dec_sid:

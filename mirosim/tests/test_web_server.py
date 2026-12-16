@@ -191,6 +191,31 @@ def web_env(tmp_path: Path):
         server.server_close()
 
 
+def test_web_template_and_internal_report(web_env):
+    base, root = web_env
+    assert set(_http_json(base + "/api/targets")[1]["templates"]) == {"policy", "brand", "crisis"}
+    code, _ = _http_json(base + "/api/project/init", method="POST",
+                         body={"project_id": "new", "title": "新品", "template": "brand",
+                               "initial_proposal": "红或蓝",
+                               "attitude_spec": {"kind": "choice_among_options", "options": ["红", "蓝"]}})
+    assert code == 201
+    assert ProjectWorkspace.open(root / "new").config["resolution"] == "individual_choice"
+    assert ProjectWorkspace.open(root / "new").attitude_spec.options == ("红", "蓝")
+    ws = ProjectWorkspace.open(root / "proj_demo")
+    ws.fork_branch("alt")
+    for branch, visibility, speech in [("main", "public", "主线后续"), ("alt", "private:x,y", "私聊原文")]:
+        ws.append_event(branch_id=branch, session_id="next", stage_type="caucus",
+                        round_num=1, proposal_version="v0", actor_id="x", actor_role="stakeholder",
+                        source="model", event_type="speech", visibility=visibility,
+                        public_payload={"speech": speech, "public_attitude": "support"})
+    code, doc = _http_json(base + "/api/project/report", method="POST",
+                           body={"path": "proj_demo", "branch": "alt"})
+    assert code == 200
+    text = doc["markdown"]
+    assert "ev_000002" in text and "免罚标准要写清。" in text and "1 / 1" in text
+    assert not any(s in text for s in ("主线后续", "私聊原文", "support", "担心平台暗中"))
+
+
 def test_web_discovery_and_readonly_views(web_env):
     base_url, _ = web_env
 

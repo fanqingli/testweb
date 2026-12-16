@@ -664,6 +664,7 @@ def compute_three_layer_outcome(
     last_role: dict[str, str] = {}
     public_roles: dict[str, str] = {}
     last_act: dict[str, str] = {}
+    choices: dict[str, str] = {}
     public_arguments: list[dict[str, Any]] = []
     speech_acts: Counter = Counter()
     surface_comply_n = 0
@@ -692,6 +693,8 @@ def compute_three_layer_outcome(
                 last_priv[pid] = priv["private_attitude"]
             if priv.get("action_intent"):
                 last_act[pid] = str(priv["action_intent"])
+                if ev.get("proposal_version") == latest_ver:
+                    choices[pid] = last_act[pid]
             if et == "speech":
                 speech_n += 1
                 act = str(pub.get("speech_act") or "statement")
@@ -731,6 +734,7 @@ def compute_three_layer_outcome(
     votable_summary = spec.summarize(list(votable_pub.values()))
 
     resolution_result: dict[str, Any] = {"mode": res_mode}
+    individual_actions = res_mode == "individual_choice" and workspace.config.get("template") == "brand"
     if res_mode == "vote":
         counts = votable_summary if spec.is_discrete else {}
         winner = max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0] if counts else None
@@ -751,6 +755,9 @@ def compute_three_layer_outcome(
             decider = deciders[0] if deciders else (next(iter(last_pub.keys())) if last_pub else None)
         resolution_result["decision_maker_id"] = decider
         resolution_result["decision"] = last_pub.get(decider) if decider else None
+    elif individual_actions:
+        # 购买选择只在行动层汇总，不能把私下意向附到公开决定上。
+        resolution_result["choice_source"] = "action_outcome.individual_choices"
     elif res_mode == "individual_choice":
         resolution_result["choice_distribution"] = pub_summary
     else:
@@ -799,6 +806,7 @@ def compute_three_layer_outcome(
             "speech_count": speech_n,
         },
         "action_outcome": {
+            **({"individual_choices": dict(Counter(choices.values()))} if individual_actions else {}),
             "action_distribution": dict(Counter(last_act.values())),
             "say_do_gap_rate": say_do_gap_rate,
             "say_do_gap_count": say_do_gap_n,

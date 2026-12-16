@@ -35,6 +35,8 @@ from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.persona.probe import load_probes, run_probes, score
 from mirosim.persona.tags import build_tag_index, update_manual_tags
+from mirosim.project.templates import TEMPLATES
+from mirosim.project.report import project_report
 from mirosim.project.runner import (
     VALID_RUNNABLE_STAGES,
     execute_project_session,
@@ -182,6 +184,11 @@ def main(argv: list[str] | None = None) -> int:
     proj_cmd = sub.add_parser("project", help="管理通用项目工作区（init/invite/revise/inject/fork/briefing/decide/compare）")
     proj_sub = proj_cmd.add_subparsers(dest="proj_cmd", required=True)
 
+    p_report = proj_sub.add_parser("report", help="导出分支内部审计报告（Markdown）")
+    p_report.add_argument("--dir", required=True, type=Path)
+    p_report.add_argument("--branch", default="main")
+    p_report.add_argument("--out", type=Path)
+
     p_init = proj_sub.add_parser("init", help="初始化项目工作区")
     p_init.add_argument("--dir", required=True, type=Path)
     p_init.add_argument("--id", required=True, dest="project_id")
@@ -189,7 +196,9 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--background", default="")
     p_init.add_argument("--proposal", default="", help="初始方案 v0 内容")
     p_init.add_argument("--as-of", default="2026-12-01")
-    p_init.add_argument("--resolution", choices=list(VALID_RESOLUTIONS), default="collect_only")
+    p_init.add_argument("--template", choices=list(TEMPLATES))
+    p_init.add_argument("--resolution", choices=list(VALID_RESOLUTIONS))
+    p_init.add_argument("--actions", nargs="+", help="覆盖模板行动选项")
     p_init.add_argument("--attitude-spec", default=None, help="JSON 字符串，如 '{\"kind\":\"choice_among_options\",\"options\":[\"A\",\"B\"]}'")
     p_init.add_argument("--personas", type=Path, default=None)
 
@@ -487,6 +496,8 @@ def main(argv: list[str] | None = None) -> int:
                     title=args.title,
                     background=args.background,
                     initial_proposal=args.proposal,
+                    template=args.template,
+                    action_options=args.actions,
                     as_of_date=args.as_of,
                     resolution=args.resolution,
                     attitude_spec=att_spec,
@@ -497,10 +508,21 @@ def main(argv: list[str] | None = None) -> int:
                     "project_id": ws.project_id,
                     "root": str(ws.root),
                     "latest_proposal": ws.latest_proposal("main"),
+                    "suggested_stages": ws.config.get("suggested_stages", []),
                 }, ensure_ascii=False, indent=2))
                 return 0
 
             ws = ProjectWorkspace.open(args.dir)
+            if args.proj_cmd == "report":
+                text = project_report(ws, args.branch)
+                if args.out:
+                    if args.out.suffix.lower() != ".md":
+                        raise ValueError("报告文件请使用 .md 后缀")
+                    args.out.parent.mkdir(parents=True, exist_ok=True)
+                    args.out.write_text(text, encoding="utf-8")
+                else:
+                    print(text)
+                return 0
             if args.proj_cmd == "invite":
                 personas = load_personas(args.personas)
                 keywords = [k.strip() for k in args.keywords.split(",") if k.strip()] if args.keywords else []
