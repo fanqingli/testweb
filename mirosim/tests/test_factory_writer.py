@@ -108,7 +108,11 @@ def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
     assignment = lib / "model_assignment.json"
     assignment.write_text('{"version":1,"assignments":{}}')
     frame = tmp_path / "frame.yaml"
-    frame.write_text(yaml.safe_dump(_frame(n=2)))
+    partial = _frame(n=2)
+    partial["segments"][0].pop("label")
+    partial["segments"].insert(0, {"segment_id": "excluded", "filter": {"identity.gender": ["other"]},
+                                   "share": 0, "n": 0})
+    frame.write_text(yaml.safe_dump(partial))
     args = ["project", "fill", "--dir", str(ws.root), "--personas", str(lib), "--frame", str(frame)]
     backend = FakeBackend([_generated("徐一"), _generated("徐二")])
     def fake_tier(config, tier, *, max_retries):
@@ -122,7 +126,7 @@ def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
     frame.write_text(yaml.safe_dump(_frame(filters={"identity.gender": "male"})))
     assert main(live + ["--max-calls", "4"]) == 2
     assert "filter" in capsys.readouterr().err
-    frame.write_text(yaml.safe_dump(_frame(n=2)))
+    frame.write_text(yaml.safe_dump(partial))
     assert main(live) == 2
     assert main(live + ["--max-calls", "1"]) == 2
     assert not backend.prompts and not (ws.root / "fill").exists()

@@ -63,13 +63,16 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
     schema = json.loads((ROOT / "schemas/population_frame.schema.json").read_text(encoding="utf-8"))
     # 补人也支持单分群的局部框架，不要求整体抽样报告的元数据。
     schema["required"] = ["frame_id", "segments"]
-    schema["properties"]["segments"]["minItems"] = 1
+    segments = schema["properties"]["segments"]
+    segments["minItems"] = 1
+    segments["items"]["required"].remove("label")
+    segments["items"]["properties"]["n"]["minimum"] = 0
     schema["properties"]["mbti_prior"]["required"] = ["mode"]
     error = next(Draft202012Validator(schema).iter_errors(frame), None)
     if error:
         raise ValueError(f"人群框架 {error.json_path} 无效：{error.message}")
     if any(type(s["n"]) is not int or not s["segment_id"].strip() for s in frame["segments"]):
-        raise ValueError("分群编号不能为空，且 n 必须为正整数")
+        raise ValueError("分群编号不能为空，且 n 必须为非负整数")
     try:
         people = load_personas(library)
     except FileNotFoundError:
