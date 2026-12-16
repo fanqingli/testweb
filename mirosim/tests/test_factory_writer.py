@@ -111,7 +111,11 @@ def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
     frame.write_text(yaml.safe_dump(_frame(n=2)))
     args = ["project", "fill", "--dir", str(ws.root), "--personas", str(lib), "--frame", str(frame)]
     backend = FakeBackend([_generated("徐一"), _generated("徐二")])
-    monkeypatch.setattr("mirosim.project.fill.from_tier", lambda *a: backend)
+    def fake_tier(config, tier, *, max_retries):
+        assert max_retries == 0
+        return backend
+
+    monkeypatch.setattr("mirosim.project.fill.from_tier", fake_tier)
     assert main(args) == 0
     assert json.loads(capsys.readouterr().out)["call_upper_bound"] == 4
     live = args + ["--apply", "--tier", "fake", "--refresh"]
@@ -135,7 +139,7 @@ def test_project_gap_rejects_failed_cards(tmp_path, monkeypatch, capsys):
     frame = tmp_path / "frame.yaml"
     frame.write_text(yaml.safe_dump(_frame()))
     backend = FakeBackend(["invalid", "invalid"])
-    monkeypatch.setattr("mirosim.project.fill.from_tier", lambda *a: backend)
+    monkeypatch.setattr("mirosim.project.fill.from_tier", lambda *a, **kw: backend)
     args = ["project", "fill", "--dir", str(ws.root), "--personas", str(lib), "--frame", str(frame),
             "--apply", "--tier", "fake", "--max-calls", "2", "--refresh"]
     assert main(args) == 0

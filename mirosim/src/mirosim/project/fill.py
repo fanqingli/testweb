@@ -100,7 +100,8 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         behavior = yaml.safe_load((ROOT / "config/mbti_behavior_map.yaml").read_text(encoding="utf-8"))
         shifts = yaml.safe_load((ROOT / "config/region_trait_shift.yaml").read_text(encoding="utf-8"))
         skeletons = draw_skeletons(batch, people, behavior, seed, region_shifts=shifts.get("shifts", []))
-        backend = from_tier(config, tier)
+        # Only the writer's second attempt is budgeted, not transport retries.
+        backend = from_tier(config, tier, max_retries=0)
         batch_id = hashlib.sha256(json.dumps([frame, skeletons, tier], sort_keys=True).encode()).hexdigest()[:20]
         gateway = Gateway(backend, ws.root / "fill" / batch_id / "recording.jsonl",
                           params=getattr(backend, "key_params", None), max_calls=max_calls)
