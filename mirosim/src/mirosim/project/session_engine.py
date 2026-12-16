@@ -91,6 +91,13 @@ def _attitude_format_json(spec: AttitudeSpec) -> str:
     return json.dumps(spec.prompt_format(), ensure_ascii=False)
 
 
+def _parse_reply(raw: str) -> dict | None:
+    try:
+        return _first_json_object(raw)
+    except json.JSONDecodeError:
+        return None
+
+
 def _validate_participant_payload(
     raw_text: str,
     *,
@@ -99,7 +106,7 @@ def _validate_participant_payload(
     action_options: list[str],
     max_chars: int = 400,
 ) -> tuple[dict[str, Any] | None, str | None]:
-    obj = _first_json_object(raw_text)
+    obj = _parse_reply(raw_text)
     if obj is None:
         return None, "输出不是合法 JSON 对象"
 
@@ -117,7 +124,7 @@ def _validate_participant_payload(
 
     act_intent = str(obj.get("action_intent") or "").strip()
     if action_options and act_intent not in action_options:
-        act_intent = action_options[0]
+        act_intent = None
 
     result: dict[str, Any] = {
         "private_attitude": priv_val,
@@ -174,7 +181,7 @@ def _validate_participant_payload(
 
 
 def _validate_moderator_payload(raw_text: str) -> tuple[dict[str, Any] | None, str | None]:
-    obj = _first_json_object(raw_text)
+    obj = _parse_reply(raw_text)
     if obj is None:
         return None, "主持人输出不是合法 JSON 对象"
     prompt = str(obj.get("prompt") or "").strip()
@@ -663,10 +670,12 @@ def compute_three_layer_outcome(
     first_priv: dict[str, Any] = {}
     last_priv: dict[str, Any] = {}
     last_pub: dict[str, Any] = {}
-    last_role: dict[str, str] = {}
     public_roles: dict[str, str] = {}
     last_act: dict[str, str] = {}
-    choices: dict[str, str] = {}
+    invalid_actions = invalid_turns = 0
+    allowed_actions = workspace.action_options
+    current_sessions = {e["session_id"] for e in evs if e.get("proposal_version") == latest_ver
+                        and e["event_type"] in ("speech", "observer_update", "invalid_turn")}
     public_arguments: list[dict[str, Any]] = []
     speech_acts: Counter = Counter()
     surface_comply_n = 0
@@ -684,51 +693,54 @@ def compute_three_layer_outcome(
                 "version": pub.get("version"),
                 "diff_note": pub.get("diff_note", ""),
             })
+        # 同场修订后，尚未重新表态的参会者仍是应答人，但旧回答不计入新版本。
+        is_public = et == "speech" and ev.get("visibility") == "public"
+        if pid and ev["session_id"] in current_sessions and (
+            is_public or (et in ("observer_update", "invalid_turn") and ev["stage_type"] == "discussion")
+        ):
+            public_roles[pid] = str(ev.get("actor_role") or "stakeholder")
+        if ev.get("proposal_version") != latest_ver:
+            continue
+        if et == "invalid_turn":
+            invalid_turns += 1
         elif et in ("speech", "observer_update", "panel_response", "diffusion_step") and pid:
-            role_name = str(ev.get("actor_role") or "stakeholder")
-            last_role[pid] = role_name
-            if et in ("speech", "observer_update"):
-                public_roles[pid] = role_name
             if "private_attitude" in priv and priv["private_attitude"] is not None:
                 if pid not in first_priv:
                     first_priv[pid] = priv["private_attitude"]
                 last_priv[pid] = priv["private_attitude"]
-            if priv.get("action_intent"):
-                last_act[pid] = str(priv["action_intent"])
-                if ev.get("proposal_version") == latest_ver:
-                    choices[pid] = last_act[pid]
-            if et == "speech":
+            action = priv.get("action_intent")
+            if action in allowed_actions:
+                last_act[pid] = action
+            else:
+                invalid_actions += 1
+                last_act.pop(pid, None)
+            if is_public and pub.get("speech"):
                 speech_n += 1
                 act = str(pub.get("speech_act") or "statement")
                 speech_acts[act] += 1
-                if (
-                    ev.get("proposal_version") == latest_ver
-                    and "public_attitude" in pub
-                    and pub["public_attitude"] is not None
-                ):
+                if pub.get("public_attitude") is not None:
                     last_pub[pid] = pub["public_attitude"]
                 if priv.get("surface_compliance"):
                     surface_comply_n += 1
-                if pub.get("speech"):
-                    public_arguments.append({
-                        "event_id": ev["event_id"],
-                        "round": ev["round"],
-                        "actor_id": pid,
-                        "speech_act": act,
-                        "public_attitude": pub.get("public_attitude"),
-                        "speech": pub.get("speech"),
-                    })
+                public_arguments.append({
+                    "event_id": ev["event_id"],
+                    "round": ev["round"],
+                    "actor_id": pid,
+                    "speech_act": act,
+                    "public_attitude": pub.get("public_attitude"),
+                    "speech": pub["speech"],
+                })
 
     pub_summary = spec.summarize(list(last_pub.values()))
     priv_summary = spec.summarize(list(last_priv.values()))
 
     # 公开层收尾判定（尊重角色权限 can_vote / can_decide；仅将公开讨论参与者计入表决/共识分母）
     def _can_vote(pid: str) -> bool:
-        role = public_roles.get(pid, last_role.get(pid, "stakeholder"))
+        role = public_roles.get(pid, "stakeholder")
         return True if role == "chair" else bool(role_defs.get(role, {}).get("can_vote", True))
 
     def _can_decide(pid: str) -> bool:
-        role = public_roles.get(pid, last_role.get(pid, "stakeholder"))
+        role = public_roles.get(pid, "stakeholder")
         return True if role == "chair" else bool(role_defs.get(role, {}).get("can_decide", False))
 
     eligible_voters = {pid for pid in public_roles if _can_vote(pid)}
@@ -783,7 +795,8 @@ def compute_three_layer_outcome(
         act = last_act.get(pid)
         if str(priv_val) in _POSITIVE_ATTITUDES and act in _PASSIVE_OR_NEGATIVE_ACTIONS:
             say_do_gap_n += 1
-    say_do_gap_rate = round(say_do_gap_n / len(last_priv), 4) if last_priv else 0.0
+    paired_n = len(last_priv.keys() & last_act.keys())
+    say_do_gap_rate = round(say_do_gap_n / paired_n, 4) if paired_n else 0.0
 
     conflict_n = speech_acts.get("challenge", 0) + speech_acts.get("pressure", 0)
     return {
@@ -791,7 +804,11 @@ def compute_three_layer_outcome(
         "project_id": workspace.project_id,
         "branch_id": branch_id,
         "session_id": session_id,
-        "proposal_version": workspace.latest_proposal(branch_id)["version"],
+        "proposal_version": latest_ver,
+        "coverage": {
+            "public_n": len(last_pub), "private_n": len(last_priv), "action_n": len(last_act),
+            "paired_n": paired_n, "invalid_actions": invalid_actions, "invalid_turns": invalid_turns,
+        },
         "public_outcome": {
             "resolution": resolution_result,
             "public_attitude": pub_summary,
@@ -808,7 +825,7 @@ def compute_three_layer_outcome(
             "speech_count": speech_n,
         },
         "action_outcome": {
-            **({"individual_choices": dict(Counter(choices.values()))} if individual_actions else {}),
+            **({"individual_choices": dict(Counter(last_act.values()))} if individual_actions else {}),
             "action_distribution": dict(Counter(last_act.values())),
             "say_do_gap_rate": say_do_gap_rate,
             "say_do_gap_count": say_do_gap_n,

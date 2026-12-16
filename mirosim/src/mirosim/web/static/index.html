@@ -383,11 +383,13 @@ function renderDistBars(obj) {
 
 function renderOverview(d) {
   if (d.kind === "project") {
-    const out = d.outcome || {};
+    const out = d.current_outcome || d.outcome || {};
+    const coverage = out.coverage || {};
     const pub = out.public_outcome || {};
     const priv = out.private_outcome || {};
     const act = out.action_outcome || {};
-    const res = pub.resolution || {};
+    const decision = (d.events || []).findLast(e => e.event_type === "decision" && e.proposal_version === out.proposal_version);
+    const res = decision?.public_payload?.resolution || pub.resolution || {};
     const cfgRes = d.config?.resolution;
     const cfgResMode = typeof cfgRes === "string" ? cfgRes : (cfgRes?.mode || "collect_only");
     const effectiveResText = (res.mode && res.mode !== cfgResMode)
@@ -406,13 +408,14 @@ function renderOverview(d) {
           <dt>结果机制</dt><dd>${esc(effectiveResText)}</dd>
           <dt>方案版本数</dt><dd>${props.length}（最新：${esc(out.proposal_version || "v0")}）</dd>
           <dt>总事件数</dt><dd>${(d.events || []).length} 条 · 场次数：${(d.sessions || []).length}</dd>
+          <dt>本版有效人数</dt><dd>公开 ${coverage.public_n ?? "—"} · 内心 ${coverage.private_n ?? "—"} · 行动 ${coverage.action_n ?? "—"}（无效回合 ${coverage.invalid_turns ?? 0}，缺失或无效行动 ${coverage.invalid_actions ?? 0} 条）</dd>
         </dl>
       </div>
 
       <div class="grid-3">
         <div class="card">
           <h3>公开层结果 <span class="badge accent">${esc(res.mode || "")}</span></h3>
-          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · 结论：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.choice_source ? "购买选择见行动层" : res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
+          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · ${decision ? `已记录决定 ${esc(decision.event_id)}` : "本版汇总"}：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.choice_source ? "购买选择见行动层" : res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
           ${renderDistBars(pub.public_attitude)}
         </div>
         <div class="card">

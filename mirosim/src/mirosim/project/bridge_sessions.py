@@ -16,7 +16,7 @@ from mirosim.persona.render import load_template, system_prompt
 from mirosim.project.archive import prior_context
 from mirosim.project.session_engine import (
     _attitude_format_json,
-    _first_json_object,
+    _parse_reply,
     _resolve_member,
     compute_three_layer_outcome,
 )
@@ -116,7 +116,7 @@ def _diffusion_user_prompt(
 
 
 def _parse_panel_payload(raw: str, spec: AttitudeSpec, action_options: list[str]) -> tuple[dict[str, Any] | None, str | None]:
-    obj = _first_json_object(raw)
+    obj = _parse_reply(raw)
     if obj is None:
         return None, "不是合法 JSON 对象"
     val, err = spec.validate(obj.get("attitude"))
@@ -126,7 +126,7 @@ def _parse_panel_payload(raw: str, spec: AttitudeSpec, action_options: list[str]
     quote = str(obj.get("quote") or "").strip()
     action = str(obj.get("action_intent") or "").strip()
     if action not in action_options:
-        action = action_options[0] if action_options else "wait"
+        action = None
     return {
         "private_thought": thought,
         "attitude": val,
@@ -136,7 +136,7 @@ def _parse_panel_payload(raw: str, spec: AttitudeSpec, action_options: list[str]
 
 
 def _parse_diffusion_payload(raw: str, spec: AttitudeSpec, action_options: list[str]) -> tuple[dict[str, Any] | None, str | None]:
-    obj = _first_json_object(raw)
+    obj = _parse_reply(raw)
     if obj is None:
         return None, "不是合法 JSON 对象"
     val, err = spec.validate(obj.get("attitude"))
@@ -151,7 +151,7 @@ def _parse_diffusion_payload(raw: str, spec: AttitudeSpec, action_options: list[
         share = False
     action = str(obj.get("action_intent") or "").strip()
     if action not in action_options:
-        action = action_options[0] if action_options else "wait"
+        action = None
     return {
         "private_thought": str(obj.get("private_thought") or "").strip(),
         "attitude": val,
@@ -190,13 +190,12 @@ def run_panel_session(
     sys_tpl = load_template(ROOT, "persona_system")
 
     attitudes: list[Any] = []
-    actions: Counter = Counter()
     errors: list[dict[str, Any]] = []
 
     # 续跑兼容：跳过本分支本场次已写入的 panel_response，但若中断期间方案版本已变更则拒绝混拼
     existing_panel_by_pid: dict[str, dict[str, Any]] = {}
     for ev in workspace.branch_events(branch_id):
-        if ev.get("session_id") == session_id and ev.get("event_type") == "panel_response":
+        if ev.get("session_id") == session_id and ev.get("event_type") in ("panel_response", "invalid_turn"):
             ev_ver = str(ev.get("proposal_version") or "")
             if ev_ver and ev_ver != str(proposal["version"]):
                 raise ValueError(
@@ -213,8 +212,8 @@ def run_panel_session(
             priv = existing_panel_by_pid[pid].get("private_payload") or {}
             if priv.get("private_attitude") is not None:
                 attitudes.append(priv["private_attitude"])
-            if priv.get("action_intent"):
-                actions[str(priv["action_intent"])] += 1
+            if priv.get("error"):
+                errors.append({"persona_id": pid, "error": priv["error"]})
             continue
         role = (roles_by_pid or {}).get(pid, "stakeholder")
         user_prompt = _panel_user_prompt(
@@ -242,10 +241,14 @@ def run_panel_session(
         parsed, err = _parse_panel_payload(res.text, spec, action_options)
         if parsed is None:
             errors.append({"persona_id": pid, "error": err or "解析失败"})
+            workspace.append_event(
+                branch_id=branch_id, session_id=session_id, stage_type="panel", round_num=1,
+                proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id,
+                source="model", event_type="invalid_turn", visibility="self", private_payload={"error": err},
+            )
             continue
 
         attitudes.append(parsed["attitude"])
-        actions[parsed["action_intent"]] += 1
         workspace.append_event(
             branch_id=branch_id,
             session_id=session_id,
@@ -282,7 +285,7 @@ def run_panel_session(
         "valid_responses": len(attitudes),
         "errors": errors,
         "attitude_summary": spec.summarize(attitudes),
-        "action_distribution": dict(actions),
+        "action_distribution": outcome["action_outcome"]["action_distribution"],
         "outcome": outcome,
     }
     workspace.save_session_summary(session_id, summary)
@@ -355,7 +358,7 @@ def run_diffusion_session(
     for ev in workspace.branch_events(branch_id):
         if ev.get("session_id") != session_id:
             continue
-        if ev.get("event_type") in ("diffusion_step", "share_edge"):
+        if ev.get("event_type") in ("diffusion_step", "share_edge", "invalid_turn"):
             ev_ver = str(ev.get("proposal_version") or "")
             if ev_ver and ev_ver != str(proposal["version"]):
                 raise ValueError(
@@ -364,7 +367,7 @@ def run_diffusion_session(
                 )
         r = int(ev.get("round") or 0)
         aid = str(ev.get("actor_id") or "")
-        if ev.get("event_type") == "diffusion_step":
+        if ev.get("event_type") in ("diffusion_step", "invalid_turn"):
             existing_diff_steps.add((r, aid))
         elif ev.get("event_type") == "share_edge":
             dst_id = str(ev.get("addressed_to") or (ev.get("public_payload") or {}).get("to_persona_id") or "")
@@ -406,6 +409,13 @@ def run_diffusion_session(
             parsed, err = _parse_diffusion_payload(res.text, spec, action_options)
             if parsed is None:
                 errors.append({"step": step, "persona_id": pid, "error": err or "解析失败"})
+                if (step, pid) not in existing_diff_steps:
+                    workspace.append_event(
+                        branch_id=branch_id, session_id=session_id, stage_type="diffusion", round_num=step,
+                        proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id,
+                        source="model", event_type="invalid_turn", visibility="self", private_payload={"error": err},
+                    )
+                    existing_diff_steps.add((step, pid))
                 continue
 
             prev_stage = stage_by_pid[pid]

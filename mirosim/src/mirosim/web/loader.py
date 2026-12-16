@@ -219,8 +219,7 @@ def _load_project_detail(
                 resolution=res_info.get("mode") or None,
                 decision_maker_id=res_info.get("decision_maker_id") or None,
             )
-    if outcome is None:
-        outcome = compute_three_layer_outcome(ws, branch_id=active_branch)
+    current = compute_three_layer_outcome(ws, branch_id=active_branch)
 
     # 读取所有场次 summary
     sessions: list[dict[str, Any]] = []
@@ -332,7 +331,8 @@ def _load_project_detail(
         "proposals": proposals,
         "roster": roster,
         "sessions": sessions,
-        "outcome": outcome,
+        "outcome": outcome or current,
+        "current_outcome": current,
         "events": enriched_events,
         "trajectories": list(trajectories.values()),
         "diffusion": {
