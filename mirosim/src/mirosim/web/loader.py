@@ -266,6 +266,7 @@ def _load_project_detail(
             "public_attitude": pub.get("public_attitude"),
             "private_attitude": priv.get("private_attitude"),
             "private_note": priv.get("private_note"),
+            "recalled_event_ids": priv.get("recalled_event_ids", []),
             "emotion_tension": priv.get("emotion_tension"),
             "surface_compliance": priv.get("surface_compliance"),
             "action_intent": priv.get("action_intent"),

@@ -14,6 +14,7 @@ from mirosim.core.gateway import Gateway
 from mirosim.core.rng import u01
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.project.archive import prior_context
+from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.session_engine import (
     _attitude_format_json,
     _first_json_object,
@@ -207,6 +208,7 @@ def run_panel_session(
             if aid:
                 existing_panel_by_pid[aid] = ev
 
+    recall = session_recall(workspace, branch_id, session_id)
     for p in participants:
         pid = str(p["persona_id"])
         if pid in existing_panel_by_pid:
@@ -230,7 +232,8 @@ def run_panel_session(
         user_prompt += prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
-        res = gateway.call(
+        res, recalled_ids = call_participant(
+            gateway, recall.get(pid, []),
             system=sys_prompt,
             user=user_prompt,
             purpose="session_panel",
@@ -264,6 +267,7 @@ def run_panel_session(
             private_payload={
                 "quote": parsed["quote"],
                 "private_note": parsed["private_thought"],
+                "recalled_event_ids": recalled_ids,
                 "private_attitude": parsed["attitude"],
                 "action_intent": parsed["action_intent"],
                 "surface_compliance": False,
@@ -370,6 +374,7 @@ def run_diffusion_session(
             dst_id = str(ev.get("addressed_to") or (ev.get("public_payload") or {}).get("to_persona_id") or "")
             existing_share_edges.add((r, aid, dst_id))
 
+    recall = session_recall(workspace, branch_id, session_id)
     for step in range(1, steps + 1):
         next_inbox: dict[str, list[dict[str, Any]]] = {}
         active_pids = [pid for pid in all_pids if pid in current_inbox]
@@ -394,7 +399,8 @@ def run_diffusion_session(
             user_prompt += prior_context(workspace, pid)
             sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
             member_id = _resolve_member(pid, gateway, model_assignments)
-            res = gateway.call(
+            res, recalled_ids = call_participant(
+                gateway, recall.get(pid, []),
                 system=sys_prompt,
                 user=user_prompt,
                 purpose="session_diffusion",
@@ -435,6 +441,7 @@ def run_diffusion_session(
                     },
                     private_payload={
                         "private_note": parsed["private_thought"],
+                        "recalled_event_ids": recalled_ids,
                         "private_attitude": parsed["attitude"],
                         "action_intent": parsed["action_intent"],
                         "mindshare_stage": parsed["mindshare_stage"],
