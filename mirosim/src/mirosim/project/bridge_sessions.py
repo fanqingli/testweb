@@ -127,7 +127,7 @@ def _parse_panel_payload(raw: str, spec: AttitudeSpec, action_options: list[str]
     quote = str(obj.get("quote") or "").strip()
     action = str(obj.get("action_intent") or "").strip()
     if action not in action_options:
-        action = action_options[0] if action_options else "wait"
+        action = None
     return {
         "private_thought": thought,
         "attitude": val,
@@ -152,7 +152,7 @@ def _parse_diffusion_payload(raw: str, spec: AttitudeSpec, action_options: list[
         share = False
     action = str(obj.get("action_intent") or "").strip()
     if action not in action_options:
-        action = action_options[0] if action_options else "wait"
+        action = None
     return {
         "private_thought": str(obj.get("private_thought") or "").strip(),
         "attitude": val,
@@ -191,7 +191,6 @@ def run_panel_session(
     sys_tpl = load_template(ROOT, "persona_system")
 
     attitudes: list[Any] = []
-    actions: Counter = Counter()
     errors: list[dict[str, Any]] = []
 
     # 续跑兼容：跳过本分支本场次已写入的 panel_response，但若中断期间方案版本已变更则拒绝混拼
@@ -218,8 +217,6 @@ def run_panel_session(
             priv = existing_panel_by_pid[pid].get("private_payload") or {}
             if priv.get("private_attitude") is not None:
                 attitudes.append(priv["private_attitude"])
-            if priv.get("action_intent"):
-                actions[str(priv["action_intent"])] += 1
             if priv.get("error"):
                 errors.append({"persona_id": pid, "error": priv["error"]})
             continue
@@ -258,7 +255,6 @@ def run_panel_session(
             continue
 
         attitudes.append(parsed["attitude"])
-        actions[parsed["action_intent"]] += 1
         workspace.append_event(
             branch_id=branch_id,
             session_id=session_id,
@@ -296,7 +292,7 @@ def run_panel_session(
         "valid_responses": len(attitudes),
         "errors": errors,
         "attitude_summary": spec.summarize(attitudes),
-        "action_distribution": dict(actions),
+        "action_distribution": outcome["action_outcome"]["action_distribution"],
         "outcome": outcome,
     }
     workspace.save_session_summary(session_id, summary)

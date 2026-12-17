@@ -118,7 +118,7 @@ def _validate_participant_payload(
 
     act_intent = str(obj.get("action_intent") or "").strip()
     if action_options and act_intent not in action_options:
-        act_intent = action_options[0]
+        act_intent = None
 
     result: dict[str, Any] = {
         "private_attitude": priv_val,

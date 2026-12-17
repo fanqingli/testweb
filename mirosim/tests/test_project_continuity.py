@@ -89,6 +89,20 @@ def test_changed_choice_and_legacy_replay(project, monkeypatch):
     assert len(session_recall(ws, "main", "meet")[a]) == 1
 
 
+@pytest.mark.parametrize("stage", ["panel", "discussion", "diffusion"])
+def test_missing_actions_are_not_recalled_as_first_option(project, monkeypatch, stage):
+    ws, (a, _) = project
+    ws.append_event(branch_id="main", session_id="legacy", stage_type="panel", round_num=1,
+                    proposal_version="v0", actor_id=a, actor_role="stakeholder", source="model",
+                    event_type="panel_response", visibility="private",
+                    private_payload={"private_attitude": "A", "action_intent": "buy"})
+    monkeypatch.setattr(SessionMockBackend, "complete", lambda *a, **kw: '{"attitude":"B","private_attitude":"B"}')
+    execute_project_session(ws, stage_type=stage, session_id="missing", participant_ids=[a], steps=1, rounds=1)
+    history = session_recall(ws, "main", "next")[a]
+    assert [r["当时内心态度"] for r in history] == ["A", "B"]
+    assert all("行动意向" not in r for r in history)
+
+
 def test_legacy_diffusion_resume_keeps_recorded_path(project, monkeypatch):
     ws, (a, b) = project
     execute_project_session(ws, stage_type="panel", session_id="first", participant_ids=[a, b])

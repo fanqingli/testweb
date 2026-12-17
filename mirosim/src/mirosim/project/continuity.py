@@ -50,8 +50,10 @@ def session_recall(ws: ProjectWorkspace, branch: str, session: str) -> dict[str,
                 continue
             seen.add(sid)
             item["当时内心态度"] = attitude
-            if priv.get("action_intent") in actions:
-                item["行动意向"] = priv["action_intent"]
+            action = priv.get("action_intent")
+            # 旧事件可能把未作答替换成首项，不能当作本人明确选择。
+            if action in actions and (action != actions[0] or "recalled_event_ids" in priv):
+                item["行动意向"] = action
             if priv.get("private_note"):
                 item["当时想法"] = _excerpt(priv["private_note"])
         elif (pid, sid) in spoken or e["event_type"] != "speech" or not pub.get("speech"):
