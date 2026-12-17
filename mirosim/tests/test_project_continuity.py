@@ -107,3 +107,17 @@ def test_legacy_diffusion_resume_keeps_recorded_path(project, monkeypatch):
     ws.events_path.write_text("".join(json.dumps(e) + "\n" for e in events))
     result = execute_project_session(ws, **args, max_calls=2)
     assert result["recorded_calls"] == result["summary"]["reached_count"] == 2
+
+
+def test_resume_after_invalid_first_panel_reply(project, monkeypatch):
+    ws, people = project
+    args = dict(stage_type="panel", session_id="interrupted", participant_ids=people)
+    with monkeypatch.context() as patch:
+        patch.setattr(SessionMockBackend, "complete", lambda *a, **kw: "{}")
+        with pytest.raises(BudgetExceeded):
+            execute_project_session(ws, **args, max_calls=1)
+    execute_project_session(ws, stage_type="panel", session_id="later", participant_ids=people)
+    result = execute_project_session(ws, **args, max_calls=2)
+    assert result["summary"]["valid_responses"] == 1
+    assert len(result["summary"]["errors"]) == 1
+    assert not ws.branch_events()[-1]["private_payload"]["recalled_event_ids"]

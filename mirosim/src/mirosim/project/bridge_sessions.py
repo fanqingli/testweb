@@ -197,7 +197,7 @@ def run_panel_session(
     # 续跑兼容：跳过本分支本场次已写入的 panel_response，但若中断期间方案版本已变更则拒绝混拼
     existing_panel_by_pid: dict[str, dict[str, Any]] = {}
     for ev in workspace.branch_events(branch_id):
-        if ev.get("session_id") == session_id and ev.get("event_type") == "panel_response":
+        if ev.get("session_id") == session_id and ev.get("event_type") in ("panel_response", "invalid_turn"):
             ev_ver = str(ev.get("proposal_version") or "")
             if ev_ver and ev_ver != str(proposal["version"]):
                 raise ValueError(
@@ -209,6 +209,9 @@ def run_panel_session(
                 existing_panel_by_pid[aid] = ev
 
     recall = session_recall(workspace, branch_id, session_id)
+    if not existing_panel_by_pid and gateway.recorded_calls and not gateway.replay:
+        # 旧场次若只有失败录制，没有可还原的起点；沿用当时不含回忆的提示。
+        recall = {}
     for p in participants:
         pid = str(p["persona_id"])
         if pid in existing_panel_by_pid:
@@ -217,6 +220,8 @@ def run_panel_session(
                 attitudes.append(priv["private_attitude"])
             if priv.get("action_intent"):
                 actions[str(priv["action_intent"])] += 1
+            if priv.get("error"):
+                errors.append({"persona_id": pid, "error": priv["error"]})
             continue
         role = (roles_by_pid or {}).get(pid, "stakeholder")
         user_prompt = _panel_user_prompt(
@@ -245,6 +250,11 @@ def run_panel_session(
         parsed, err = _parse_panel_payload(res.text, spec, action_options)
         if parsed is None:
             errors.append({"persona_id": pid, "error": err or "解析失败"})
+            workspace.append_event(
+                branch_id=branch_id, session_id=session_id, stage_type="panel", round_num=1,
+                proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id,
+                source="model", event_type="invalid_turn", visibility="self", private_payload={"error": err},
+            )
             continue
 
         attitudes.append(parsed["attitude"])
