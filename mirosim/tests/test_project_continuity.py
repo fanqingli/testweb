@@ -130,6 +130,9 @@ def test_resume_after_invalid_first_panel_reply(project, monkeypatch):
         patch.setattr(SessionMockBackend, "complete", lambda *a, **kw: "{}")
         with pytest.raises(BudgetExceeded):
             execute_project_session(ws, **args, max_calls=1)
+    ws.fork_branch("after_failure")
+    with pytest.raises(ValueError, match="已继承祖先分支"):
+        execute_project_session(ws, **args, branch_id="after_failure")
     execute_project_session(ws, stage_type="panel", session_id="later", participant_ids=people)
     result = execute_project_session(ws, **args, max_calls=2)
     assert result["summary"]["valid_responses"] == 1
