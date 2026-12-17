@@ -26,6 +26,10 @@ def session_recall(ws: ProjectWorkspace, branch: str, session: str) -> dict[str,
     # 同一场的后续轮次和预算中断续跑沿用开场时的边界。
     end = next((i for i, e in enumerate(events)
                 if e["session_id"] == session and e["event_type"] in _START), len(events))
+    if end < len(events) and events[end]["event_type"] == "diffusion_step":
+        if "recalled_event_ids" not in (events[end].get("private_payload") or {}):
+            # 旧传播场续跑要命中原录制，不能用新提示重新生成已经落盘的传播路径。
+            return {}
     spec, actions = ws.attitude_spec, ws.action_options
     histories: dict[str, list[dict]] = {}
     sessions: dict[str, set[str]] = {}

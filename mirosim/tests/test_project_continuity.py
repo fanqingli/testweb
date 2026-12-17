@@ -3,6 +3,7 @@ import json
 import pytest
 
 from mirosim import ROOT
+from mirosim.core.gateway import BudgetExceeded
 from mirosim.engines.panel import load_personas
 from mirosim.project.continuity import session_recall
 from mirosim.project.report import project_report
@@ -86,3 +87,23 @@ def test_changed_choice_and_legacy_replay(project, monkeypatch):
     last = session_recall(ws, "main", "later")[a][-1]
     assert (last["当时内心态度"], last["行动意向"], last["当时想法"]) == ("C", "buy", "现在放心了")
     assert len(session_recall(ws, "main", "meet")[a]) == 1
+
+
+def test_legacy_diffusion_resume_keeps_recorded_path(project, monkeypatch):
+    ws, (a, b) = project
+    execute_project_session(ws, stage_type="panel", session_id="first", participant_ids=[a, b])
+    args = dict(stage_type="diffusion", session_id="spread", participant_ids=[a, b], steps=2, fanout=1)
+    with monkeypatch.context() as patch:
+        patch.setattr("mirosim.project.bridge_sessions.session_recall", lambda *_: {})
+        patch.setattr(SessionMockBackend, "complete", lambda *a, **kw: json.dumps({
+            "attitude": "A", "share": True, "share_text": "原始转述", "action_intent": "try",
+        }))
+        with pytest.raises(BudgetExceeded):
+            execute_project_session(ws, **args, max_calls=1)
+    events = ws.all_events()
+    for e in events:
+        if e["event_type"] == "diffusion_step":
+            del e["private_payload"]["recalled_event_ids"]
+    ws.events_path.write_text("".join(json.dumps(e) + "\n" for e in events))
+    result = execute_project_session(ws, **args, max_calls=2)
+    assert result["recorded_calls"] == result["summary"]["reached_count"] == 2
