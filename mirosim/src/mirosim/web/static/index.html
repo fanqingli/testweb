@@ -640,11 +640,12 @@ function renderPersonas(d) {
       <div class="card">
         <h3>个人态度与心理变化轨迹</h3>
         <table><thead><tr><th>轮/步</th><th>方案</th><th>公开态度 / 发言</th><th>内心态度 / 独白</th><th>行动</th></tr></thead><tbody>
-          ${active.steps.map(s => `<tr>
-            <td>${esc(s.round ?? "—")}</td>
+          ${active.steps.map(s => `<tr ${s.event_id ? `id="step-${esc(s.event_id)}"` : ""}>
+            <td>${esc(s.round ?? "—")}${s.event_id ? `<div class="muted">${esc(s.session_id)} · ${esc(s.event_id)}</div>` : ""}</td>
             <td>${esc(s.proposal_version || s.variant_id || "—")}</td>
             <td><b>${esc(s.public_attitude ?? "—")}</b><div>${esc(s.speech || "")}</div></td>
-            <td><b>${esc(s.private_attitude ?? s.to_stage ?? "—")}</b> ${s.surface_compliance ? `<span class="badge danger">表面服从</span>` : ""}<div>${esc(s.private_note || (s.from_stage ? `${s.from_stage} → ${s.to_stage}` : ""))}</div></td>
+            <td><b>${esc(s.private_attitude ?? s.to_stage ?? "—")}</b> ${s.surface_compliance ? `<span class="badge danger">表面服从</span>` : ""}<div>${esc(s.private_note || (s.from_stage ? `${s.from_stage} → ${s.to_stage}` : ""))}</div>
+              ${s.recalled_event_ids?.length ? `<div class="muted">场前回忆：${s.recalled_event_ids.map(id => `<a href="#step-${esc(id)}">${esc(id)}</a>`).join("、")}</div>` : ""}</td>
             <td>${esc(s.action_intent || "—")}</td>
           </tr>`).join("")}
         </tbody></table>

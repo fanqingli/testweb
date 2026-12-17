@@ -14,6 +14,7 @@ from mirosim.core.gateway import Gateway
 from mirosim.core.rng import u01
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.project.archive import prior_context
+from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.session_engine import (
     _attitude_format_json,
     _first_json_object,
@@ -126,7 +127,7 @@ def _parse_panel_payload(raw: str, spec: AttitudeSpec, action_options: list[str]
     quote = str(obj.get("quote") or "").strip()
     action = str(obj.get("action_intent") or "").strip()
     if action not in action_options:
-        action = action_options[0] if action_options else "wait"
+        action = None
     return {
         "private_thought": thought,
         "attitude": val,
@@ -151,7 +152,7 @@ def _parse_diffusion_payload(raw: str, spec: AttitudeSpec, action_options: list[
         share = False
     action = str(obj.get("action_intent") or "").strip()
     if action not in action_options:
-        action = action_options[0] if action_options else "wait"
+        action = None
     return {
         "private_thought": str(obj.get("private_thought") or "").strip(),
         "attitude": val,
@@ -190,13 +191,12 @@ def run_panel_session(
     sys_tpl = load_template(ROOT, "persona_system")
 
     attitudes: list[Any] = []
-    actions: Counter = Counter()
     errors: list[dict[str, Any]] = []
 
     # 续跑兼容：跳过本分支本场次已写入的 panel_response，但若中断期间方案版本已变更则拒绝混拼
     existing_panel_by_pid: dict[str, dict[str, Any]] = {}
     for ev in workspace.branch_events(branch_id):
-        if ev.get("session_id") == session_id and ev.get("event_type") == "panel_response":
+        if ev.get("session_id") == session_id and ev.get("event_type") in ("panel_response", "invalid_turn"):
             ev_ver = str(ev.get("proposal_version") or "")
             if ev_ver and ev_ver != str(proposal["version"]):
                 raise ValueError(
@@ -207,14 +207,18 @@ def run_panel_session(
             if aid:
                 existing_panel_by_pid[aid] = ev
 
+    recall = session_recall(workspace, branch_id, session_id)
+    if not existing_panel_by_pid and gateway.recorded_calls and not gateway.replay:
+        # 旧场次若只有失败录制，没有可还原的起点；沿用当时不含回忆的提示。
+        recall = {}
     for p in participants:
         pid = str(p["persona_id"])
         if pid in existing_panel_by_pid:
             priv = existing_panel_by_pid[pid].get("private_payload") or {}
             if priv.get("private_attitude") is not None:
                 attitudes.append(priv["private_attitude"])
-            if priv.get("action_intent"):
-                actions[str(priv["action_intent"])] += 1
+            if priv.get("error"):
+                errors.append({"persona_id": pid, "error": priv["error"]})
             continue
         role = (roles_by_pid or {}).get(pid, "stakeholder")
         user_prompt = _panel_user_prompt(
@@ -230,7 +234,8 @@ def run_panel_session(
         user_prompt += prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
-        res = gateway.call(
+        res, recalled_ids = call_participant(
+            gateway, recall.get(pid, []),
             system=sys_prompt,
             user=user_prompt,
             purpose="session_panel",
@@ -242,10 +247,14 @@ def run_panel_session(
         parsed, err = _parse_panel_payload(res.text, spec, action_options)
         if parsed is None:
             errors.append({"persona_id": pid, "error": err or "解析失败"})
+            workspace.append_event(
+                branch_id=branch_id, session_id=session_id, stage_type="panel", round_num=1,
+                proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id,
+                source="model", event_type="invalid_turn", visibility="self", private_payload={"error": err},
+            )
             continue
 
         attitudes.append(parsed["attitude"])
-        actions[parsed["action_intent"]] += 1
         workspace.append_event(
             branch_id=branch_id,
             session_id=session_id,
@@ -264,6 +273,7 @@ def run_panel_session(
             private_payload={
                 "quote": parsed["quote"],
                 "private_note": parsed["private_thought"],
+                "recalled_event_ids": recalled_ids,
                 "private_attitude": parsed["attitude"],
                 "action_intent": parsed["action_intent"],
                 "surface_compliance": False,
@@ -282,7 +292,7 @@ def run_panel_session(
         "valid_responses": len(attitudes),
         "errors": errors,
         "attitude_summary": spec.summarize(attitudes),
-        "action_distribution": dict(actions),
+        "action_distribution": outcome["action_outcome"]["action_distribution"],
         "outcome": outcome,
     }
     workspace.save_session_summary(session_id, summary)
@@ -370,6 +380,7 @@ def run_diffusion_session(
             dst_id = str(ev.get("addressed_to") or (ev.get("public_payload") or {}).get("to_persona_id") or "")
             existing_share_edges.add((r, aid, dst_id))
 
+    recall = session_recall(workspace, branch_id, session_id)
     for step in range(1, steps + 1):
         next_inbox: dict[str, list[dict[str, Any]]] = {}
         active_pids = [pid for pid in all_pids if pid in current_inbox]
@@ -394,7 +405,8 @@ def run_diffusion_session(
             user_prompt += prior_context(workspace, pid)
             sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
             member_id = _resolve_member(pid, gateway, model_assignments)
-            res = gateway.call(
+            res, recalled_ids = call_participant(
+                gateway, recall.get(pid, []),
                 system=sys_prompt,
                 user=user_prompt,
                 purpose="session_diffusion",
@@ -435,6 +447,7 @@ def run_diffusion_session(
                     },
                     private_payload={
                         "private_note": parsed["private_thought"],
+                        "recalled_event_ids": recalled_ids,
                         "private_attitude": parsed["attitude"],
                         "action_intent": parsed["action_intent"],
                         "mindshare_stage": parsed["mindshare_stage"],
