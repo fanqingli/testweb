@@ -109,11 +109,13 @@ def test_person_vs_model_vs_aggregate(project, monkeypatch):
     ({"private_attitude": "A"}, None, "A"),
     ({"private_attitude": "A", "public_attitude": "invalid"}, None, "A"),
     ({"public_attitude": "B"}, "B", None),
+    ({"public_attitude": "B", "speech_act": "pass", "speech": "我暂不表态"}, None, None),
+    ({"public_attitude": "A", "speech_act": "pass", "private_attitude": "B"}, None, "B"),
 ])
 def test_partial_reply_only_affects_its_layer(project, monkeypatch, fields, public, private):
     ws, people, _, out = project
     monkeypatch.setattr(SessionMockBackend, "complete", lambda *a, **k: json.dumps({
-        **fields, "speech": "还要再看看", "action_intent": "watch",
+        "speech": "还要再看看", **fields, "action_intent": "watch",
     }))
     report = run_stability(ws, variant="修订", out=out, orders=1)
     turn = report["pairs"][0]["A"][people[0]]

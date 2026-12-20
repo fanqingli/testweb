@@ -148,14 +148,16 @@ def _validate_participant_payload(
         speech_act = "statement"
 
     speech = str(obj.get("speech") or "").strip()
-    if independent_layers and not speech:
-        pub_val = None
+    if independent_layers and not isinstance(obj.get("speech"), str):
+        speech = ""
     truncated = False
     if len(speech) > max_chars:
         speech = speech[:max_chars]
         truncated = True
     if not speech and speech_act != "pass":
         speech_act = "pass"
+    if independent_layers and speech_act == "pass":
+        pub_val = None
 
     reply_to = obj.get("reply_to")
     if reply_to is not None:
