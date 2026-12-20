@@ -106,6 +106,7 @@ def _validate_participant_payload(
     spoke_this_round: bool,
     action_options: list[str],
     max_chars: int = 400,
+    independent_layers: bool = False,
 ) -> tuple[dict[str, Any] | None, str | None]:
     obj = _parse_reply(raw_text)
     if obj is None:
@@ -113,7 +114,7 @@ def _validate_participant_payload(
 
     priv_raw = obj.get("private_attitude", obj.get("private_stance"))
     priv_val, err = spec.validate(priv_raw)
-    if err:
+    if err and not independent_layers:
         return None, f"private_attitude 校验失败：{err}"
 
     priv_note = str(obj.get("private_note") or "").strip()
@@ -137,9 +138,9 @@ def _validate_participant_payload(
     if not spoke_this_round:
         return result, None
 
-    pub_raw = obj.get("public_attitude", obj.get("public_stance", priv_val))
+    pub_raw = obj.get("public_attitude", obj.get("public_stance", None if independent_layers else priv_val))
     pub_val, err = spec.validate(pub_raw)
-    if err:
+    if err and not independent_layers:
         return None, f"public_attitude 校验失败：{err}"
 
     speech_act = str(obj.get("speech_act") or "statement").strip()
@@ -147,6 +148,8 @@ def _validate_participant_payload(
         speech_act = "statement"
 
     speech = str(obj.get("speech") or "").strip()
+    if independent_layers and not speech:
+        pub_val = None
     truncated = False
     if len(speech) > max_chars:
         speech = speech[:max_chars]
@@ -176,7 +179,7 @@ def _validate_participant_payload(
         "addressed_to": addressed_to,
         "condition": condition,
         "proposed_amendment": amendment,
-        "surface_compliance": spec.is_different(pub_val, priv_val),
+        "surface_compliance": pub_val is not None and priv_val is not None and spec.is_different(pub_val, priv_val),
     })
     return result, None
 
@@ -572,6 +575,7 @@ def run_discussion_round(
             spoke_this_round=spoke,
             action_options=action_options,
             max_chars=max_chars,
+            independent_layers=speaker_order is not None,
         )
         if parsed is None:
             ev = workspace.append_event(

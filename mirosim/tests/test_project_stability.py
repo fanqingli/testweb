@@ -105,6 +105,22 @@ def test_person_vs_model_vs_aggregate(project, monkeypatch):
     assert findings["action", "skip"]["overall"]["verdict"] == "flat"
 
 
+@pytest.mark.parametrize("fields, public, private", [
+    ({"private_attitude": "A"}, None, "A"),
+    ({"private_attitude": "A", "public_attitude": "invalid"}, None, "A"),
+    ({"public_attitude": "B"}, "B", None),
+])
+def test_partial_reply_only_affects_its_layer(project, monkeypatch, fields, public, private):
+    ws, people, _, out = project
+    monkeypatch.setattr(SessionMockBackend, "complete", lambda *a, **k: json.dumps({
+        **fields, "speech": "还要再看看", "action_intent": "watch",
+    }))
+    report = run_stability(ws, variant="修订", out=out, orders=1)
+    turn = report["pairs"][0]["A"][people[0]]
+    assert (turn["public"], turn["private"], turn["action"]) == (public, private, "watch")
+    assert rows(out / "1_A.jsonl")[3]["public_payload"]["public_attitude"] == public
+
+
 @pytest.mark.parametrize("values, verdict", [
     ([4, 2, 3], "reversal"), ([4, 4, None], "insufficient"),
     ([4, 4, 3], "insufficient"), ([4, 4, 5], "stable_up"),
