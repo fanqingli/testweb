@@ -18,6 +18,7 @@ from mirosim.persona.behavior import hard_params
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
 from mirosim.project.archive import prior_context
+from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.workspace import (
     ProjectWorkspace,
     VALID_RESOLUTIONS,
@@ -473,6 +474,7 @@ def run_discussion_round(
     )
 
     turn_tpl = load_template(ROOT, "session_discussion_turn")
+    recall = session_recall(workspace, branch_id, session_id)
     stage_label = {
         "discussion": "同场讨论",
         "breakout": "分组讨论",
@@ -534,7 +536,8 @@ def run_discussion_round(
         user_prompt += prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
-        res = gateway.call(
+        res, recalled_ids = call_participant(
+            gateway, recall.get(pid, []),
             system=sys_prompt,
             user=user_prompt,
             purpose=f"session_{stage_type}",
@@ -595,6 +598,7 @@ def run_discussion_round(
                 private_payload={
                     "private_attitude": parsed["private_attitude"],
                     "private_note": parsed["private_note"],
+                    "recalled_event_ids": recalled_ids,
                     "emotion_tension": parsed["emotion_tension"],
                     "surface_compliance": parsed["surface_compliance"],
                     "action_intent": parsed["action_intent"],
@@ -631,6 +635,7 @@ def run_discussion_round(
                 private_payload={
                     "private_attitude": parsed["private_attitude"],
                     "private_note": parsed["private_note"],
+                    "recalled_event_ids": recalled_ids,
                     "emotion_tension": parsed["emotion_tension"],
                     "surface_compliance": False,
                     "action_intent": parsed["action_intent"],
