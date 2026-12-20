@@ -478,7 +478,7 @@ def execute_project_session(
             str(ev.get("branch_id") or "")
             for ev in ws.branch_events(branch_id)
             if ev.get("session_id") == sid
-            and ev.get("event_type") in ("panel_response", "diffusion_step", "share_edge")
+            and ev.get("event_type") in ("panel_response", "diffusion_step", "share_edge", "invalid_turn")
             and str(ev.get("branch_id") or "") not in ("", branch_id)
         })
         if inherited_from:
