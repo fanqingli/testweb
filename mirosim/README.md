@@ -61,7 +61,7 @@ python -m mirosim.cli project stability --dir runs/brand --out runs/brand-check 
 
 - `stability.json` 中 `pairs` 按顺序逐人列出 A/B 三层选择。用序号、侧别和 `event_id` 到如 `1_B.jsonl` 回查。输出目录含私密取值、事件和录制，仅限内部使用。
 - `findings` 按整体、模型成员和个人列出差值 **B − A**：枚举为选择该项的人数差，数值量表为均值差。公开层仅看有发言权者。某一侧沉默、回答无效或行动缺失，对应层的该组差值为空，不补零。
-- 完整配对中正负都有为 `reversal`；至少三种顺序且全正、全负或全零为 `stable_up`、`stable_down`、`flat`，其余为 `insufficient`。总数不变不代表无人改口。`opposite_model_groups` 只提示不同模型组方向相反，不区分人物构成与模型影响。
+- 已观察到的完整配对中正负都有为 `reversal`，即使其他顺序存在缺失；至少三种顺序且无缺失、全正、全负或全零分别为 `stable_up`、`stable_down`、`flat`，其余为 `insufficient`。总数不变不代表无人改口。`opposite_model_groups` 只提示不同模型组方向相反，不区分人物构成与模型影响。
 
 真实后端须显式加 `--backend openai --max-calls N`，N 至少为 `2 × 实际顺序数 × 有效参会人数`，串行且不重试。人物库有模型分配文件则必须覆盖有效参会人，否则使用单模型 `tier-economy`。中断后保留部分录制，重跑须另选新目录并重新计费。模型服务不一定支持固定种子，结果只是本次顺序敏感性检查，不是因果证明或现实预测。
 

@@ -134,16 +134,16 @@ def _contrast(pairs, ids, layer, option):
         else:
             deltas.append(b.count(option) - a.count(option))
     verdict = "insufficient"
-    if deltas and None not in deltas:
-        if min(deltas) < 0 < max(deltas):
-            verdict = "reversal"
-        elif len(deltas) >= 3:
-            if min(deltas) > 0:
-                verdict = "stable_up"
-            elif max(deltas) < 0:
-                verdict = "stable_down"
-            elif not any(deltas):
-                verdict = "flat"
+    observed = [d for d in deltas if d is not None]
+    if observed and min(observed) < 0 < max(observed):
+        verdict = "reversal"
+    elif len(observed) == len(deltas) >= 3:
+        if min(observed) > 0:
+            verdict = "stable_up"
+        elif max(observed) < 0:
+            verdict = "stable_down"
+        elif not any(observed):
+            verdict = "flat"
     return {"n": len(ids), "deltas": deltas, "verdict": verdict}
 
 

@@ -122,7 +122,7 @@ def test_partial_reply_only_affects_its_layer(project, monkeypatch, fields, publ
 
 
 @pytest.mark.parametrize("values, verdict", [
-    ([4, 2, 3], "reversal"), ([4, 4, None], "insufficient"),
+    ([4, 2, 3], "reversal"), ([4, 2, None], "reversal"), ([4, 4, None], "insufficient"),
     ([4, 4, 3], "insufficient"), ([4, 4, 5], "stable_up"),
 ])
 def test_numeric_deltas(values, verdict):
