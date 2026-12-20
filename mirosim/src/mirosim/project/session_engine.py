@@ -300,6 +300,14 @@ def _build_turn_order_and_speakers(
     return [x[3] for x in scored], speakers
 
 
+def eligible_speakers(workspace, participants, roles_by_pid) -> list[str]:
+    roles = workspace.config.get("roles") or {}
+    return [
+        p["persona_id"] for p in participants
+        if roles.get(roles_by_pid.get(p["persona_id"], "stakeholder"), {}).get("can_speak", True)
+    ]
+
+
 def run_discussion_round(
     workspace: ProjectWorkspace,
     *,
@@ -324,6 +332,7 @@ def run_discussion_round(
     seed: int = 42,
     max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
+    speaker_order: list[str] | None = None,
 ) -> dict[str, Any]:
     """执行单轮顺序交互讨论（discussion / breakout / caucus 通用内核）。"""
     if moderator_mode not in VALID_MODERATOR_MODES:
@@ -343,6 +352,12 @@ def run_discussion_round(
     )
     if style_override:
         moderator_style = style_override
+    if speaker_order is not None:
+        if moderator_mode != "scripted":
+            raise ValueError("指定顺序仅支持固定主持词")
+        eligible = set(eligible_speakers(workspace, active_participants, roles_by_pid or {}))
+        if set(speaker_order) != eligible or len(speaker_order) != len(eligible):
+            raise ValueError("指定顺序须恰好覆盖全部有发言权的参会者")
 
     spec = workspace.attitude_spec
     action_options = workspace.action_options
@@ -461,17 +476,22 @@ def run_discussion_round(
         )
 
     # 2. 确定轮内顺序与公开发言名单
-    ordered, speakers = _build_turn_order_and_speakers(
-        active_participants,
-        behavior_cfg=behavior_cfg,
-        seed=seed,
-        session_id=session_id,
-        round_num=round_num,
-        call_on_ids=call_on_ids,
-        chair_id=chair_id,
-        roles_by_pid=roles_by_pid,
-        role_defs=workspace.config.get("roles") or {},
-    )
+    if speaker_order is not None:
+        speakers = set(speaker_order)
+        rank = {pid: i for i, pid in enumerate(speaker_order)}
+        ordered = sorted(active_participants, key=lambda p: rank.get(p["persona_id"], len(rank)))
+    else:
+        ordered, speakers = _build_turn_order_and_speakers(
+            active_participants,
+            behavior_cfg=behavior_cfg,
+            seed=seed,
+            session_id=session_id,
+            round_num=round_num,
+            call_on_ids=call_on_ids,
+            chair_id=chair_id,
+            roles_by_pid=roles_by_pid,
+            role_defs=workspace.config.get("roles") or {},
+        )
 
     turn_tpl = load_template(ROOT, "session_discussion_turn")
     recall = session_recall(workspace, branch_id, session_id)
