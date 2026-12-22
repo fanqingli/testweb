@@ -67,7 +67,7 @@ python -m mirosim.cli project stability --dir runs/brand --out runs/brand-check 
 
 ## 数据来源与人物卡版本
 
-每条回答记录 `model_id`、`persona_version` 和 `persona_hash`（人物卡内容哈希前 16 位）。总览、审计报告的“数据来源”分别统计 Mock、真实模型和未标明来源的回答条数；三类混在一起，或同一人物前后用了不同版本的人物卡时，会醒目提示。旧记录没有这些字段，列为“未标明来源”，不推定。
+每条回答记录 `model_id`、`persona_version` 和 `persona_hash`（人物卡内容哈希前 16 位）。总览、审计报告的“数据来源”分别统计人物回答和 AI 主持人中 Mock、真实模型和未标明来源的条数；三类混在一起，或同一人物前后用了不同版本的人物卡时，会醒目提示。旧记录没有这些字段，列为“未标明来源”，不推定。
 
 ## 人物结项、继承和补库
 

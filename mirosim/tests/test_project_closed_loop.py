@@ -272,3 +272,12 @@ def test_answers_record_model_and_persona_card(tmp_path):
                     "mixed_sources": True, "changed_personas": ["p_00"]}
     report = project_report(ws)
     assert "来源不一致" in report and "人物卡中途改过：p_00" in report
+
+
+def test_ai_moderator_counts_as_model_source(tmp_path):
+    ws = _ws(tmp_path)
+    mod = Backend(prompt="请发言", call_on=None, focus_tension="x", proposed_compromise=None, recommend_decision=False)
+    mod.model_id = "mod-model"
+    run_discussion_round(ws, session_id="s", round_num=1, participants=PEOPLE[:1], moderator_mode="ai_moderator",
+                         gateway=_gw(tmp_path, Backend()), moderator_gateway=Gateway(mod, tmp_path / "m.jsonl"))
+    assert compute_three_layer_outcome(ws)["provenance"]["models"] == {"mod-model": 1, "scripted": 1}

@@ -31,8 +31,9 @@ def event_source(event: dict[str, Any]) -> str:
 
 
 def provenance(events: list[dict[str, Any]]) -> dict[str, Any]:
-    """汇总来源；旧记录没有标记时列为 unknown，不推定。"""
-    answers = [e for e in events if e["event_type"] in _ANSWERS]
+    """汇总人物回答和 AI 主持人的来源；旧记录没有标记时列为 unknown，不推定。"""
+    answers = [e for e in events if e["event_type"] in _ANSWERS
+               or (e["event_type"] == "moderator" and e["source"] == "model")]
     sources = Counter(event_source(e) for e in answers)
     cards: dict[str, set[str]] = {}
     for e in answers:

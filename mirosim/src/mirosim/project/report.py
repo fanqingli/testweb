@@ -59,7 +59,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         f"人数：{roster.get('invited_n', '未知')}。",
         *[f"- {_text(w['message'])}" for w in audit.get("warnings", [])],
         "", "## 数据来源", "",
-        f"本分支全部回答：{sources or '暂无'}。" + (f"模型：{_summary(prov['models'])}。" if prov["models"] else ""),
+        f"本分支人物回答和 AI 主持人：{sources or '暂无'}。" + (f"模型：{_summary(prov['models'])}。" if prov["models"] else ""),
         *(["- **来源不一致：Mock、真实模型或未标明来源的回答混在一起，下方汇总不能当作同一次推演解读。**"]
           if prov["mixed_sources"] else []),
         *([f"- **人物卡中途改过：{_text('、'.join(prov['changed_personas']))}，前后回答不是同一版人物。**"]
