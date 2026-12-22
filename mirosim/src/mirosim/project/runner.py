@@ -20,6 +20,7 @@ from mirosim.project.bridge_sessions import (
 )
 from mirosim.project.session_engine import (
     VALID_MODERATOR_MODES,
+    _resolve_active_participants,
     run_breakout_session,
     run_caucus_session,
     run_discussion_session,
@@ -428,6 +429,20 @@ def execute_project_session(
     participants, roles_by_pid, model_assignments, library_by_pid = load_project_participants(
         ws, personas_dir=personas_dir, participant_ids=participant_ids
     )
+    if replay and not (session_id and session_id.strip()):
+        raise ValueError("回放模式（--replay）必须通过 --session-id 指定既有场次")
+
+    sid = session_id.strip() if session_id and session_id.strip() else _next_session_id(ws, stage_type)
+
+    # 点名参会的场次只处理离场，不把临时加入项目的人拉进来；同场讨论沿用逐轮加人。
+    named_only = bool(participant_ids) and stage_type != "discussion"
+    participants, _, _ = _resolve_active_participants(
+        ws, branch_id, participants,
+        {p["persona_id"]: p for p in participants} if named_only else library_by_pid,
+        before_session=sid if stage_type in ("panel", "diffusion") else None,
+    )
+    if not participants:
+        raise ValueError("参会人数至少为 1（名单为空或已全部离场）")
     estimate = estimate_session_calls(
         stage_type=stage_type,
         participant_count=len(participants),
@@ -437,10 +452,6 @@ def execute_project_session(
         steps=steps,
         fanout=fanout,
     )
-    if replay and not (session_id and session_id.strip()):
-        raise ValueError("回放模式（--replay）必须通过 --session-id 指定既有场次")
-
-    sid = session_id.strip() if session_id and session_id.strip() else _next_session_id(ws, stage_type)
 
     if dry_run:
         return {

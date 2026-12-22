@@ -13,6 +13,7 @@ TEMPLATES = {
         "resolution": "individual_choice",
         "attitude_spec": {"kind": "choice_among_options", "options": ["A", "B", "C", "均不选"]},
         "action_options": ["buy", "try", "watch", "skip"],
+        "say_do_rule": {"attitudes": ["A", "B", "C"], "gap_actions": ["watch", "skip"]},
         "stages": ["panel", "breakout", "decision"],
     },
     "crisis": {
@@ -21,6 +22,7 @@ TEMPLATES = {
         "resolution": "individual_choice",
         "attitude_spec": {"kind": "likert_scale", "min": 1, "max": 5, "unit": "信任度"},
         "action_options": ["verify", "share", "watch", "avoid"],
+        "say_do_rule": {"attitude_min": 4, "gap_actions": ["avoid"]},
         "stages": ["panel", "diffusion", "inject", "diffusion", "panel"],
     },
 }

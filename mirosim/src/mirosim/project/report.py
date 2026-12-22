@@ -6,7 +6,7 @@ import re
 from collections import Counter, defaultdict
 
 from mirosim import NOTICE
-from mirosim.project.session_engine import compute_three_layer_outcome
+from mirosim.project.session_engine import compute_three_layer_outcome, is_open_speech
 from mirosim.project.workspace import ProjectWorkspace
 
 
@@ -35,7 +35,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         if e["event_type"] == "decision" and e["visibility"] == "public":
             decisions.append(f"- {_text(e['event_id'])} · {_text(e['proposal_version'])}："
                              f"{_summary(payload.get('resolution'))}")
-        if e["event_type"] != "speech" or e["visibility"] != "public" or not payload.get("speech"):
+        if not is_open_speech(e) or not payload.get("speech"):
             continue
         pid = e["actor_id"]
         groups[e["session_id"], e["round"], e["proposal_version"]][payload.get("speech_act")] += 1
@@ -64,8 +64,9 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         f"- 内心（{coverage['private_n']} 人）：{_summary(private['private_attitude'])}；"
         f"首末态度变化 {len(private['attitude_shifts'])} 人。",
         f"- 行动（{coverage['action_n']} 人）：{_summary(action['action_distribution'])}；"
-        f"知行背离 {action['say_do_gap_count']} / {coverage['paired_n']} 人。",
-        f"- 表面服从（按全场公开发言计）：{private['surface_compliance_count']} / "
+        + ("知行背离：未设判断口径。" if action["say_do_gap_count"] is None
+           else f"知行背离 {action['say_do_gap_count']} / {coverage['paired_n']} 人。"),
+        f"- 表面服从（按当众发言计）：{private['surface_compliance_count']} / "
         f"{private['speech_count']} 条。", "",
         "## 已记录的决定（按原场次口径）", "", *(decisions or ["尚未形成决定。"]),
         "", "## 公开冲突演化", "", "| 场次 | 轮 | 版本 | 反驳或施压 / 发言 |",
