@@ -112,6 +112,14 @@ def test_panel_and_diffusion_get_public_news_without_departed(tmp_path, template
     assert "p_00" not in {e["actor_id"] for e in ws.branch_events()}
 
 
+def test_rejoin_keeps_resolved_order_for_first_receiver(tmp_path):
+    ws = _ws(tmp_path)
+    for kind, pid in [("remove_participant", "p_00"), ("add_participant", "p_00"), ("add_participant", "p_01")]:
+        ws.inject_intervention("main", kind=kind, content=pid)
+    out = run_diffusion_session(ws, session_id="x", participants=PEOPLE[:2], gateway=_gw(tmp_path, Backend()))
+    assert out["seed_persona_ids"] == ["p_00"]
+
+
 def test_resumed_panel_keeps_opening_roster_and_news(tmp_path):
     ws = _ws(tmp_path)
     ws.append_event(branch_id="main", session_id="x", stage_type="panel", round_num=1, proposal_version="v0",

@@ -162,13 +162,14 @@ def _parse_diffusion_payload(raw: str, spec: AttitudeSpec, action_options: list[
 
 
 def _present(ws: ProjectWorkspace, branch: str, session_id: str, people: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """去掉开场前已离场的人。"""
+    """去掉开场前已离场的人，保持传入顺序。"""
     active, _, _ = _resolve_active_participants(
         ws, branch, people, {p["persona_id"]: p for p in people}, before_session=session_id
     )
     if not active:
         raise ValueError("参会人数至少为 1（名单为空或已全部离场）")
-    return active
+    present = {p["persona_id"] for p in active}
+    return [p for p in people if p["persona_id"] in present]
 
 
 def run_panel_session(
