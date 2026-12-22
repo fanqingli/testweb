@@ -106,6 +106,7 @@ def _validate_participant_payload(
     spoke_this_round: bool,
     action_options: list[str],
     max_chars: int = 400,
+    independent_layers: bool = False,
 ) -> tuple[dict[str, Any] | None, str | None]:
     obj = _parse_reply(raw_text)
     if obj is None:
@@ -113,7 +114,7 @@ def _validate_participant_payload(
 
     priv_raw = obj.get("private_attitude", obj.get("private_stance"))
     priv_val, err = spec.validate(priv_raw)
-    if err:
+    if err and not independent_layers:
         return None, f"private_attitude 校验失败：{err}"
 
     priv_note = str(obj.get("private_note") or "").strip()
@@ -137,9 +138,9 @@ def _validate_participant_payload(
     if not spoke_this_round:
         return result, None
 
-    pub_raw = obj.get("public_attitude", obj.get("public_stance", priv_val))
+    pub_raw = obj.get("public_attitude", obj.get("public_stance", None if independent_layers else priv_val))
     pub_val, err = spec.validate(pub_raw)
-    if err:
+    if err and not independent_layers:
         return None, f"public_attitude 校验失败：{err}"
 
     speech_act = str(obj.get("speech_act") or "statement").strip()
@@ -147,12 +148,16 @@ def _validate_participant_payload(
         speech_act = "statement"
 
     speech = str(obj.get("speech") or "").strip()
+    if independent_layers and not isinstance(obj.get("speech"), str):
+        speech = ""
     truncated = False
     if len(speech) > max_chars:
         speech = speech[:max_chars]
         truncated = True
     if not speech and speech_act != "pass":
         speech_act = "pass"
+    if independent_layers and speech_act == "pass":
+        pub_val = None
 
     reply_to = obj.get("reply_to")
     if reply_to is not None:
@@ -176,7 +181,7 @@ def _validate_participant_payload(
         "addressed_to": addressed_to,
         "condition": condition,
         "proposed_amendment": amendment,
-        "surface_compliance": spec.is_different(pub_val, priv_val),
+        "surface_compliance": pub_val is not None and priv_val is not None and spec.is_different(pub_val, priv_val),
     })
     return result, None
 
@@ -300,6 +305,14 @@ def _build_turn_order_and_speakers(
     return [x[3] for x in scored], speakers
 
 
+def eligible_speakers(workspace, participants, roles_by_pid) -> list[str]:
+    roles = workspace.config.get("roles") or {}
+    return [
+        p["persona_id"] for p in participants
+        if roles.get(roles_by_pid.get(p["persona_id"], "stakeholder"), {}).get("can_speak", True)
+    ]
+
+
 def run_discussion_round(
     workspace: ProjectWorkspace,
     *,
@@ -324,6 +337,7 @@ def run_discussion_round(
     seed: int = 42,
     max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
+    speaker_order: list[str] | None = None,
 ) -> dict[str, Any]:
     """执行单轮顺序交互讨论（discussion / breakout / caucus 通用内核）。"""
     if moderator_mode not in VALID_MODERATOR_MODES:
@@ -343,6 +357,12 @@ def run_discussion_round(
     )
     if style_override:
         moderator_style = style_override
+    if speaker_order is not None:
+        if moderator_mode != "scripted":
+            raise ValueError("指定顺序仅支持固定主持词")
+        eligible = set(eligible_speakers(workspace, active_participants, roles_by_pid or {}))
+        if set(speaker_order) != eligible or len(speaker_order) != len(eligible):
+            raise ValueError("指定顺序须恰好覆盖全部有发言权的参会者")
 
     spec = workspace.attitude_spec
     action_options = workspace.action_options
@@ -461,17 +481,22 @@ def run_discussion_round(
         )
 
     # 2. 确定轮内顺序与公开发言名单
-    ordered, speakers = _build_turn_order_and_speakers(
-        active_participants,
-        behavior_cfg=behavior_cfg,
-        seed=seed,
-        session_id=session_id,
-        round_num=round_num,
-        call_on_ids=call_on_ids,
-        chair_id=chair_id,
-        roles_by_pid=roles_by_pid,
-        role_defs=workspace.config.get("roles") or {},
-    )
+    if speaker_order is not None:
+        speakers = set(speaker_order)
+        rank = {pid: i for i, pid in enumerate(speaker_order)}
+        ordered = sorted(active_participants, key=lambda p: rank.get(p["persona_id"], len(rank)))
+    else:
+        ordered, speakers = _build_turn_order_and_speakers(
+            active_participants,
+            behavior_cfg=behavior_cfg,
+            seed=seed,
+            session_id=session_id,
+            round_num=round_num,
+            call_on_ids=call_on_ids,
+            chair_id=chair_id,
+            roles_by_pid=roles_by_pid,
+            role_defs=workspace.config.get("roles") or {},
+        )
 
     turn_tpl = load_template(ROOT, "session_discussion_turn")
     recall = session_recall(workspace, branch_id, session_id)
@@ -552,6 +577,7 @@ def run_discussion_round(
             spoke_this_round=spoke,
             action_options=action_options,
             max_chars=max_chars,
+            independent_layers=speaker_order is not None,
         )
         if parsed is None:
             ev = workspace.append_event(

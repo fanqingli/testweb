@@ -39,6 +39,7 @@ from mirosim.project.fill import fill_gaps
 from mirosim.persona.tags import build_tag_index, update_manual_tags
 from mirosim.project.templates import TEMPLATES
 from mirosim.project.report import project_report
+from mirosim.project.stability import run_stability
 from mirosim.project.runner import (
     VALID_RUNNABLE_STAGES,
     execute_project_session,
@@ -278,6 +279,19 @@ def main(argv: list[str] | None = None) -> int:
     p_cmp.add_argument("--dir", required=True, type=Path)
     p_cmp.add_argument("--branch-a", required=True)
     p_cmp.add_argument("--branch-b", required=True)
+
+    p_stable = proj_sub.add_parser("stability", help="固定人员与模型，轮换发言顺序配对比较两案")
+    p_stable.add_argument("--dir", type=Path, required=True)
+    p_stable.add_argument("--branch", default="main")
+    p_stable.add_argument("--personas", type=Path)
+    p_stable.add_argument("--variant", required=True, help="B 案完整正文；A 案为所选分支当前正文")
+    p_stable.add_argument("--out", type=Path, required=True, help="项目外的新目录，含私密录制")
+    p_stable.add_argument("--orders", type=int, default=3)
+    p_stable.add_argument("--seed", type=int, default=42)
+    p_stable.add_argument("--backend", choices=["mock", "openai"], default="mock")
+    p_stable.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml")
+    p_stable.add_argument("--max-calls", type=int)
+    p_stable.add_argument("--dry-run", action="store_true")
 
     p_run = proj_sub.add_parser("run-session", help="运行项目场次（同场讨论/分组/私下沟通）或估算调用量")
     p_run.add_argument("--dir", required=True, type=Path)
@@ -649,6 +663,21 @@ def main(argv: list[str] | None = None) -> int:
                 print(json.dumps(out, ensure_ascii=False, indent=2))
                 return 0
 
+            if args.proj_cmd == "stability":
+                report = run_stability(
+                    ws, variant=args.variant, branch=args.branch, out=args.out, personas_dir=args.personas,
+                    orders=args.orders, seed=args.seed, backend=args.backend, models=args.models,
+                    max_calls=args.max_calls, dry_run=args.dry_run,
+                )
+                if not args.dry_run:
+                    if args.backend == "mock":
+                        print(MOCK_WARNING, file=sys.stderr)
+                    report.pop("pairs")
+                    for item in report["findings"]:
+                        item.pop("by_person")
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+                return 0
+
             if args.proj_cmd == "run-session":
                 if args.rounds < 1 or args.start_round < 1 or args.groups < 1 or args.steps < 1:
                     raise ValueError("--rounds、--start-round、--groups、--steps 必须至少为 1")
@@ -694,6 +723,9 @@ def main(argv: list[str] | None = None) -> int:
                     print(MOCK_WARNING, file=sys.stderr)
                 return 0
         except (BackendError, BudgetExceeded, Stopped) as e:
+            if args.proj_cmd == "stability":
+                print(f"配对中断：{e}\n不能解读未完成的实验。重新运行须使用新目录并重新计费。", file=sys.stderr)
+                return 1
             print(f"中断：{e}\n已完成的调用保留在场次录制里，原样重跑可从断点继续，不重复计费。", file=sys.stderr)
             return 1
         except (ValueError, OSError, KeyError, yaml.YAMLError) as e:

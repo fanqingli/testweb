@@ -1,0 +1,168 @@
+"""同一历史、名单和模型分配下，成对比较原案与修订案。"""
+from __future__ import annotations
+
+import json
+import shutil
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from mirosim import NOTICE, ROOT
+from mirosim.project.runner import _build_session_gateways, load_project_participants
+from mirosim.project.session_engine import (
+    _resolve_active_participants,
+    eligible_speakers,
+    run_discussion_round,
+)
+from mirosim.project.workspace import ProjectWorkspace
+
+
+def _write_rows(path, rows):
+    with path.open("w", encoding="utf-8") as file:
+        for row in rows:
+            file.write(json.dumps(row, ensure_ascii=False) + "\n")
+
+
+def _snapshot(ws, branch, root):
+    """只展开所选分支，保留原事件 ID；不复制兄弟分支、录制或场次结果。"""
+    base = ProjectWorkspace.init(root, project_id=ws.project_id, title=ws.title)
+    shutil.copyfile(ws.config_path, base.config_path)
+    for path, rows in ((base.events_path, ws.branch_events(branch)),
+                       (base.proposals_path, ws.proposals_for_branch(branch))):
+        _write_rows(path, (dict(row, branch_id="main") for row in rows))
+    prior = ws.root / "prior"
+    if prior.is_dir():
+        (root / "prior").mkdir()
+        for name in ("archive.json", "worlds.json", "memories.jsonl", "history.jsonl"):
+            shutil.copyfile(prior / name, root / "prior" / name)
+    return ProjectWorkspace.open(root)
+
+
+def run_stability(ws: ProjectWorkspace, *, variant: str, out: Path, branch: str = "main",
+                  personas_dir: Path | None = None, seed: int = 42, orders: int = 3,
+                  backend: str = "mock", models: Path = ROOT / "config/model_tiers.yaml",
+                  max_calls: int | None = None, dry_run: bool = False) -> dict:
+    if orders < 1:
+        raise ValueError("顺序数须为正数")
+    if ws.root.resolve() in (out.resolve(), *out.resolve().parents):
+        raise ValueError("请使用原项目之外的新输出目录")
+    people, roles, assignments, library = load_project_participants(
+        ws, personas_dir=personas_dir, strict_assignments=True,
+    )
+    with TemporaryDirectory() as tmp:
+        base = _snapshot(ws, branch, Path(tmp) / "base")
+        original = base.latest_proposal()
+        if not variant.strip() or variant.strip() == original["content"].strip():
+            raise ValueError("修订案不能为空或与原案相同")
+        active, _, _ = _resolve_active_participants(base, "main", people, library)
+        ids = [p["persona_id"] for p in active]
+        if not ids or len(set(ids)) != len(ids):
+            raise ValueError("有效参会人为空或重复")
+        if assignments and any(not assignments.get(pid) for pid in ids):
+            raise ValueError("模型分配未覆盖全部有效参会人")
+        speakers = eligible_speakers(base, active, roles)
+        rotations = [speakers[i:] + speakers[:i] for i in range(min(orders, len(speakers)))]
+        if len(rotations) > 1:
+            rotations[-1] = speakers[::-1]
+        if not rotations:
+            raise ValueError("无人有发言权，无法轮换顺序")
+        history = base.all_events()
+        version = f"trial_{original['version']}"
+        while any(p["version"] == version for p in base.all_proposals()):
+            version += "_new"
+        sid = "stability"
+        while any(e["session_id"] == sid for e in history):
+            sid += "_new"
+        calls = 2 * len(rotations) * len(ids)
+        plan = dict(notice=NOTICE, backend=backend, project=ws.project_id, branch=branch,
+                    source_seq=history[-1]["seq"] if history else 0, version=original["version"],
+                    seed=seed, session_id=sid, orders=rotations, estimated_calls=calls,
+                    members={pid: assignments.get(pid, "single") for pid in ids})
+        if dry_run:
+            return plan
+        if (backend != "mock" and max_calls is None) or (max_calls is not None and max_calls < calls):
+            raise ValueError(f"完整配对需要 --max-calls 至少 {calls}")
+        if out.exists():
+            raise ValueError("输出已存在，请使用新目录")
+        gateway, _, _, mapping = _build_session_gateways(
+            ws=base, recording_path=out / "recording.jsonl", backend=backend,
+            use_pool=bool(assignments), tier=None, moderator_tier=None, models_path=models,
+            model_assignments=assignments, participants=active, max_calls=calls, rpm=None, replay=False,
+        )
+        if backend == "openai":
+            for model in (gateway.backends or {"single": gateway.backend}).values():
+                model.max_retries = 0
+        out.mkdir(mode=0o700, parents=True)
+        pairs = []
+        for index, order in enumerate(rotations, 1):
+            pair = {}
+            for arm, content in (("A", original["content"]), ("B", variant)):
+                # 两侧使用相同的版本号、事件编号和主持词，分支名仅区分录制键。
+                label = f"{index}_{arm}"
+                trial = ProjectWorkspace.open(shutil.copytree(base.root, Path(tmp) / label))
+                trial.fork_branch(label)
+                trial.add_proposal(label, title=original["title"], content=content, version=version)
+                result = run_discussion_round(
+                    trial, branch_id=label, session_id=sid, round_num=1, participants=people,
+                    library_by_pid=library, roles_by_pid=roles, gateway=gateway,
+                    model_assignments=mapping, seed=seed, speaker_order=order,
+                )
+                _write_rows(out / f"{label}.jsonl", trial.branch_events(label)[len(history):])
+                pair[arm] = {e["actor_id"]: _values(e) for e in result["events"]
+                             if e["event_type"] in ("speech", "observer_update", "invalid_turn")}
+                shutil.rmtree(trial.root)
+            pairs.append(pair)
+        report = {**plan, "pairs": pairs, "findings": _findings(base, pairs, plan["members"], speakers)}
+        (out / "stability.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        return report
+
+
+def _values(event):
+    pub, priv = event["public_payload"], event["private_payload"]
+    return dict(event_id=event["event_id"], public=pub.get("public_attitude") if pub.get("speech") else None,
+                private=priv.get("private_attitude"), action=priv.get("action_intent"))
+
+
+def _contrast(pairs, ids, layer, option):
+    """只对相同人群作比较；单个缺失不能被当作没有选择。"""
+    deltas = []
+    for pair in pairs:
+        a, b = [[pair[arm][pid][layer] for pid in ids] for arm in "AB"]
+        if not ids or None in a or None in b:
+            deltas.append(None)
+        elif option is None:
+            deltas.append(round((sum(b) - sum(a)) / len(ids), 8))
+        else:
+            deltas.append(b.count(option) - a.count(option))
+    verdict = "insufficient"
+    observed = [d for d in deltas if d is not None]
+    if observed and min(observed) < 0 < max(observed):
+        verdict = "reversal"
+    elif len(observed) == len(deltas) >= 3:
+        if min(observed) > 0:
+            verdict = "stable_up"
+        elif max(observed) < 0:
+            verdict = "stable_down"
+        elif not any(observed):
+            verdict = "flat"
+    return {"n": len(ids), "deltas": deltas, "verdict": verdict}
+
+
+def _findings(ws, pairs, members, speakers):
+    attitudes = ws.attitude_spec.options or [None]
+    findings = []
+    for layer, options in (("public", attitudes), ("private", attitudes), ("action", ws.action_options)):
+        ids = speakers if layer == "public" else list(members)
+        for option in options:
+            by_model = {
+                m: _contrast(pairs, [pid for pid in ids if members[pid] == m], layer, option)
+                for m in sorted({members[pid] for pid in ids})
+            }
+            directions = {result["verdict"] for result in by_model.values()}
+            findings.append({
+                "layer": layer, "option": option,
+                "overall": _contrast(pairs, ids, layer, option),
+                "by_model": by_model,
+                "opposite_model_groups": {"stable_up", "stable_down"} <= directions,
+                "by_person": {pid: _contrast(pairs, [pid], layer, option) for pid in ids},
+            })
+    return findings

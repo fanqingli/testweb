@@ -204,6 +204,7 @@ def load_project_participants(
     *,
     personas_dir: Path | None = None,
     participant_ids: list[str] | None = None,
+    strict_assignments: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str], dict[str, dict[str, Any]]]:
     """解析项目参会人列表、角色映射、模型池分配及完整人物库索引。"""
     pdir = personas_dir
@@ -240,6 +241,10 @@ def load_project_participants(
     if assign_path.is_file():
         doc = json.loads(assign_path.read_text(encoding="utf-8"))
         raw = doc.get("assignments") if isinstance(doc, dict) else None
+        if strict_assignments and (
+            not isinstance(raw, dict) or not raw or any(not isinstance(v, str) or not v.strip() for v in raw.values())
+        ):
+            raise ValueError("模型分配文件为空或格式无效")
         if isinstance(raw, dict):
             model_assignments = {str(k): str(v) for k, v in raw.items()}
 
