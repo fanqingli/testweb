@@ -319,6 +319,9 @@ class ProjectWorkspace:
         model_member: str | None = None,
         reply_to: str | None = None,
         addressed_to: str | None = None,
+        model_id: str | None = None,
+        persona_version: int | None = None,
+        persona_hash: str | None = None,
     ) -> dict[str, Any]:
         if stage_type not in VALID_STAGE_TYPES:
             raise ValueError(f"不支持的环节类型：{stage_type}")
@@ -336,6 +339,9 @@ class ProjectWorkspace:
             "actor_id": actor_id,
             "actor_role": actor_role,
             "model_member": model_member,
+            "model_id": model_id,
+            "persona_version": persona_version,
+            "persona_hash": persona_hash,
             "source": source,
             "event_type": event_type,
             "visibility": visibility,

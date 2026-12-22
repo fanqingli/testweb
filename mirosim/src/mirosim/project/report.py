@@ -6,6 +6,7 @@ import re
 from collections import Counter, defaultdict
 
 from mirosim import NOTICE
+from mirosim.project.provenance import SOURCE_LABELS, event_source
 from mirosim.project.session_engine import compute_three_layer_outcome, is_open_speech
 from mirosim.project.workspace import ProjectWorkspace
 
@@ -24,6 +25,8 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
     private, action = result["private_outcome"], result["action_outcome"]
     version = result["proposal_version"]
     coverage = result["coverage"]
+    prov = result["provenance"]
+    sources = "、".join(f"{SOURCE_LABELS[k]} {n} 条" for k, n in prov["sources"].items())
     roster = ws.load_roster() or {}
     audit = roster.get("audit") or {}
     names = {m["persona_id"]: m.get("name") for m in roster.get("members", [])}
@@ -43,7 +46,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         evidence.append(
             f"- {_text(e['event_id'])} · {_text(e['session_id'])} 第 {e['round']} 轮 · "
             f"{_text(e['proposal_version'])} · {_text(names.get(pid) or pid)}（{_text(pid)}）"
-            f"：{_text(payload['speech'])}{flag}"
+            f" · {SOURCE_LABELS[event_source(e)]}：{_text(payload['speech'])}{flag}"
         )
 
     lines = [
@@ -55,6 +58,12 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         f"当前邀请名单（非历史快照，不作统计分母）：{_text(audit.get('sampling_basis_note') or '未标明抽样依据')} "
         f"人数：{roster.get('invited_n', '未知')}。",
         *[f"- {_text(w['message'])}" for w in audit.get("warnings", [])],
+        "", "## 数据来源", "",
+        f"本分支人物回答和 AI 主持人：{sources or '暂无'}。" + (f"模型：{_summary(prov['models'])}。" if prov["models"] else ""),
+        *(["- **来源不一致：Mock、真实模型或未标明来源的回答混在一起，下方汇总不能当作同一次推演解读。**"]
+          if prov["mixed_sources"] else []),
+        *([f"- **人物卡中途改过：{_text('、'.join(prov['changed_personas']))}，前后回答不是同一版人物。**"]
+          if prov["changed_personas"] else []),
         "", "## 方案版本", "",
         *[f"- {_text(p['version'])}：{_text(p['content'])}" for p in ws.proposals_for_branch(branch)],
         "", "## 三层结果", "",

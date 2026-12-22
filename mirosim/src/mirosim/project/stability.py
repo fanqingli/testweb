@@ -1,4 +1,4 @@
-"""同一历史、名单和模型分配下，成对比较原案与修订案。"""
+"""同一历史、名单和模型分配下，比较原案与修订案，并用原案重跑估计随机波动。"""
 from __future__ import annotations
 
 import json
@@ -7,6 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from mirosim import NOTICE, ROOT
+from mirosim.project.provenance import persona_ref
 from mirosim.project.runner import _build_session_gateways, load_project_participants
 from mirosim.project.session_engine import (
     _resolve_active_participants,
@@ -72,11 +73,12 @@ def run_stability(ws: ProjectWorkspace, *, variant: str, out: Path, branch: str 
         sid = "stability"
         while any(e["session_id"] == sid for e in history):
             sid += "_new"
-        calls = 2 * len(rotations) * len(ids)
+        calls = 3 * len(rotations) * len(ids)
         plan = dict(notice=NOTICE, backend=backend, project=ws.project_id, branch=branch,
                     source_seq=history[-1]["seq"] if history else 0, version=original["version"],
                     seed=seed, session_id=sid, orders=rotations, estimated_calls=calls,
-                    members={pid: assignments.get(pid, "single") for pid in ids})
+                    members={pid: assignments.get(pid, "single") for pid in ids},
+                    personas={p["persona_id"]: persona_ref(p) for p in active})
         if dry_run:
             return plan
         if (backend != "mock" and max_calls is None) or (max_calls is not None and max_calls < calls):
@@ -95,8 +97,9 @@ def run_stability(ws: ProjectWorkspace, *, variant: str, out: Path, branch: str 
         pairs = []
         for index, order in enumerate(rotations, 1):
             pair = {}
-            for arm, content in (("A", original["content"]), ("B", variant)):
-                # 两侧使用相同的版本号、事件编号和主持词，分支名仅区分录制键。
+            for arm, content in (("A", original["content"]), ("B", variant), ("C", original["content"])):
+                # C 与 A 提示词相同，只换调用种子，避免支持固定种子的模型原样重答。
+                # 各侧使用相同的版本号、事件编号和主持词，分支名仅区分录制键。
                 label = f"{index}_{arm}"
                 trial = ProjectWorkspace.open(shutil.copytree(base.root, Path(tmp) / label))
                 trial.fork_branch(label)
@@ -104,14 +107,16 @@ def run_stability(ws: ProjectWorkspace, *, variant: str, out: Path, branch: str 
                 result = run_discussion_round(
                     trial, branch_id=label, session_id=sid, round_num=1, participants=people,
                     library_by_pid=library, roles_by_pid=roles, gateway=gateway,
-                    model_assignments=mapping, seed=seed, speaker_order=order,
+                    model_assignments=mapping, seed=seed,
+                    call_seed=seed + 1 if arm == "C" else seed, speaker_order=order,
                 )
                 _write_rows(out / f"{label}.jsonl", trial.branch_events(label)[len(history):])
                 pair[arm] = {e["actor_id"]: _values(e) for e in result["events"]
                              if e["event_type"] in ("speech", "observer_update", "invalid_turn")}
                 shutil.rmtree(trial.root)
             pairs.append(pair)
-        report = {**plan, "pairs": pairs, "findings": _findings(base, pairs, plan["members"], speakers)}
+        models_used = {m: b.model_id for m, b in (gateway.backends or {"single": gateway.backend}).items()}
+        report = {**plan, "models": models_used, "pairs": pairs, "findings": _findings(base, pairs, plan["members"], speakers)}
         (out / "stability.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         return report
 
@@ -122,29 +127,44 @@ def _values(event):
                 private=priv.get("private_attitude"), action=priv.get("action_intent"))
 
 
-def _contrast(pairs, ids, layer, option):
-    """只对相同人群作比较；单个缺失不能被当作没有选择。"""
+def _deltas(pairs, ids, layer, option, arm):
+    """各顺序下 arm 减 A；单个缺失不能被当作没有选择。"""
     deltas = []
     for pair in pairs:
-        a, b = [[pair[arm][pid][layer] for pid in ids] for arm in "AB"]
+        a, b = [[pair[side][pid][layer] for pid in ids] for side in ("A", arm)]
         if not ids or None in a or None in b:
             deltas.append(None)
         elif option is None:
             deltas.append(round((sum(b) - sum(a)) / len(ids), 8))
         else:
             deltas.append(b.count(option) - a.count(option))
-    verdict = "insufficient"
-    observed = [d for d in deltas if d is not None]
-    if observed and min(observed) < 0 < max(observed):
-        verdict = "reversal"
-    elif len(observed) == len(deltas) >= 3:
-        if min(observed) > 0:
-            verdict = "stable_up"
-        elif max(observed) < 0:
-            verdict = "stable_down"
-        elif not any(observed):
-            verdict = "flat"
-    return {"n": len(ids), "deltas": deltas, "verdict": verdict}
+    return deltas
+
+
+def _contrast(pairs, ids, layer, options):
+    """逐个选项判定；差异须大过同一人群、同一层原案重跑出现的最大波动。"""
+    controls = {option: _deltas(pairs, ids, layer, option, "C") for option in options}
+    seen = [abs(d) for ds in controls.values() for d in ds if d is not None]
+    floor = max(seen, default=None)
+    results = {}
+    for option in options:
+        deltas = _deltas(pairs, ids, layer, option, "B")
+        observed = [d for d in deltas if d is not None]
+        verdict = "insufficient"
+        if observed and floor is not None and min(observed) < -floor and max(observed) > floor:
+            verdict = "reversal"
+        elif len(deltas) >= 3 and None not in deltas + controls[option]:
+            if not any(deltas):
+                verdict = "flat"
+            elif min(deltas) > floor:
+                verdict = "stable_up"
+            elif max(deltas) < -floor:
+                verdict = "stable_down"
+            elif max(map(abs, deltas)) <= floor:
+                verdict = "within_noise"
+        results[option] = {"n": len(ids), "deltas": deltas, "control_deltas": controls[option],
+                           "noise_floor": floor, "verdict": verdict}
+    return results
 
 
 def _findings(ws, pairs, members, speakers):
@@ -152,17 +172,17 @@ def _findings(ws, pairs, members, speakers):
     findings = []
     for layer, options in (("public", attitudes), ("private", attitudes), ("action", ws.action_options)):
         ids = speakers if layer == "public" else list(members)
+        overall = _contrast(pairs, ids, layer, options)
+        models = {m: _contrast(pairs, [pid for pid in ids if members[pid] == m], layer, options)
+                  for m in sorted({members[pid] for pid in ids})}
+        persons = {pid: _contrast(pairs, [pid], layer, options) for pid in ids}
         for option in options:
-            by_model = {
-                m: _contrast(pairs, [pid for pid in ids if members[pid] == m], layer, option)
-                for m in sorted({members[pid] for pid in ids})
-            }
-            directions = {result["verdict"] for result in by_model.values()}
+            by_model = {m: result[option] for m, result in models.items()}
             findings.append({
                 "layer": layer, "option": option,
-                "overall": _contrast(pairs, ids, layer, option),
+                "overall": overall[option],
                 "by_model": by_model,
-                "opposite_model_groups": {"stable_up", "stable_down"} <= directions,
-                "by_person": {pid: _contrast(pairs, [pid], layer, option) for pid in ids},
+                "opposite_model_groups": {"stable_up", "stable_down"} <= {r["verdict"] for r in by_model.values()},
+                "by_person": {pid: result[option] for pid, result in persons.items()},
             })
     return findings

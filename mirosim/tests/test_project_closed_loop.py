@@ -255,3 +255,40 @@ def test_template_stages_keep_information_end_to_end(tmp_path, monkeypatch, temp
             if stage in ("discussion", "breakout"):
                 last_talk = sid
     assert project_report(ws)
+
+
+def test_answers_record_model_and_persona_card(tmp_path):
+    ws = _ws(tmp_path)
+    run_panel_session(ws, session_id="x", participants=PEOPLE[:2], gateway=_gw(tmp_path, Backend()))
+    answers = [e for e in ws.branch_events() if e["event_type"] == "panel_response"]
+    assert {e["model_id"] for e in answers} == {"scripted"}
+    assert answers[0]["persona_version"] == PEOPLE[0]["version"] and len(answers[0]["persona_hash"]) == 16
+    changed = [dict(PEOPLE[0], version=PEOPLE[0]["version"] + 1, extra="改过")]
+    mock = Backend()
+    mock.model_id = "mock:m1"
+    run_panel_session(ws, session_id="y", participants=changed, gateway=Gateway(mock, tmp_path / "r2.jsonl"))
+    prov = compute_three_layer_outcome(ws)["provenance"]
+    assert prov == {"sources": {"real": 2, "mock": 1}, "models": {"scripted": 2, "mock:m1": 1},
+                    "mixed_sources": True, "changed_personas": ["p_00"]}
+    report = project_report(ws)
+    assert "来源不一致" in report and "人物卡中途改过：p_00" in report
+
+
+def test_ai_moderator_counts_as_model_source(tmp_path):
+    ws = _ws(tmp_path)
+    mod = Backend(prompt="请发言", call_on=None, focus_tension="x", proposed_compromise=None, recommend_decision=False)
+    mod.model_id = "mod-model"
+    run_discussion_round(ws, session_id="s", round_num=1, participants=PEOPLE[:1], moderator_mode="ai_moderator",
+                         gateway=_gw(tmp_path, Backend()), moderator_gateway=Gateway(mod, tmp_path / "m.jsonl"))
+    assert compute_three_layer_outcome(ws)["provenance"]["models"] == {"mod-model": 1, "scripted": 1}
+
+
+def test_moderator_fallback_is_not_counted_as_model_output(tmp_path):
+    ws = _ws(tmp_path)
+    mod = Backend(prompt="")
+    mod.model_id = "mod-model"
+    run_discussion_round(ws, session_id="s", round_num=1, participants=PEOPLE[:1], moderator_mode="ai_moderator",
+                         gateway=_gw(tmp_path, Backend()), moderator_gateway=Gateway(mod, tmp_path / "m.jsonl"))
+    event = next(e for e in ws.branch_events() if e["event_type"] == "moderator")
+    assert (event["source"], event["model_id"]) == ("scripted", "mod-model")
+    assert compute_three_layer_outcome(ws)["provenance"]["models"] == {"scripted": 1}
