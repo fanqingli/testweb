@@ -55,7 +55,7 @@ def _session_events(ws: ProjectWorkspace, branch_id: str, session_id: str | None
     return [
         e for e in ws.branch_events(branch_id)
         if e["session_id"] == session_id
-        or (e["stage_type"] == "breakout" and e["session_id"].startswith(f"{session_id}__"))
+        or (e["stage_type"] == "breakout" and e["session_id"].rpartition("__")[0] == session_id)
     ]
 
 
@@ -1031,6 +1031,8 @@ def run_breakout_session(
     behavior_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """分组讨论：各组使用独立 channel `group:<gid>`，组间发言严格不可见。"""
+    if any("__" in gid for gid in groups):
+        raise ValueError("小组编号不能包含 __")
     group_outcomes: dict[str, Any] = {}
     for gid, members in groups.items():
         channel = f"group:{gid}"

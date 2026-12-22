@@ -89,6 +89,16 @@ def test_breakout_reaches_briefing_vote_and_report_but_caucus_stays_private(tmp_
     assert compute_three_layer_outcome(ws, session_id="c")["coverage"]["public_n"] == 0
 
 
+def test_breakout_with_prefixed_id_is_not_counted_as_child(tmp_path):
+    ws = _ws(tmp_path)
+    gw = _gw(tmp_path, Backend())
+    run_breakout_session(ws, session_id="s__x", groups={"g1": PEOPLE[:3]}, gateway=gw, rounds=1)
+    assert compute_three_layer_outcome(ws, session_id="s")["coverage"]["public_n"] == 0
+    assert compute_three_layer_outcome(ws, session_id="s__x")["coverage"]["public_n"] > 0
+    with pytest.raises(ValueError, match="小组编号"):
+        run_breakout_session(ws, session_id="y", groups={"a__b": PEOPLE[:3]}, gateway=gw)
+
+
 @pytest.mark.parametrize("template", [None, *TEMPLATES])
 @pytest.mark.parametrize("run", [run_panel_session, run_diffusion_session])
 def test_panel_and_diffusion_get_public_news_without_departed(tmp_path, template, run):
