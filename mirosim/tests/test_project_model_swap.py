@@ -3,6 +3,7 @@ import random
 import shutil
 
 import pytest
+import yaml
 
 from mirosim import ROOT
 from mirosim.cli import main
@@ -85,6 +86,55 @@ def test_cli_dry_run_and_preflight(project, capsys):
         assert not out.exists()
     assert main(cmd + pick) == 0
     assert "answers" not in json.loads(capsys.readouterr().out)
+
+
+def test_uses_revised_proposal_after_last_intervention(project):
+    ws, _, out = project
+    ws.inject_intervention(branch_id="main", session_id="x", kind="news", content="突发消息甲")
+    ws.add_proposal("main", title="修订", content="修订后的正文乙")
+    report = run_model_swap(ws, out=out, members=MEMBERS)
+    assert all("修订后的正文乙" in c["request"]["user"] for c in rows(out / "recording.jsonl"))
+    assert {e["proposal_version"] for e in rows(out / "1_kimi.jsonl")} == {report["version"]}
+
+
+def test_source_session_named_model_swap_keeps_its_news(project):
+    ws, people, out = project
+    ws.inject_intervention(branch_id="main", session_id="model_swap", kind="news", content="突发消息甲")
+    report = run_model_swap(ws, out=out, members=MEMBERS)
+    assert set(report["answers"]["kimi"]) == set(people)
+    assert all("突发消息甲" in c["request"]["user"] for c in rows(out / "recording.jsonl"))
+
+
+@pytest.mark.parametrize("change", ["temperature", "model_id", "background"])
+def test_resume_rejects_changed_model_or_project_settings(project, tmp_path, monkeypatch, change):
+    ws, _, out = project
+    monkeypatch.setenv("DS_API_KEY", "x")
+    monkeypatch.setenv("OPENAI_API_KEY", "x")
+    sent = []
+
+    def fail(self, *args, **kwargs):
+        sent.append(1)
+        raise BackendError("断线")
+
+    monkeypatch.setattr("mirosim.core.openai_backend.OpenAICompatBackend.complete", fail)
+    models = tmp_path / "models.yaml"
+    cfg = yaml.safe_load((ROOT / "config/model_tiers.yaml").read_text())
+    models.write_text(yaml.safe_dump(cfg))
+    run = dict(out=out, members=MEMBERS, backend="openai", models=models, max_calls=99)
+    for _ in range(2):  # 设置不变时允许续跑
+        with pytest.raises(BackendError):
+            run_model_swap(ws, **run)
+    if change == "background":
+        project_cfg = yaml.safe_load(ws.config_path.read_text())
+        ws.config_path.write_text(yaml.safe_dump({**project_cfg, "background": "新背景"}))
+        ws = ProjectWorkspace.open(ws.root)
+    else:
+        tier = cfg["tiers"]["tier-kimi"]
+        (tier["params"] if change == "temperature" else tier["primary"])[change] = 0.1 if change == "temperature" else "k3"
+        models.write_text(yaml.safe_dump(cfg))
+    with pytest.raises(ValueError, match="设置不同"):
+        run_model_swap(ws, **run)
+    assert len(sent) == 2
 
 
 def _answers(pick, people=6, models=3, repeats=2):

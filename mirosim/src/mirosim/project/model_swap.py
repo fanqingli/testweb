@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import yaml
 
 from mirosim import NOTICE, ROOT
+from mirosim.core.manifest import sha_json
 from mirosim.project.bridge_sessions import run_panel_session
 from mirosim.project.provenance import persona_ref
 from mirosim.project.runner import _build_session_gateways, load_project_participants
@@ -60,21 +61,23 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
         calls = len(ids) * len(members) * repeats
         plan = dict(notice=NOTICE, backend=backend, project=ws.project_id, branch=branch,
                     source_seq=history[-1]["seq"] if history else 0, version=base.latest_proposal()["version"],
-                    seed=seed, repeats=repeats, members=members, estimated_calls=calls,
+                    config_hash=sha_json(ws.config), seed=seed, repeats=repeats, members=members, estimated_calls=calls,
                     personas={p["persona_id"]: persona_ref(p) for p in active})
         if dry_run:
             return plan
         if (backend != "mock" and max_calls is None) or (max_calls is not None and max_calls < calls):
             raise ValueError(f"完整实验需要 --max-calls 至少 {calls}")
         plan_path, report_path = out / "plan.json", out / "model_swap.json"
-        if out.exists() and (report_path.exists() or not plan_path.is_file()
-                             or json.loads(plan_path.read_text(encoding="utf-8")) != plan):
-            raise ValueError("输出目录已完成或与本次设置不同，请使用新目录")
         gateway, _, _, _ = _build_session_gateways(
             ws=base, recording_path=out / "recording.jsonl", backend=backend, use_pool=True, tier=None,
             moderator_tier=None, models_path=models, model_assignments={m: m for m in members},
             participants=[{"persona_id": m} for m in members], max_calls=calls, rpm=None, replay=False,
         )
+        plan["models"] = {m: b.model_id for m, b in gateway.backends.items()}
+        plan["model_params"] = gateway.params_by
+        if out.exists() and (report_path.exists() or not plan_path.is_file()
+                             or json.loads(plan_path.read_text(encoding="utf-8")) != plan):
+            raise ValueError("输出目录已完成或与本次设置不同，请使用新目录")
         if backend == "openai":
             for model in gateway.backends.values():
                 model.max_retries = 0
@@ -98,7 +101,7 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
                         "action": priv.get("action_intent"),
                     })
                 shutil.rmtree(trial.root)
-        report = {**plan, "models": {m: b.model_id for m, b in gateway.backends.items()}, "answers": answers,
+        report = {**plan, "answers": answers,
                   "findings": {layer: compare({m: {pid: [a[layer] for a in rows] for pid, rows in by_pid.items()}
                                                for m, by_pid in answers.items()}, seed=seed)
                                for layer in ("private", "action")}}
