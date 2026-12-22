@@ -62,12 +62,12 @@ def _round(ws, tmp_path, people, **reply):
 
 def test_adopted_amendments_keep_existing_terms(tmp_path):
     ws = _ws(tmp_path)
-    amendments = {1: "增加申诉。", 2: "条款一；条款二。\n【修订】增加申诉。\n试行半年。"}
+    amendments = {1: "增加申诉。", 2: "条款一；条款二。\n【修订，与前文冲突处以此为准】增加申诉。\n试行半年。"}
     run_discussion_round(ws, session_id="s", round_num=1, participants=PEOPLE[:3], auto_adopt_amendments=True,
                          gateway=_gw(tmp_path, Backend(proposed_amendment=amendments.get)),
                          speaker_order=_ids(PEOPLE[:3]))
     assert [p["content"] for p in ws.proposals_for_branch()] == [
-        "条款一；条款二。", "条款一；条款二。\n【修订】增加申诉。", amendments[2]]
+        "条款一；条款二。", "条款一；条款二。\n【修订，与前文冲突处以此为准】增加申诉。", amendments[2]]
 
 
 def test_breakout_reaches_briefing_vote_and_report_but_caucus_stays_private(tmp_path):

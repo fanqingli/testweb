@@ -707,7 +707,7 @@ def run_discussion_round(
                 workspace.add_proposal(
                     branch_id,
                     title=f"{workspace.title}（{name_by_pid[pid]} 修订）",
-                    content=amendment if current in amendment else f"{current}\n【修订】{amendment}",
+                    content=amendment if current in amendment else f"{current}\n【修订，与前文冲突处以此为准】{amendment}",
                     author_id=pid,
                     source="model",
                     diff_note=f"第 {round_num} 轮采纳 {name_by_pid[pid]} 提议",
