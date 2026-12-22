@@ -416,7 +416,7 @@ function renderOverview(d) {
       <div class="grid-3">
         <div class="card">
           <h3>公开层结果 <span class="badge accent">${esc(res.mode || "")}</span></h3>
-          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · ${decision ? `已记录决定 ${esc(decision.event_id)}` : "本版汇总"}：${esc(res.winner ?? res.decision ?? res.consensus_value ?? (res.choice_source ? choiceLabel : res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
+          <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · ${decision ? `已记录决定 ${esc(decision.event_id)}` : "本版汇总"}：${esc(res.tied ? `平票（${res.tied.join("、")}），需另行决定` : res.winner ?? res.decision ?? res.consensus_value ?? (res.choice_source ? choiceLabel : res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
           ${renderDistBars(pub.public_attitude)}
         </div>
         <div class="card">
@@ -426,7 +426,7 @@ function renderOverview(d) {
         </div>
         <div class="card">
           <h3>行动层结果 <span class="badge ok">行为</span></h3>
-          <div class="muted" style="margin-bottom:8px">知行背离率：${((act.say_do_gap_rate || 0) * 100).toFixed(1)}%（${act.say_do_gap_count || 0} 人）</div>
+          <div class="muted" style="margin-bottom:8px">知行背离率：${act.say_do_gap_rate == null ? "未设判断口径" : `${(act.say_do_gap_rate * 100).toFixed(1)}%（${act.say_do_gap_count || 0} 人）`}</div>
           ${act.individual_choices ? "当前版本购买选择（私下意向）" : ""}
           ${renderDistBars(act.individual_choices ?? act.action_distribution)}
           ${decision && res.choice_source ? `<h4>决定 ${esc(decision.event_id)} 时的购买选择（私下意向）</h4>

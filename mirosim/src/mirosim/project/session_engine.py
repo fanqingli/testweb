@@ -19,6 +19,7 @@ from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
 from mirosim.project.archive import prior_context
 from mirosim.project.continuity import call_participant, session_recall
+from mirosim.project.templates import TEMPLATES
 from mirosim.project.workspace import (
     ProjectWorkspace,
     VALID_RESOLUTIONS,
@@ -47,15 +48,68 @@ _PASSIVE_OR_NEGATIVE_ACTIONS = {"watch", "wait", "wait_deal", "workaround", "exi
 _POSITIVE_ATTITUDES = {"support"}
 
 
+def _session_events(ws: ProjectWorkspace, branch_id: str, session_id: str | None) -> list[dict[str, Any]]:
+    """取一场的事件；分组讨论的父场次包含各小组子场次。"""
+    if session_id is None:
+        return ws.branch_events(branch_id)
+    return [
+        e for e in ws.branch_events(branch_id)
+        if e["session_id"] == session_id
+        or (e["stage_type"] == "breakout" and e["session_id"].startswith(f"{session_id}__"))
+    ]
+
+
+def is_open_speech(ev: dict[str, Any]) -> bool:
+    """全场或小组内当众说的话；私下沟通不算。"""
+    vis = str(ev.get("visibility") or "")
+    return ev.get("event_type") == "speech" and (vis == "public" or vis.startswith("group:"))
+
+
+def _say_do_test(ws: ProjectWorkspace):
+    """返回判断“心里认可、行动没跟上”的函数；项目没有可用口径时返回 None。"""
+    cfg, spec = ws.config, ws.attitude_spec
+    rule = cfg.get("say_do_rule")
+    preset = TEMPLATES.get(cfg.get("template"), {})
+    if rule is None and all(cfg.get(k) == preset.get(k) for k in ("attitude_spec", "action_options")):
+        rule = preset.get("say_do_rule")
+    if rule is None:
+        rule = {"attitudes": sorted(_POSITIVE_ATTITUDES), "gap_actions": sorted(_PASSIVE_OR_NEGATIVE_ACTIONS)}
+        if not _POSITIVE_ATTITUDES & set(spec.options or []):
+            return None
+    if not isinstance(rule, dict) or not isinstance(rule.get("gap_actions"), list) or not (
+        isinstance(rule.get("attitudes"), list) or isinstance(rule.get("attitude_min"), (int, float))
+    ):
+        raise ValueError("say_do_rule 须包含 gap_actions 列表，以及 attitudes 列表或 attitude_min 数值")
+    gap_actions = set(rule["gap_actions"]) & set(ws.action_options)
+    if not gap_actions:
+        return None
+    if "attitudes" in rule:
+        liked = {str(x) for x in rule["attitudes"]}
+        return lambda attitude, action: str(attitude) in liked and action in gap_actions
+    if spec.is_discrete:
+        raise ValueError("attitude_min 只适用于数值态度")
+    return lambda attitude, action: attitude >= rule["attitude_min"] and action in gap_actions
+
+
 def _format_visible_transcript(
     events: list[dict[str, Any]],
     name_by_pid: dict[str, str],
     *,
     max_items: int = 16,
 ) -> str:
-    """仅格式化可见公开事件（绝不触碰 private_payload）。"""
+    """仅格式化可见公开事件（绝不触碰 private_payload）。
+
+    保留最近 max_items 条、最近两轮的全部发言，以及全部公开消息和纪要。
+    """
     lines: list[str] = []
-    for ev in events[-max_items:]:
+    last_round = max((int(e["round"]) for e in events if e.get("event_type") in ("speech", "moderator")), default=0)
+    for i, ev in enumerate(events):
+        pinned = ev.get("event_type") == "briefing" or (
+            ev.get("event_type") == "intervention" and (ev.get("public_payload") or {}).get("kind") == "news"
+        )
+        recent = ev.get("event_type") in ("speech", "moderator") and int(ev["round"]) >= last_round - 1
+        if i < len(events) - max_items and not pinned and not recent:
+            continue
         et = ev.get("event_type")
         pub = ev.get("public_payload") or {}
         if et == "speech":
@@ -208,19 +262,34 @@ def _validate_moderator_payload(raw_text: str) -> tuple[dict[str, Any] | None, s
     }, None
 
 
+def events_before_run(ws: ProjectWorkspace, branch_id: str, session_id: str) -> list[dict[str, Any]]:
+    """摸底或传播开始作答前的事件。"""
+    events = ws.branch_events(branch_id)
+    end = next((i for i, e in enumerate(events) if e["session_id"] == session_id
+                and e["event_type"] in ("panel_response", "diffusion_step", "invalid_turn")), len(events))
+    return events[:end]
+
+
 def _resolve_active_participants(
     workspace: ProjectWorkspace,
     branch_id: str,
     base_participants: list[dict[str, Any]],
     library_by_pid: dict[str, dict[str, Any]],
+    *,
+    before_session: str | None = None,
 ) -> tuple[list[dict[str, Any]], str | None, str | None]:
-    """读取中途干预（加人/离场/换主持风格/指定点名），返回当前有效参会人与最新主持覆写。"""
+    """读取中途干预（加人/离场/换主持风格/指定点名），返回当前有效参会人与最新主持覆写。
+
+    before_session 用于摸底和传播：续跑沿用该场开始时的名单。
+    """
     active = {p["persona_id"]: p for p in base_participants}
     order = [p["persona_id"] for p in base_participants]
     style_override: str | None = None
     call_on_override: str | None = None
 
-    for ev in workspace.branch_events(branch_id):
+    events = (workspace.branch_events(branch_id) if before_session is None
+              else events_before_run(workspace, branch_id, before_session))
+    for ev in events:
         if ev.get("event_type") != "intervention":
             continue
         pub = ev.get("public_payload") or {}
@@ -633,10 +702,12 @@ def run_discussion_round(
             round_events.append(ev)
 
             if auto_adopt_amendments and parsed.get("proposed_amendment"):
+                amendment = str(parsed["proposed_amendment"])
+                current = str(cur_prop.get("content") or "").strip()
                 workspace.add_proposal(
                     branch_id,
                     title=f"{workspace.title}（{name_by_pid[pid]} 修订）",
-                    content=str(parsed["proposed_amendment"]),
+                    content=amendment if current in amendment else f"{current}\n【修订】{amendment}",
                     author_id=pid,
                     source="model",
                     diff_note=f"第 {round_num} 轮采纳 {name_by_pid[pid]} 提议",
@@ -696,7 +767,7 @@ def compute_three_layer_outcome(
     spec = workspace.attitude_spec
     role_defs = workspace.config.get("roles") or {}
     latest_ver = workspace.latest_proposal(branch_id)["version"]
-    evs = workspace.branch_events(branch_id, session_id=session_id)
+    evs = _session_events(workspace, branch_id, session_id)
 
     first_priv: dict[str, Any] = {}
     last_priv: dict[str, Any] = {}
@@ -725,9 +796,9 @@ def compute_three_layer_outcome(
                 "diff_note": pub.get("diff_note", ""),
             })
         # 同场修订后，尚未重新表态的参会者仍是应答人，但旧回答不计入新版本。
-        is_public = et == "speech" and ev.get("visibility") == "public"
+        is_public = is_open_speech(ev)
         if pid and ev["session_id"] in current_sessions and (
-            is_public or (et in ("observer_update", "invalid_turn") and ev["stage_type"] == "discussion")
+            is_public or (et in ("observer_update", "invalid_turn") and ev["stage_type"] in ("discussion", "breakout"))
         ):
             public_roles[pid] = str(ev.get("actor_role") or "stakeholder")
         if ev.get("proposal_version") != latest_ver:
@@ -782,8 +853,10 @@ def compute_three_layer_outcome(
     individual_actions = res_mode == "individual_choice" and workspace.config.get("template") == "brand"
     if res_mode == "vote":
         counts = votable_summary if spec.is_discrete else {}
-        winner = max(counts.items(), key=lambda kv: (kv[1], kv[0]))[0] if counts else None
-        resolution_result["winner"] = winner
+        top = sorted(k for k, n in counts.items() if n == max(counts.values()))
+        resolution_result["winner"] = top[0] if len(top) == 1 else None
+        if len(top) > 1:
+            resolution_result["tied"] = top
         resolution_result["vote_counts"] = counts
     elif res_mode == "consensus":
         vals = list(votable_pub.values())
@@ -820,14 +893,12 @@ def compute_three_layer_outcome(
                 "distance": spec.distance(before, after),
             })
 
-    # 行动层：知行背离（心里支持但行动观望/规避/退出）
-    say_do_gap_n = 0
-    for pid, priv_val in last_priv.items():
-        act = last_act.get(pid)
-        if str(priv_val) in _POSITIVE_ATTITUDES and act in _PASSIVE_OR_NEGATIVE_ACTIONS:
-            say_do_gap_n += 1
-    paired_n = len(last_priv.keys() & last_act.keys())
-    say_do_gap_rate = round(say_do_gap_n / paired_n, 4) if paired_n else 0.0
+    # 行动层：知行背离（心里认可但行动没跟上），没有适用口径时为 None 而不是 0
+    paired = last_priv.keys() & last_act.keys()
+    paired_n = len(paired)
+    is_gap = _say_do_test(workspace)
+    say_do_gap_n = sum(is_gap(last_priv[pid], last_act[pid]) for pid in paired) if is_gap else None
+    say_do_gap_rate = None if say_do_gap_n is None else round(say_do_gap_n / paired_n, 4) if paired_n else 0.0
 
     conflict_n = speech_acts.get("challenge", 0) + speech_acts.get("pressure", 0)
     return {
@@ -996,6 +1067,7 @@ def run_breakout_session(
         "max_chars": max_chars,
         "groups": {gid: [p["persona_id"] for p in members] for gid, members in groups.items()},
         "group_outcomes": group_outcomes,
+        "outcome": compute_three_layer_outcome(workspace, branch_id=branch_id, session_id=session_id),
     }
     workspace.save_session_summary(session_id, summary)
     return summary
@@ -1050,6 +1122,30 @@ def run_caucus_session(
     return summary
 
 
+def _select_briefing_points(points: list[dict[str, Any]], limit: int) -> list[dict[str, Any]]:
+    """先给每人留最近一条；放不下时各种表态轮流入选，人少的表态先选，并兼顾各小组。"""
+    latest = {pt["actor_id"]: pt for pt in points}
+    chosen = list(latest.values())
+    if len(chosen) > limit:
+        pools: dict[str, list[dict[str, Any]]] = {}
+        for pt in chosen:
+            pools.setdefault(str(pt["public_attitude"]), []).append(pt)
+        order = sorted(pools.values(), key=len)
+        chosen, taken = [], Counter()
+        while len(chosen) < limit:
+            for pool in order:
+                if pool and len(chosen) < limit:
+                    pick = min(reversed(pool), key=lambda pt: taken[pt["session_id"]])
+                    pool.remove(pick)
+                    taken[pick["session_id"]] += 1
+                    chosen.append(pick)
+    else:
+        ids = {pt["event_id"] for pt in chosen}
+        spare = [pt for pt in points if pt["event_id"] not in ids]
+        chosen += spare[max(0, len(spare) - (limit - len(chosen))):]
+    return sorted(chosen, key=lambda pt: points.index(pt))
+
+
 def run_briefing_session(
     workspace: ProjectWorkspace,
     *,
@@ -1058,13 +1154,12 @@ def run_briefing_session(
     branch_id: str = "main",
     max_points: int = 6,
 ) -> dict[str, Any]:
-    """纪要回传：仅从源场次公开事件提炼纪要（严禁泄露 private_payload），供下一场引用。"""
-    visible = workspace.visible_public_events(
-        branch_id, channel="public", session_id=from_session_id
-    )
+    """纪要回传：仅从源场次当众发言提炼纪要（严禁泄露 private_payload），供下一场引用。"""
+    if max_points < 1:
+        raise ValueError("纪要条数至少为 1")
     points: list[dict[str, Any]] = []
-    for ev in visible:
-        if ev.get("event_type") != "speech":
+    for ev in _session_events(workspace, branch_id, from_session_id):
+        if not is_open_speech(ev):
             continue
         pub = ev.get("public_payload") or {}
         speech = str(pub.get("speech") or "").strip()
@@ -1073,15 +1168,21 @@ def run_briefing_session(
         points.append({
             "event_id": ev["event_id"],
             "actor_id": ev["actor_id"],
+            "session_id": ev["session_id"],
             "speech_act": pub.get("speech_act", "statement"),
             "public_attitude": pub.get("public_attitude"),
             "speech": speech,
         })
-    selected = points[:max_points]
+    selected = _select_briefing_points(points, max_points)
     lines = [
         f"- [{pt['event_id']}] {pt['actor_id']}（{pt['speech_act']}）：{pt['speech']}"
         for pt in selected
     ]
+    speakers = {pt["actor_id"]: pt["public_attitude"] for pt in points}
+    if len(speakers) > len(selected):
+        stances = Counter(str(v) if v is not None else "未表态" for v in speakers.values())
+        lines.insert(0, f"（共 {len(speakers)} 人发言，末次表态：" + "、".join(f"{k} {n} 人" for k, n in stances.items())
+                     + f"；以下为 {len(selected)} 人的最近发言）")
     summary_text = "\n".join(lines) if lines else "（源场次无公开发言）"
     ev = workspace.append_event(
         branch_id=branch_id,

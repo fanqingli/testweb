@@ -18,8 +18,10 @@ from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.session_engine import (
     _attitude_format_json,
     _parse_reply,
+    _resolve_active_participants,
     _resolve_member,
     compute_three_layer_outcome,
+    events_before_run,
 )
 from mirosim.project.workspace import ProjectWorkspace
 
@@ -35,13 +37,9 @@ VALID_MINDSHARE_STAGES = (
 VALID_ACTIVE_STAGES = VALID_MINDSHARE_STAGES[1:]
 
 
-def _crisis_news(ws: ProjectWorkspace, branch: str, session_id: str) -> str:
-    if ws.config.get("template") != "crisis":
-        return ""
+def _public_news(ws: ProjectWorkspace, branch: str, session_id: str) -> str:
     news = []
-    for event in ws.branch_events(branch):
-        if event["session_id"] == session_id and event["event_type"] in ("panel_response", "diffusion_step"):
-            break  # 续跑沿用场次开始时的消息
+    for event in events_before_run(ws, branch, session_id):  # 续跑沿用场次开始时的消息
         if event["event_type"] == "intervention" and event["visibility"] == "public":
             payload = event["public_payload"]
             if payload.get("kind") == "news" and payload.get("content"):
@@ -163,6 +161,16 @@ def _parse_diffusion_payload(raw: str, spec: AttitudeSpec, action_options: list[
     }, None
 
 
+def _present(ws: ProjectWorkspace, branch: str, session_id: str, people: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """去掉开场前已离场的人。"""
+    active, _, _ = _resolve_active_participants(
+        ws, branch, people, {p["persona_id"]: p for p in people}, before_session=session_id
+    )
+    if not active:
+        raise ValueError("参会人数至少为 1（名单为空或已全部离场）")
+    return active
+
+
 def run_panel_session(
     workspace: ProjectWorkspace,
     *,
@@ -178,11 +186,12 @@ def run_panel_session(
 ) -> dict[str, Any]:
     """在项目时间线上执行匿名独立摸底（panel）：参会人互不可见，结果写入私下事件并生成汇总。"""
     workspace.branch_meta(branch_id)
+    participants = _present(workspace, branch_id, session_id, participants)
     spec = workspace.attitude_spec
     proposal = workspace.latest_proposal(branch_id)
     as_of_date = str(workspace.config.get("as_of_date") or "2026-12-01")
     title = str(workspace.config.get("title") or workspace.project_id)
-    background = str(workspace.config.get("background") or "") + _crisis_news(workspace, branch_id, session_id)
+    background = str(workspace.config.get("background") or "") + _public_news(workspace, branch_id, session_id)
     action_options = list(workspace.config.get("action_options") or ["adopt", "wait", "voice", "none", "resist"])
 
     if behavior_cfg is None:
@@ -321,8 +330,7 @@ def run_diffusion_session(
         raise ValueError("steps 至少为 1")
     if fanout < 0:
         raise ValueError("fanout 不能为负数")
-    if not participants:
-        raise ValueError("参会人数至少为 1")
+    participants = _present(workspace, branch_id, session_id, participants)
 
     spec = workspace.attitude_spec
     proposal = workspace.latest_proposal(branch_id)
@@ -348,7 +356,7 @@ def run_diffusion_session(
 
     stage_by_pid: dict[str, str] = {pid: "unaware" for pid in all_pids}
     ever_reached: set[str] = set()
-    initial_msg = (briefing_summary.strip() or proposal["content"]) + _crisis_news(workspace, branch_id, session_id)
+    initial_msg = proposal["content"] + _public_news(workspace, branch_id, session_id)
 
     current_inbox: dict[str, list[dict[str, Any]]] = {
         pid: [{"source_kind": "direct", "from_persona_id": None, "from_name": "官方发布", "text": initial_msg}]
