@@ -54,6 +54,9 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
         # 旧回答和继承记忆由原模型生成，带入会把各模型锚定到同一选择；只保留干预和方案修订（分叉按事件序号取方案）。
         _write_rows(base.events_path, [e for e in history if e["event_type"] in ("intervention", "proposal_revision")])
         shutil.rmtree(base.root / "prior", ignore_errors=True)
+        session_id = "model_swap"
+        while any(e["session_id"] == session_id for e in history):
+            session_id += "_"
         calls = len(ids) * len(members) * repeats
         plan = dict(notice=NOTICE, backend=backend, project=ws.project_id, branch=branch,
                     source_seq=history[-1]["seq"] if history else 0, version=base.latest_proposal()["version"],
@@ -84,9 +87,9 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
                 label = f"{repeat + 1}_{member}"
                 trial = ProjectWorkspace.open(shutil.copytree(base.root, Path(tmp) / label))
                 trial.fork_branch(label)  # 分支名仅区分录制键，不进提示词
-                run_panel_session(trial, branch_id=label, session_id="model_swap", participants=active,
+                run_panel_session(trial, branch_id=label, session_id=session_id, participants=active,
                                   gateway=gateway, model_assignments=dict.fromkeys(ids, member), seed=seed + repeat)
-                events = [e for e in trial.branch_events(label) if e["session_id"] == "model_swap"]
+                events = [e for e in trial.branch_events(label) if e["session_id"] == session_id]
                 _write_rows(out / f"{label}.jsonl", events)
                 for e in events:
                     priv = e["private_payload"]
