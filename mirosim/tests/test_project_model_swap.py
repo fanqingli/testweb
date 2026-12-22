@@ -166,3 +166,13 @@ def test_random_answers_rarely_look_like_an_effect(monkeypatch):
     results = [compare(_answers(lambda m, p: rng.choice("abc")), seed=i) for i in range(150)]
     for key in ("model", "person"):
         assert sum(r[key]["verdict"] == "detected" for r in results) / 150 < 0.1
+
+
+def test_unquoted_project_date_is_accepted(project):
+    ws, _, out = project
+    text = ws.config_path.read_text()
+    date = str(ws.config["as_of_date"])
+    ws.config_path.write_text(text.replace(f"'{date}'", date))
+    ws = ProjectWorkspace.open(ws.root)
+    assert not isinstance(ws.config["as_of_date"], str)
+    assert run_model_swap(ws, out=out, members=MEMBERS)["findings"]

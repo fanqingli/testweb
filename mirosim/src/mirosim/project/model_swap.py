@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 import yaml
 
 from mirosim import NOTICE, ROOT
-from mirosim.core.manifest import sha_json
+from mirosim.core.manifest import sha_file
 from mirosim.project.bridge_sessions import run_panel_session
 from mirosim.project.provenance import persona_ref
 from mirosim.project.runner import _build_session_gateways, load_project_participants
@@ -61,7 +61,7 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
         calls = len(ids) * len(members) * repeats
         plan = dict(notice=NOTICE, backend=backend, project=ws.project_id, branch=branch,
                     source_seq=history[-1]["seq"] if history else 0, version=base.latest_proposal()["version"],
-                    config_hash=sha_json(ws.config), seed=seed, repeats=repeats, members=members, estimated_calls=calls,
+                    config_hash=sha_file(ws.config_path), seed=seed, repeats=repeats, members=members, estimated_calls=calls,
                     personas={p["persona_id"]: persona_ref(p) for p in active})
         if dry_run:
             return plan
