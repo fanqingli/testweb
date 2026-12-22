@@ -385,6 +385,11 @@ function renderOverview(d) {
   if (d.kind === "project") {
     const out = d.current_outcome || d.outcome || {};
     const coverage = out.coverage || {};
+    const prov = out.provenance || {};
+    const sourceNames = {mock: "Mock", real: "真实模型", unknown: "未标明来源"};
+    const sourceText = (Object.entries(prov.sources || {}).map(([k, n]) => `${sourceNames[k]} ${n} 条`).join("、") || "暂无回答")
+      + (prov.mixed_sources ? "（来源不一致，汇总不能当作同一次推演解读）" : "")
+      + (prov.changed_personas?.length ? `；人物卡中途改过：${prov.changed_personas.join("、")}` : "");
     const pub = out.public_outcome || {};
     const priv = out.private_outcome || {};
     const act = out.action_outcome || {};
@@ -410,6 +415,7 @@ function renderOverview(d) {
           <dt>方案版本数</dt><dd>${props.length}（最新：${esc(out.proposal_version || "v0")}）</dd>
           <dt>总事件数</dt><dd>${(d.events || []).length} 条 · 场次数：${(d.sessions || []).length}</dd>
           <dt>本版有效人数</dt><dd>公开 ${coverage.public_n ?? "—"} · 内心 ${coverage.private_n ?? "—"} · 行动 ${coverage.action_n ?? "—"}（无效回合 ${coverage.invalid_turns ?? 0}，缺失或无效行动 ${coverage.invalid_actions ?? 0} 条）</dd>
+          <dt>数据来源</dt><dd>${esc(sourceText)}</dd>
         </dl>
       </div>
 

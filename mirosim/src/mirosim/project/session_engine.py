@@ -19,6 +19,7 @@ from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
 from mirosim.project.archive import prior_context
 from mirosim.project.continuity import call_participant, session_recall
+from mirosim.project.provenance import origin, provenance
 from mirosim.project.templates import TEMPLATES
 from mirosim.project.workspace import (
     ProjectWorkspace,
@@ -404,6 +405,7 @@ def run_discussion_round(
     briefing_summary: str = "",
     auto_adopt_amendments: bool = False,
     seed: int = 42,
+    call_seed: int | None = None,
     max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
     speaker_order: list[str] | None = None,
@@ -531,6 +533,8 @@ def run_discussion_round(
             event_type="moderator",
             visibility=channel,
             public_payload=mod_payload,
+            model_member=m_member,
+            **origin(m_gw, m_member),
         )
     elif moderator_mode == "stakeholder_chair" and chair_id:
         chair_name = name_by_pid.get(chair_id, chair_id)
@@ -637,7 +641,7 @@ def run_discussion_round(
             purpose=f"session_{stage_type}",
             run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:{pid}",
             ordinal=0,
-            seed=seed,
+            seed=seed if call_seed is None else call_seed,
             member=member_id,
         )
         parsed, err = _validate_participant_payload(
@@ -657,7 +661,7 @@ def run_discussion_round(
                 proposal_version=cur_prop["version"],
                 actor_id=pid,
                 actor_role=role,
-                model_member=member_id,
+                model_member=member_id, **origin(gateway, member_id, p),
                 source="model",
                 event_type="invalid_turn",
                 visibility="self",
@@ -676,7 +680,7 @@ def run_discussion_round(
                 proposal_version=cur_prop["version"],
                 actor_id=pid,
                 actor_role=role,
-                model_member=member_id,
+                model_member=member_id, **origin(gateway, member_id, p),
                 source="model",
                 event_type="speech",
                 visibility=channel,
@@ -724,7 +728,7 @@ def run_discussion_round(
                 proposal_version=cur_prop["version"],
                 actor_id=pid,
                 actor_role=role,
-                model_member=member_id,
+                model_member=member_id, **origin(gateway, member_id, p),
                 source="model",
                 event_type="observer_update",
                 visibility="self",
@@ -911,6 +915,7 @@ def compute_three_layer_outcome(
             "public_n": len(last_pub), "private_n": len(last_priv), "action_n": len(last_act),
             "paired_n": paired_n, "invalid_actions": invalid_actions, "invalid_turns": invalid_turns,
         },
+        "provenance": provenance(evs),
         "public_outcome": {
             "resolution": resolution_result,
             "public_attitude": pub_summary,

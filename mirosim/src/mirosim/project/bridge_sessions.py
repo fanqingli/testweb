@@ -15,6 +15,7 @@ from mirosim.core.rng import u01
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.project.archive import prior_context
 from mirosim.project.continuity import call_participant, session_recall
+from mirosim.project.provenance import origin
 from mirosim.project.session_engine import (
     _attitude_format_json,
     _parse_reply,
@@ -259,7 +260,7 @@ def run_panel_session(
             errors.append({"persona_id": pid, "error": err or "解析失败"})
             workspace.append_event(
                 branch_id=branch_id, session_id=session_id, stage_type="panel", round_num=1,
-                proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id,
+                proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id, **origin(gateway, member_id, p),
                 source="model", event_type="invalid_turn", visibility="self", private_payload={"error": err},
             )
             continue
@@ -288,7 +289,7 @@ def run_panel_session(
                 "action_intent": parsed["action_intent"],
                 "surface_compliance": False,
             },
-            model_member=member_id,
+            model_member=member_id, **origin(gateway, member_id, p),
         )
 
     outcome = compute_three_layer_outcome(workspace, branch_id=branch_id, session_id=session_id)
@@ -430,7 +431,7 @@ def run_diffusion_session(
                 if (step, pid) not in existing_diff_steps:
                     workspace.append_event(
                         branch_id=branch_id, session_id=session_id, stage_type="diffusion", round_num=step,
-                        proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id,
+                        proposal_version=proposal["version"], actor_id=pid, actor_role=role, model_member=member_id, **origin(gateway, member_id, p),
                         source="model", event_type="invalid_turn", visibility="self", private_payload={"error": err},
                     )
                     existing_diff_steps.add((step, pid))
@@ -470,7 +471,7 @@ def run_diffusion_session(
                         "share_text": parsed["share_text"] if parsed["share"] else "",
                         "surface_compliance": False,
                     },
-                    model_member=member_id,
+                    model_member=member_id, **origin(gateway, member_id, p),
                 )
                 existing_diff_steps.add((step, pid))
 
@@ -504,7 +505,7 @@ def run_diffusion_session(
                                 "channel": "word_of_mouth",
                                 "share_text": parsed["share_text"],
                             },
-                            model_member=member_id,
+                            model_member=member_id, **origin(gateway, member_id, p),
                         )
                         existing_share_edges.add((step, pid, dst))
                     next_inbox.setdefault(dst, []).append({
