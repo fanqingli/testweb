@@ -28,7 +28,7 @@ from mirosim.core.manifest import ManifestMismatch
 from mirosim.core.openai_backend import BackendError, from_tier
 from mirosim.engines.deliberation import run_deliberation
 from mirosim.experiment.invitation import build_roster
-from mirosim.experiment.model_pool import assign_models
+from mirosim.experiment.model_pool import assign_models, paused_personas
 from mirosim.experiment.sampling import segment_of
 from mirosim.engines.diffusion import run_diffusion
 from mirosim.engines.panel import load_personas, run_panel
@@ -171,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     tags_cmd.add_argument("--out", type=Path, default=None)
 
     invite_cmd = sub.add_parser("invite", help="按点名/标签条件/推荐补位/人群框架生成邀请名单与体检报告")
+    invite_cmd.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml")
     invite_cmd.add_argument("--personas", type=Path, required=True)
     invite_cmd.add_argument("--topic", default="", help="议题标题")
     invite_cmd.add_argument("--keywords", default="", help="议题关键词，逗号分隔")
@@ -217,6 +218,7 @@ def main(argv: list[str] | None = None) -> int:
     p_inv.add_argument("--target-n", type=int, default=None)
     p_inv.add_argument("--frame", type=Path, default=None)
     p_inv.add_argument("--seed", type=int, default=42)
+    p_inv.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml")
 
     p_rev = proj_sub.add_parser("revise", help="提交方案修订新版本")
     p_rev.add_argument("--dir", required=True, type=Path)
@@ -462,8 +464,8 @@ def main(argv: list[str] | None = None) -> int:
             for member in members:
                 print(f"{segment_id}\t{member}\t{counts[(segment_id, member)]}")
         kept = sum(pid in previous and previous[pid] in members for pid in assignments)
-        reassigned = sum(pid in previous and previous[pid] not in members for pid in assignments)
-        print(f"assignments\tkept={kept}\tnew={len(assignments) - kept - reassigned}\treassigned={reassigned}")
+        paused = sum(pid in previous and previous[pid] not in members for pid in assignments)
+        print(f"assignments\tkept={kept}\tnew={len(assignments) - kept - paused}\tpaused={paused}")
         return 0
 
     if args.cmd == "tags":
@@ -526,6 +528,7 @@ def main(argv: list[str] | None = None) -> int:
                 personas_dir=args.personas,
                 history_paths=args.history,
                 model_assignments=assignments,
+                paused_ids=paused_personas(assignments, args.models),
             )
         except ValueError as e:
             print(f"错误：{e}", file=sys.stderr)
@@ -599,6 +602,7 @@ def main(argv: list[str] | None = None) -> int:
                     seed=args.seed,
                     personas_dir=args.personas,
                     model_assignments=assignments,
+                    paused_ids=paused_personas(assignments, args.models),
                 )
                 ws.save_roster(roster)
                 print(json.dumps(roster, ensure_ascii=False, indent=2))

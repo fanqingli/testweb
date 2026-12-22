@@ -13,6 +13,7 @@ from mirosim.core.gateway import Gateway
 from mirosim.core.openai_backend import from_tier
 from mirosim.core.rng import u01
 from mirosim.engines.panel import load_personas
+from mirosim.project import participation
 from mirosim.project.bridge_sessions import (
     VALID_ACTIVE_STAGES,
     run_diffusion_session,
@@ -141,6 +142,9 @@ class SessionMockBackend:
         priv_val = self._pick_attitude(key + ":priv", seed)
         actions = self.actions
         action_intent = actions[min(len(actions) - 1, int(u01("mock_intent", key, seed) * len(actions)))]
+        # 离线占位只在三种参与意愿间抽取，不替人物决定离开。
+        will = ({"participation": participation.OPTIONS[int(u01("mock_will", key, seed) * 3)]}
+                if '"participation"' in user else {})
         m_name = re.search(r"你是([^\n，。]{1,12})", system)
         who = m_name.group(1) if m_name else "参会人"
 
@@ -164,6 +168,7 @@ class SessionMockBackend:
                 "attitude": priv_val,
                 "quote": f"（离线占位表态）先看第一批落地能不能真兑现，再决定下一步。",
                 "action_intent": action_intent,
+                **will,
             }, ensure_ascii=False)
 
         # 4. 讨论/分组/私下串联提示词
@@ -187,6 +192,7 @@ class SessionMockBackend:
             "condition": "需明确兜底责任" if act == "negotiate" else None,
             "proposed_amendment": None,
             "action_intent": action_intent,
+            **will,
         }, ensure_ascii=False)
 
 
@@ -308,7 +314,14 @@ def _build_session_gateways(
             raise ValueError("启用 --pool 需要人物库包含 model_assignment.json 且覆盖参会人物")
         missing_members = [m for m in needed_members if m not in configured]
         if missing_members:
-            raise ValueError(f"model_tiers.yaml persona_pool 缺少 member：{', '.join(missing_members)}")
+            paused = [p["persona_id"] for p in participants if model_assignments.get(p["persona_id"]) in missing_members]
+            raise ValueError(
+                f"model_tiers.yaml persona_pool 缺少 member：{', '.join(missing_members)}；"
+                f"使用这些模型的人物暂停参会，不会改用其他模型，请先请其离场：{', '.join(paused)}"
+            )
+        unassigned = [p["persona_id"] for p in participants if not model_assignments.get(p["persona_id"])]
+        if unassigned and not replay:
+            raise ValueError(f"以下人物尚未分配模型，请先运行 assign-models：{', '.join(unassigned)}")
         backends = {
             m: from_tier(models_cfg, configured[m], require_key=not replay)
             for m in needed_members

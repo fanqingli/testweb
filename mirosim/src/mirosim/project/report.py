@@ -6,6 +6,7 @@ import re
 from collections import Counter, defaultdict
 
 from mirosim import NOTICE
+from mirosim.project.participation import left
 from mirosim.project.provenance import SOURCE_LABELS, event_source
 from mirosim.project.session_engine import compute_three_layer_outcome, is_open_speech
 from mirosim.project.workspace import ProjectWorkspace
@@ -17,6 +18,11 @@ def _text(value) -> str:
 
 def _summary(data: dict) -> str:
     return _text(json.dumps(data, ensure_ascii=False)) if data else "暂无记录"
+
+
+def _left_line(events, names) -> list[str]:
+    pids = left(events)
+    return [f"- 主动离开（之后不再调用）：{_text('、'.join(names.get(p) or p for p in pids))}。"] if pids else []
 
 
 def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
@@ -76,7 +82,8 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         + ("知行背离：未设判断口径。" if action["say_do_gap_count"] is None
            else f"知行背离 {action['say_do_gap_count']} / {coverage['paired_n']} 人。"),
         f"- 表面服从（按当众发言计）：{private['surface_compliance_count']} / "
-        f"{private['speech_count']} 条。", "",
+        f"{private['speech_count']} 条。",
+        *_left_line(events, names), "",
         "## 已记录的决定（按原场次口径）", "", *(decisions or ["尚未形成决定。"]),
         "", "## 公开冲突演化", "", "| 场次 | 轮 | 版本 | 反驳或施压 / 发言 |",
         "|---|---:|---|---:|",

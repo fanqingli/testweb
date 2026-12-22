@@ -13,6 +13,7 @@ from mirosim.core.attitude import AttitudeSpec
 from mirosim.core.gateway import Gateway
 from mirosim.core.rng import u01
 from mirosim.persona.render import load_template, system_prompt
+from mirosim.project import participation
 from mirosim.project.archive import prior_context
 from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.provenance import origin
@@ -242,6 +243,7 @@ def run_panel_session(
             spec=spec,
             action_options=action_options,
         )
+        user_prompt += participation.ask(workspace)
         user_prompt += prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
@@ -288,6 +290,7 @@ def run_panel_session(
                 "private_attitude": parsed["attitude"],
                 "action_intent": parsed["action_intent"],
                 "surface_compliance": False,
+                **participation.answer(workspace, _parse_reply(res.text)),
             },
             model_member=member_id, **origin(gateway, member_id, p),
         )

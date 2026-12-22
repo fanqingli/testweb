@@ -12,8 +12,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from mirosim import ROOT
 from mirosim.engines.panel import load_personas
 from mirosim.experiment.invitation import build_roster
+from mirosim.experiment.model_pool import paused_personas
 from mirosim.project.archive import prior_history
 from mirosim.project.runner import execute_project_session
 from mirosim.project.templates import TEMPLATES
@@ -341,6 +343,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     recommend_target_n=None if filters else target_n,
                     personas_dir=self.server.personas_dir,
                     model_assignments=model_assignments,
+                    paused_ids=paused_personas(model_assignments, ROOT / "config/model_tiers.yaml"),
                     seed=seed,
                 )
                 ws.save_roster(roster)

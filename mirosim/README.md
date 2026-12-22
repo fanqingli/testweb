@@ -81,6 +81,15 @@ python -m mirosim.cli project model-swap --dir runs/hearing --out runs/hearing-s
 - 无效回答不补，按模型计入 `missing`。原始回答在 `answers` 和 `1_kimi.jsonl` 等文件，含私密内容，仅限内部使用。
 - 真实后端须加 `--backend openai --max-calls N`，串行且不重试。中断后用相同参数和目录重跑，已完成的调用不重复计费。
 
+## 参与意愿与模型停用
+
+一个人物由人物卡和固定模型共同构成，模型带来的差异是这个人的一部分。新建项目的 `project.yaml` 默认含 `participation: true`；旧项目没有这一项，提示词和行为不变。
+
+- 摸底、讨论、分组和私聊时，人物多答一项私下的 `participation`：`speak` 主动说、`if_asked` 被问再说、`listen` 只听、`leave` 离开。不增加调用次数，漏答记为空、不影响发言概率。传播和换顺序实验不问这一项。
+- 下一轮发言概率 = 性格与话语权算出的概率 + `config/participation.yaml` 中的加减值，再抽签。数值是设计假设，不按模型区分。主持人点名仍必定发言。
+- 选择离开的人，从下一轮起不再参加本分支的任何场次；用 `add_participant` 干预可重新邀请，之前的意愿随之作废。
+- `assign-models` 只给新人物分配模型，已有分配不改。模型移出 `persona_pool` 后，用它的人物档案保留、暂停受邀（名单中列入 `paused`），`--pool` 真实运行遇到这些人会在调用前报错，不换用其他模型。补人时他们不占名额。自定义模型配置请给 `invite` 传 `--models`。
+
 ## 数据来源与人物卡版本
 
 每条回答记录 `model_id`、`persona_version` 和 `persona_hash`（人物卡内容哈希前 16 位）。总览、审计报告的“数据来源”分别统计人物回答和 AI 主持人中 Mock、真实模型和未标明来源的条数；三类混在一起，或同一人物前后用了不同版本的人物卡时，会醒目提示。旧记录没有这些字段，列为“未标明来源”，不推定。
