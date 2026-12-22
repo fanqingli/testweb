@@ -65,6 +65,22 @@ python -m mirosim.cli project stability --dir runs/brand --out runs/brand-check 
 
 真实后端须显式加 `--backend openai --max-calls N`，N 至少为 `3 × 实际顺序数 × 有效参会人数`，串行且不重试。人物库有模型分配文件则必须覆盖有效参会人，否则使用单模型 `tier-economy`。中断后保留部分录制，重跑须另选新目录并重新计费。模型服务不一定支持固定种子，结果只是本次顺序敏感性检查，不是因果证明或现实预测。
 
+### 换模型重答
+
+平时每人固定用一个模型，分不清差异来自人物还是模型。`model-swap` 让同一批人物用每个模型各独立摸底几次，回答同一方案：
+
+```bash
+python -m mirosim.cli project model-swap --dir runs/hearing --out runs/hearing-swap \
+  --members ds_flash,kimi,minimax --repeats 2 --dry-run
+```
+
+- 调用量为 `人数 × 模型数 × 重复次数`。`--participants` 可只选少数人物；省略 `--members` 时取参会人现有分配中的全部模型。
+- 只用人物卡、议题、当前方案和公开消息，不带旧回答和继承记忆：它们由原模型生成，会把各模型带向同一选择。因此结果不代表带着讨论经历时的反应。
+- `findings` 按内心态度、行动意向分别给出：`noise` 是同一人同一模型重答的平均差异（选项不同记 1，数值取差）；`model.distance` 是同一人换模型的平均差异，`person.distance` 是同一模型换人的平均差异；`excess` 为扣除 `noise` 后的差异。
+- `verdict` 用置换检验判断差异是否超出随机波动：p ≤ 0.05 为 `detected`，否则为 `not_detected`，无法比较为 `insufficient`。`not_detected` 不等于没有差异，人少时较小的差异查不出来。两层共四项检验，未做多重比较校正。
+- 无效回答不补，按模型计入 `missing`。原始回答在 `answers` 和 `1_kimi.jsonl` 等文件，含私密内容，仅限内部使用。
+- 真实后端须加 `--backend openai --max-calls N`，串行且不重试。中断后用相同参数和目录重跑，已完成的调用不重复计费。
+
 ## 数据来源与人物卡版本
 
 每条回答记录 `model_id`、`persona_version` 和 `persona_hash`（人物卡内容哈希前 16 位）。总览、审计报告的“数据来源”分别统计人物回答和 AI 主持人中 Mock、真实模型和未标明来源的条数；三类混在一起，或同一人物前后用了不同版本的人物卡时，会醒目提示。旧记录没有这些字段，列为“未标明来源”，不推定。

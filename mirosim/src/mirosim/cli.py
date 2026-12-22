@@ -39,6 +39,7 @@ from mirosim.project.fill import fill_gaps
 from mirosim.persona.tags import build_tag_index, update_manual_tags
 from mirosim.project.templates import TEMPLATES
 from mirosim.project.report import project_report
+from mirosim.project.model_swap import run_model_swap
 from mirosim.project.stability import run_stability
 from mirosim.project.runner import (
     VALID_RUNNABLE_STAGES,
@@ -292,6 +293,20 @@ def main(argv: list[str] | None = None) -> int:
     p_stable.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml")
     p_stable.add_argument("--max-calls", type=int)
     p_stable.add_argument("--dry-run", action="store_true")
+
+    p_swap = proj_sub.add_parser("model-swap", help="同一批人物换不同模型重复摸底，区分人物差异与模型差异")
+    p_swap.add_argument("--dir", type=Path, required=True)
+    p_swap.add_argument("--branch", default="main")
+    p_swap.add_argument("--personas", type=Path)
+    p_swap.add_argument("--participants", help="逗号分隔的 persona_id，省略则为当前有效名单")
+    p_swap.add_argument("--members", help="逗号分隔的模型池成员，省略则为参会人现有分配中的全部模型")
+    p_swap.add_argument("--repeats", type=int, default=2)
+    p_swap.add_argument("--out", type=Path, required=True, help="项目外的目录，含私密录制；中断后原样重跑可续")
+    p_swap.add_argument("--seed", type=int, default=42)
+    p_swap.add_argument("--backend", choices=["mock", "openai"], default="mock")
+    p_swap.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml")
+    p_swap.add_argument("--max-calls", type=int)
+    p_swap.add_argument("--dry-run", action="store_true")
 
     p_run = proj_sub.add_parser("run-session", help="运行项目场次（同场讨论/分组/私下沟通）或估算调用量")
     p_run.add_argument("--dir", required=True, type=Path)
@@ -675,6 +690,21 @@ def main(argv: list[str] | None = None) -> int:
                     report.pop("pairs")
                     for item in report["findings"]:
                         item.pop("by_person")
+                print(json.dumps(report, ensure_ascii=False, indent=2))
+                return 0
+
+            if args.proj_cmd == "model-swap":
+                pids, members = ([x.strip() for x in (value or "").split(",") if x.strip()]
+                                 for value in (args.participants, args.members))
+                report = run_model_swap(
+                    ws, out=args.out, branch=args.branch, personas_dir=args.personas, participant_ids=pids,
+                    members=members, repeats=args.repeats, seed=args.seed, backend=args.backend,
+                    models=args.models, max_calls=args.max_calls, dry_run=args.dry_run,
+                )
+                if not args.dry_run:
+                    if args.backend == "mock":
+                        print(MOCK_WARNING, file=sys.stderr)
+                    report.pop("answers")
                 print(json.dumps(report, ensure_ascii=False, indent=2))
                 return 0
 
