@@ -529,7 +529,7 @@ def run_discussion_round(
             proposal_version=proposal_ver,
             actor_id="ai_moderator",
             actor_role="moderator",
-            source="model",
+            source="scripted" if err else "model",
             event_type="moderator",
             visibility=channel,
             public_payload=mod_payload,

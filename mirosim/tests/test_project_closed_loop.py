@@ -281,3 +281,14 @@ def test_ai_moderator_counts_as_model_source(tmp_path):
     run_discussion_round(ws, session_id="s", round_num=1, participants=PEOPLE[:1], moderator_mode="ai_moderator",
                          gateway=_gw(tmp_path, Backend()), moderator_gateway=Gateway(mod, tmp_path / "m.jsonl"))
     assert compute_three_layer_outcome(ws)["provenance"]["models"] == {"mod-model": 1, "scripted": 1}
+
+
+def test_moderator_fallback_is_not_counted_as_model_output(tmp_path):
+    ws = _ws(tmp_path)
+    mod = Backend(prompt="")
+    mod.model_id = "mod-model"
+    run_discussion_round(ws, session_id="s", round_num=1, participants=PEOPLE[:1], moderator_mode="ai_moderator",
+                         gateway=_gw(tmp_path, Backend()), moderator_gateway=Gateway(mod, tmp_path / "m.jsonl"))
+    event = next(e for e in ws.branch_events() if e["event_type"] == "moderator")
+    assert (event["source"], event["model_id"]) == ("scripted", "mod-model")
+    assert compute_three_layer_outcome(ws)["provenance"]["models"] == {"scripted": 1}
