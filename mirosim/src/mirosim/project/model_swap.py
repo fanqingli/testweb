@@ -51,8 +51,8 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
             raise ValueError(f"模型池中没有：{', '.join(sorted(set(members) - pool))}")
 
         history = base.all_events()
-        # 旧回答和继承记忆由原模型生成，带入会把各模型锚定到同一选择；只保留公开消息等干预。
-        _write_rows(base.events_path, [e for e in history if e["event_type"] == "intervention"])
+        # 旧回答和继承记忆由原模型生成，带入会把各模型锚定到同一选择；只保留干预和方案修订（分叉按事件序号取方案）。
+        _write_rows(base.events_path, [e for e in history if e["event_type"] in ("intervention", "proposal_revision")])
         shutil.rmtree(base.root / "prior", ignore_errors=True)
         calls = len(ids) * len(members) * repeats
         plan = dict(notice=NOTICE, backend=backend, project=ws.project_id, branch=branch,
