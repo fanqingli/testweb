@@ -133,7 +133,7 @@ class SessionMockBackend:
         if "focus_tension" in user and "proposed_compromise" in user:
             return json.dumps({
                 "prompt": "请各方围绕当前分歧点说明最看重的底线，并提出可落地的补充条件。",
-                "call_on": None,
+                "call_on": [],
                 "focus_tension": "执行责任与成本分担",
                 "proposed_compromise": None,
                 "recommend_decision": False,

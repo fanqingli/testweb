@@ -10,14 +10,14 @@ import yaml
 
 from mirosim import NOTICE, ROOT
 from mirosim.core.attitude import AttitudeSpec
-from mirosim.core.gateway import Gateway
+from mirosim.core.gateway import Gateway, ReplayMiss
 from mirosim.core.rng import u01
 from mirosim.engines.deliberation import DEFAULT_MODERATOR_PROMPTS
 from mirosim.engines.panel import _first_json_object
 from mirosim.persona.behavior import hard_params
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
-from mirosim.project import participation
+from mirosim.project import facilitation, participation
 from mirosim.project.archive import prior_context
 from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.provenance import origin, provenance
@@ -250,8 +250,7 @@ def _validate_moderator_payload(raw_text: str) -> tuple[dict[str, Any] | None, s
     if not prompt:
         return None, "主持人 prompt 不能为空"
     call_on = obj.get("call_on")
-    if call_on is not None:
-        call_on = str(call_on).strip() or None
+    call_on = [str(x).strip() for x in (call_on if isinstance(call_on, list) else [call_on]) if x and str(x).strip()]
     compromise = obj.get("proposed_compromise")
     if compromise is not None:
         compromise = str(compromise).strip() or None
@@ -344,6 +343,7 @@ def _build_turn_order_and_speakers(
     roles_by_pid: dict[str, str] | None = None,
     role_defs: dict[str, dict[str, Any]] | None = None,
     willingness: dict[str, str | None] | None = None,
+    resting: set[str] = frozenset(),
 ) -> tuple[list[dict[str, Any]], set[str]]:
     """计算本轮发言顺序与谁公开发言（含权力差距 power_gap、参与意愿、角色发言权与主持人点名）。"""
     powers = {p["persona_id"]: estimate_power(p) for p in participants}
@@ -360,6 +360,7 @@ def _build_turn_order_and_speakers(
         pid = p["persona_id"]
         role = "chair" if pid == chair_id else (roles_by_pid or {}).get(pid, "stakeholder")
         can_speak = True if role == "chair" else bool((role_defs or {}).get(role, {}).get("can_speak", True))
+        can_speak = can_speak and pid not in resting
         power_gap = max(0.0, max_power - powers[pid])
         hp = hard_params(p, behavior_cfg)
         sp = max(0.05, float(hp.get("speak_propensity", 0.5)) - 0.3 * power_gap)
@@ -477,6 +478,7 @@ def run_discussion_round(
     if moderator_mode == "stakeholder_chair" and chair_id is None:
         chair_id = active_participants[0]["persona_id"]
 
+    resting: list[str] = []
     moderator_event: dict[str, Any] | None = None
     if moderator_mode == "scripted":
         idx = min(max(0, round_num - 1), len(moderator_prompts) - 1)
@@ -498,7 +500,9 @@ def run_discussion_round(
     elif moderator_mode == "ai_moderator":
         mod_tpl = load_template(ROOT, "session_moderator")
         visible = workspace.visible_public_events(branch_id, channel=channel, session_id=session_id)
-        mod_user_prompt = mod_tpl.render(
+        can_call = eligible_speakers(workspace, active_participants, roles_by_pid or {})
+        state = facilitation.situation(visible, name_by_pid, can_call, round_num)
+        mod_vars = dict(
             as_of_date=workspace.config.get("as_of_date", "2026-12-01"),
             project_title=workspace.title,
             round=round_num,
@@ -512,31 +516,47 @@ def run_discussion_round(
         m_member = moderator_member
         if m_gw.backends is not None and m_member is None:
             m_member = next(iter(m_gw.backends.keys()))
-        res = m_gw.call(
+        call = dict(
             system="你是客观专业、仅依据公开发言控场的讨论会主持人，严禁编造未说出口的内容。只输出 JSON。",
-            user=mod_user_prompt,
             purpose="session_moderator",
             run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:mod",
             ordinal=0,
             seed=seed,
             member=m_member,
         )
+        facilitated = True
+        try:
+            res = m_gw.call(user=mod_tpl.render(
+                **mod_vars, facilitate=True, quiet="、".join(name_by_pid[pid] for pid in state["quiet"]),
+                loop="；".join("与".join(name_by_pid.get(pid, pid) for pid in pair) for pair in state["loop"]),
+            ), **call)
+        except ReplayMiss:
+            if not m_gw.replay:
+                raise
+            # 旧录制没有控场信息，回放时沿用原提示词和单人点名。
+            facilitated = False
+            res = m_gw.call(user=mod_tpl.render(**mod_vars, facilitate=False), **call)
         mod_payload, err = _validate_moderator_payload(res.text)
         if mod_payload is None:
             mod_payload = {
                 "prompt": moderator_prompts[min(round_num - 1, len(moderator_prompts) - 1)],
-                "call_on": None,
+                "call_on": [],
                 "focus_tension": f"fallback:{err}",
                 "proposed_compromise": None,
                 "recommend_decision": False,
             }
+        asked = mod_payload["call_on"]
+        if facilitated:
+            called, resting = facilitation.choose(
+                state, asked, name_by_pid, can_call, keep=call_on_ids, seed=seed, session_id=session_id, round_num=round_num,
+            )
+            mod_payload["prompt"] = facilitation.announce(mod_payload["prompt"], called, asked, resting, name_by_pid)
+            mod_payload["resting"] = resting
+        else:
+            called = [a if a in name_by_pid else pid_by_name[a] for a in asked[:1] if a in name_by_pid or a in pid_by_name]
+        mod_payload["call_on"] = called
+        call_on_ids |= set(called)
         moderator_prompt = mod_payload["prompt"]
-        if mod_payload.get("call_on"):
-            target = mod_payload["call_on"]
-            if target in name_by_pid:
-                call_on_ids.add(target)
-            elif target in pid_by_name:
-                call_on_ids.add(pid_by_name[target])
         moderator_event = workspace.append_event(
             branch_id=branch_id,
             session_id=session_id,
@@ -586,6 +606,7 @@ def run_discussion_round(
             roles_by_pid=roles_by_pid,
             role_defs=workspace.config.get("roles") or {},
             willingness=participation.latest(workspace.branch_events(branch_id)),
+            resting=set(resting),
         )
 
     turn_tpl = load_template(ROOT, "session_discussion_turn")
