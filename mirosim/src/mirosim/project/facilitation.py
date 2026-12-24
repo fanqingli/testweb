@@ -56,6 +56,9 @@ def announce(prompt: str, called: list[str], asked: list[str], resting: list[str
     extra = [names[pid] for pid in called if pid not in asked and names[pid] not in asked]
     if extra:
         prompt += f"\n也请{'、'.join(extra)}说说，一句话也可以，暂时没想好也可以直说。"
+    later = [name for pid, name in names.items() if {pid, name} & set(asked) and pid not in called + resting]
+    if later:
+        prompt += f"\n这一轮先请还没说过话的人，{'、'.join(later)}可以留到下一轮再说。"
     if resting:
         prompt += f"\n{'、'.join(names[pid] for pid in resting)}的分歧已经记录，本轮先听其他人说，下一轮可以再补充。"
     return prompt
