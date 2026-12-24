@@ -90,6 +90,25 @@ python -m mirosim.cli project model-swap --dir runs/hearing --out runs/hearing-s
 - 选择离开的人，从下一轮起不再参加本分支的任何场次；用 `add_participant` 干预可重新邀请，之前的意愿随之作废。
 - `assign-models` 只给新人物分配模型，已有分配不改。模型移出 `persona_pool` 后，用它的人物档案保留、暂停受邀（名单中列入 `paused`），`--pool` 真实运行遇到这些人会在调用前报错，不换用其他模型。补人时他们不占名额。自定义模型配置请给 `invite` 和 `serve` 传 `--models`。
 
+## 角色分工
+
+发起者、代表、传话人和沉默者都从实际行为得出，不贴永久标签，也不看模型。同一人可有多种角色，换一场可能不同。
+
+- **选代表：** 先跑分组讨论，再开代表会。只读各组的公开表态和参与意愿，不读内心态度：从选了 `speak` 或 `if_asked` 的人里，优先选立场与组内公开多数一致的人（数值量表取最接近中位数的人），再比意愿和发言次数。没人愿意就记为无人代表，不指派；各组都没人愿意则不开会。提示词会说明谁代表哪一组，首轮每位代表都会被请发言。续开后续轮次时沿用原代表。
+
+```bash
+python -m mirosim.cli project run-session --dir runs/hearing --stage-type breakout --session-id b1 --groups 3
+python -m mirosim.cli project run-session --dir runs/hearing --representatives-of b1 --session-id reps --dry-run
+```
+
+- **传话人：** 传播时人物选择转发后，再按性格里的 `share_propensity` 抽签，抽中才发出（`passed_on`）。只对 `participation: true` 的项目生效，因此同样步数下传播会比旧项目慢。
+- **审计报告** 新增“角色分工”、“台上和台下”和“谁可能带动了沉默者”。最后一项只看先后顺序，不是因果；私下态度只汇总，场内只有 1 名沉默者时不单列。
+- **去掉某人会怎样：** `stability --without` 从同一份历史出发，比较 A 原名单、B 此人离场、C 原名单重跑，只统计其他人，判定方法与换发言顺序相同。每组只有一轮，调用量为 `顺序数 × (3 × 人数 − 1)`。`past_speeches` 大于 0 表示此人在历史中已发过言，其他人的回忆可能已受影响；要看“从未参加”的情形，请先用 `project fork` 从此人发言前分叉，再用 `--branch` 指定该分支。
+
+```bash
+python -m mirosim.cli project stability --dir runs/hearing --without p_xxxxxx --out runs/hearing-without --dry-run
+```
+
 ## 数据来源与人物卡版本
 
 每条回答记录 `model_id`、`persona_version` 和 `persona_hash`（人物卡内容哈希前 16 位）。总览、审计报告的“数据来源”分别统计人物回答和 AI 主持人中 Mock、真实模型和未标明来源的条数；三类混在一起，或同一人物前后用了不同版本的人物卡时，会醒目提示。旧记录没有这些字段，列为“未标明来源”，不推定。

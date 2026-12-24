@@ -175,8 +175,9 @@ def test_private_panel_does_not_block_public_consensus(tmp_path: Path) -> None:
 
 
 def test_interrupted_panel_and_diffusion_resume_without_duplicates(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    monkeypatch.setattr("mirosim.project.bridge_sessions.hard_params", lambda *a: {"share_propensity": 1.0})
     proj = tmp_path / "proj_resume"
     assert cli_main([
         "project", "init",

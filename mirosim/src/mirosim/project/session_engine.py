@@ -416,6 +416,7 @@ def run_discussion_round(
     max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
     speaker_order: list[str] | None = None,
+    must_speak: set[str] = frozenset(),
 ) -> dict[str, Any]:
     """执行单轮顺序交互讨论（discussion / breakout / caucus 通用内核）。"""
     if moderator_mode not in VALID_MODERATOR_MODES:
@@ -463,7 +464,7 @@ def run_discussion_round(
 
     # 1. 主持人开场/控场（严禁读取 private_payload）
     moderator_prompt = ""
-    call_on_ids: set[str] = set()
+    call_on_ids = set(must_speak) & set(name_by_pid)
     if call_on_override:
         if call_on_override in name_by_pid:
             call_on_ids.add(call_on_override)
@@ -984,6 +985,7 @@ def run_discussion_session(
     seed: int = 42,
     max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
+    first_round_speakers: set[str] = frozenset(),
 ) -> dict[str, Any]:
     """执行多轮同场讨论（可设 rounds=1 逐轮推进，也可一次跑完多轮）。"""
     scale_advisory = None
@@ -1018,6 +1020,7 @@ def run_discussion_session(
             seed=seed,
             max_chars=max_chars,
             behavior_cfg=behavior_cfg,
+            must_speak=first_round_speakers if r == 1 else frozenset(),
         )
         if not rr["active_participants"]:
             break
