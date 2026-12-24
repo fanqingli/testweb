@@ -551,6 +551,7 @@ function renderTimeline(d) {
         </div>
         <div>${esc(priv.private_note || "（无私下独白）")}</div>
         ${priv.action_intent ? `<div class="muted" style="margin-top:6px">行动倾向：<b>${esc(priv.action_intent)}</b></div>` : ""}
+        ${priv.participation ? `<div class="muted" style="margin-top:6px">参与意愿：<b>${esc({speak: "主动说", if_asked: "被问再说", listen: "只听", leave: "离开"}[priv.participation] || priv.participation)}</b></div>` : ""}
       </div>
     </div>`;
   }).join("");

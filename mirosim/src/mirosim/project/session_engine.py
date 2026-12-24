@@ -17,6 +17,7 @@ from mirosim.engines.panel import _first_json_object
 from mirosim.persona.behavior import hard_params
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
+from mirosim.project import participation
 from mirosim.project.archive import prior_context
 from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.provenance import origin, provenance
@@ -279,7 +280,7 @@ def _resolve_active_participants(
     *,
     before_session: str | None = None,
 ) -> tuple[list[dict[str, Any]], str | None, str | None]:
-    """读取中途干预（加人/离场/换主持风格/指定点名），返回当前有效参会人与最新主持覆写。
+    """读取中途干预（加人/离场/换主持风格/指定点名）和本人选择的离开，返回当前有效参会人与最新主持覆写。
 
     before_session 用于摸底和传播：续跑沿用该场开始时的名单。
     """
@@ -291,6 +292,10 @@ def _resolve_active_participants(
     events = (workspace.branch_events(branch_id) if before_session is None
               else events_before_run(workspace, branch_id, before_session))
     for ev in events:
+        if (ev.get("private_payload") or {}).get("participation") == "leave":
+            active.pop(ev["actor_id"], None)
+            order = [x for x in order if x != ev["actor_id"]]
+            continue
         if ev.get("event_type") != "intervention":
             continue
         pub = ev.get("public_payload") or {}
@@ -338,8 +343,9 @@ def _build_turn_order_and_speakers(
     chair_id: str | None,
     roles_by_pid: dict[str, str] | None = None,
     role_defs: dict[str, dict[str, Any]] | None = None,
+    willingness: dict[str, str | None] | None = None,
 ) -> tuple[list[dict[str, Any]], set[str]]:
-    """计算本轮发言顺序与谁公开发言（含权力差距 power_gap、角色发言权与主持人点名）。"""
+    """计算本轮发言顺序与谁公开发言（含权力差距 power_gap、参与意愿、角色发言权与主持人点名）。"""
     powers = {p["persona_id"]: estimate_power(p) for p in participants}
     if chair_id and chair_id in powers:
         powers[chair_id] = max(powers[chair_id], 0.85)
@@ -357,6 +363,7 @@ def _build_turn_order_and_speakers(
         power_gap = max(0.0, max_power - powers[pid])
         hp = hard_params(p, behavior_cfg)
         sp = max(0.05, float(hp.get("speak_propensity", 0.5)) - 0.3 * power_gap)
+        sp = participation.adjust(sp, (willingness or {}).get(pid))
         prop_by_pid[pid] = sp
         if can_speak:
             eligible.append(p)
@@ -426,6 +433,12 @@ def run_discussion_round(
     active_participants, style_override, call_on_override = _resolve_active_participants(
         workspace, branch_id, participants, lib_map
     )
+    if not active_participants:
+        return {
+            "session_id": session_id, "branch_id": branch_id, "round": round_num,
+            "proposal_version": workspace.latest_proposal(branch_id)["version"],
+            "active_participants": [], "speakers": [], "events": [],
+        }
     if style_override:
         moderator_style = style_override
     if speaker_order is not None:
@@ -458,7 +471,9 @@ def run_discussion_round(
             call_on_ids.add(pid_by_name[call_on_override])
 
     chair_id = chair_persona_id if moderator_mode == "stakeholder_chair" else None
-    if moderator_mode == "stakeholder_chair" and chair_id is None and active_participants:
+    if chair_id not in name_by_pid:
+        chair_id = None
+    if moderator_mode == "stakeholder_chair" and chair_id is None:
         chair_id = active_participants[0]["persona_id"]
 
     moderator_event: dict[str, Any] | None = None
@@ -569,6 +584,7 @@ def run_discussion_round(
             chair_id=chair_id,
             roles_by_pid=roles_by_pid,
             role_defs=workspace.config.get("roles") or {},
+            willingness=participation.latest(workspace.branch_events(branch_id)),
         )
 
     turn_tpl = load_template(ROOT, "session_discussion_turn")
@@ -631,6 +647,8 @@ def run_discussion_round(
             attitude_format_json=_attitude_format_json(spec),
             action_options_hint=" | ".join(action_options),
         )
+        if speaker_order is None:
+            user_prompt += participation.ask(workspace)
         user_prompt += prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
@@ -670,6 +688,7 @@ def run_discussion_round(
             )
             round_events.append(ev)
             continue
+        will = participation.answer(workspace, _parse_reply(res.text)) if speaker_order is None else {}
 
         if spoke:
             ev = workspace.append_event(
@@ -701,6 +720,7 @@ def run_discussion_round(
                     "emotion_tension": parsed["emotion_tension"],
                     "surface_compliance": parsed["surface_compliance"],
                     "action_intent": parsed["action_intent"],
+                    **will,
                 },
             )
             round_events.append(ev)
@@ -740,6 +760,7 @@ def run_discussion_round(
                     "emotion_tension": parsed["emotion_tension"],
                     "surface_compliance": False,
                     "action_intent": parsed["action_intent"],
+                    **will,
                 },
             )
             round_events.append(ev)
@@ -998,6 +1019,8 @@ def run_discussion_session(
             max_chars=max_chars,
             behavior_cfg=behavior_cfg,
         )
+        if not rr["active_participants"]:
+            break
         round_results.append(rr)
 
     outcome = compute_three_layer_outcome(workspace, branch_id=branch_id, session_id=session_id)
@@ -1007,7 +1030,7 @@ def run_discussion_session(
         "stage_type": "discussion",
         "branch_id": branch_id,
         "moderator_mode": moderator_mode,
-        "rounds_executed": rounds,
+        "rounds_executed": len(round_results),
         "start_round": start_round,
         "max_chars": max_chars,
         "scale_advisory": scale_advisory,

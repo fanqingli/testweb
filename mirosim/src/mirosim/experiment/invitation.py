@@ -200,10 +200,16 @@ def build_roster(
     personas_dir: Path | None = None,
     history_paths: list[Path] | None = None,
     model_assignments: dict[str, str] | None = None,
+    paused_ids: set[str] | None = None,
     behavior_cfg: dict[str, Any] | None = None,
     as_of_year: int = 2026,
 ) -> dict[str, Any]:
     """组合点名、标签筛选、推荐补位与按比例抽样，生成带推荐理由与体检报告的邀请名单。"""
+    paused = sorted({p["persona_id"] for p in personas} & (paused_ids or set()))
+    blocked = sorted(set(pin or []) & set(paused))
+    if blocked:
+        raise ValueError(f"点名人物所用模型已停用，暂停受邀：{', '.join(blocked)}")
+    personas = [p for p in personas if p["persona_id"] not in paused]
     by_pid = {p["persona_id"]: p for p in personas}
     tag_index = build_tag_index(
         personas,
@@ -386,6 +392,10 @@ def build_roster(
         "members": invited_entries,
         "audit": audit,
     }
+    if paused:
+        out["paused"] = paused
+        audit["warnings"].append({"code": "model_retired",
+                                  "message": f"{len(paused)} 人所用模型已停用，暂停受邀，档案保留。"})
     if frame_sample_meta is not None:
         out["frame_sample"] = frame_sample_meta
         gap = frame_sample_meta["shortfall"]

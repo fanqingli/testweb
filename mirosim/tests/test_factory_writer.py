@@ -147,6 +147,17 @@ def test_project_gap_plan_and_budgeted_fill(tmp_path, monkeypatch, capsys):
     assert cards[0]["psyche"]["traits"] != cards[1]["psyche"]["traits"]
     assert main(live) == 0 and len(backend.prompts) == 2
 
+    doc = json.loads(assignment.read_text())
+    doc["assignments"][ids[0]] = "retired"
+    assignment.write_text(json.dumps(doc))
+    backend.outputs = [_generated("徐三")]
+    capsys.readouterr()
+    assert main(live + ["--max-calls", "2"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["accepted"] == 1 and result["remaining"] == 0
+    assert len({p.stem for p in lib.glob("*.json")} - {"model_assignment"}) == 3
+    assert ids[0] not in {m["persona_id"] for m in ws.load_roster()["members"]}
+
 
 def test_project_gap_rejects_failed_cards(tmp_path, monkeypatch, capsys):
     ws = ProjectWorkspace.init(tmp_path / "proj", project_id="demo", title="补人")

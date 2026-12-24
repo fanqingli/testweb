@@ -12,8 +12,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from mirosim import ROOT
 from mirosim.engines.panel import load_personas
 from mirosim.experiment.invitation import build_roster
+from mirosim.experiment.model_pool import paused_personas
 from mirosim.project.archive import prior_history
 from mirosim.project.runner import execute_project_session
 from mirosim.project.templates import TEMPLATES
@@ -66,9 +68,11 @@ class MiroSimHTTPServer(ThreadingHTTPServer):
         server_address: tuple[str, int],
         root_dir: Path,
         personas_dir: Path | None = None,
+        models_path: Path = ROOT / "config/model_tiers.yaml",
     ) -> None:
         self.root_dir = root_dir.resolve()
         self.personas_dir = _auto_personas_dir(self.root_dir, personas_dir)
+        self.models_path = models_path.resolve()
         self.write_lock = threading.Lock()
         super().__init__(server_address, _MiroSimHandler)
 
@@ -341,6 +345,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     recommend_target_n=None if filters else target_n,
                     personas_dir=self.server.personas_dir,
                     model_assignments=model_assignments,
+                    paused_ids=paused_personas(model_assignments, self.server.models_path),
                     seed=seed,
                 )
                 ws.save_roster(roster)
@@ -482,6 +487,8 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 if pdir:
                     cli_args.extend(["--personas", str(pdir)])
                 cli_args.extend(["--backend", "openai", "--pool", "--max-calls", str(est_calls + 4)])
+                if self.server.models_path != (ROOT / "config/model_tiers.yaml").resolve():
+                    cli_args += ["--models", str(self.server.models_path)]
                 res["cli_command"] = shlex.join(cli_args)
                 self._send_json({"ok": True, **res})
                 return
@@ -524,6 +531,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                     seed_persona_ids=seed_pids,
                     briefing_session_id=briefing_sid,
                     backend="mock",
+                    models_path=self.server.models_path,
                     use_pool=bool(body.get("use_pool", True)),
                     seed=seed,
                 )
@@ -539,13 +547,15 @@ def create_server(
     personas_dir: Path | None = None,
     host: str = "127.0.0.1",
     port: int = 8765,
+    models_path: Path = ROOT / "config/model_tiers.yaml",
 ) -> MiroSimHTTPServer:
     """创建本地 Web 服务实例（仅允许监听本机回环地址，防止未鉴权远程访问）。"""
     if host.strip().lower() not in _LOOPBACK_HOSTS:
         raise ValueError(
             f"为防止未经认证的远程访问，mirosim serve 仅允许监听本机回环地址（{', '.join(sorted(_LOOPBACK_HOSTS))}），收到: {host}"
         )
-    return MiroSimHTTPServer((host, port), root_dir=root_dir, personas_dir=personas_dir)
+    return MiroSimHTTPServer((host, port), root_dir=root_dir, personas_dir=personas_dir,
+                             models_path=models_path)
 
 
 def serve(
@@ -554,9 +564,10 @@ def serve(
     personas_dir: Path | None = None,
     host: str = "127.0.0.1",
     port: int = 8765,
+    models_path: Path = ROOT / "config/model_tiers.yaml",
 ) -> None:
     """启动阻塞式本地 Web 观察与操作服务。"""
-    server = create_server(root_dir, personas_dir=personas_dir, host=host, port=port)
+    server = create_server(root_dir, personas_dir=personas_dir, host=host, port=port, models_path=models_path)
     actual_host, actual_port = server.server_address[:2]
     print(f"MiroSim Web 已启动: http://{actual_host}:{actual_port}")
     print(f"  工作目录: {server.root_dir}")

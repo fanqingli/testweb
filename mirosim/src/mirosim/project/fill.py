@@ -16,7 +16,7 @@ from mirosim.core.openai_backend import from_tier
 from mirosim.core.rng import u01
 from mirosim.engines.panel import load_personas
 from mirosim.experiment.invitation import build_roster
-from mirosim.experiment.model_pool import assign_models
+from mirosim.experiment.model_pool import assign_models, paused_personas
 from mirosim.experiment.sampling import draw_sample
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.project.archive import prior_history
@@ -79,7 +79,16 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         people = load_personas(library)
     except FileNotFoundError:
         people = []
-    sample = draw_sample(frame, people, seed)
+    assignment_path = library / "model_assignment.json"
+    previous = {}
+    has_pool = assignment_path.is_file()
+    if has_pool:
+        doc = json.loads(assignment_path.read_text(encoding="utf-8"))
+        if doc.get("version") != 1 or not isinstance(doc.get("assignments"), dict):
+            raise ValueError("model_assignment.json 格式无效")
+        previous = doc["assignments"]
+    paused = paused_personas(previous, models)
+    sample = draw_sample(frame, [p for p in people if p["persona_id"] not in paused], seed)
     targets = _targets(sample, limit)
     count = sum(targets.values()) - sample["n_sampled"]
     result = dict(notice=NOTICE, frame_id=frame["frame_id"], dry_run=not apply,
@@ -92,21 +101,13 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
     if count and (not tier or not max_calls or max_calls < count * 2):
         raise ValueError(f"补人需明确 --tier 和 --max-calls 至少 {2 * count}（含一次重试），可降低 --limit")
     history = prior_history(ws)
-    assignment_path = library / "model_assignment.json"
-    previous = {}
-    has_pool = assignment_path.is_file()
-    if has_pool:
-        doc = json.loads(assignment_path.read_text(encoding="utf-8"))
-        if doc.get("version") != 1 or not isinstance(doc.get("assignments"), dict):
-            raise ValueError("model_assignment.json 格式无效")
-        previous = doc["assignments"]
     if count:
         config = yaml.safe_load(models.read_text(encoding="utf-8"))
         if has_pool:
             pool = config.get("persona_pool") or []
             members = [m["member"] for m in pool]
             weights = {m["member"]: m.get("weight", 1) for m in pool}
-            if not members or set(previous.values()) - set(members):
+            if not members:
                 raise ValueError("请提供与现有人物模型分配一致的 persona_pool")
             assign_models([], frame, members, previous, seed, weights=weights)
         batch = dict(frame, segments=[dict(s, n=targets[s["segment_id"]]) for s in frame["segments"]])
@@ -114,7 +115,8 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         shifts = yaml.safe_load((ROOT / "config/region_trait_shift.yaml").read_text(encoding="utf-8"))
         # 分批从第零号骨架开始抽，已入库人数变化后要换一组确定性抽签。
         batch_seed = int(u01(seed, "fill", frame["frame_id"], sample["n_sampled"]) * 2**53)
-        skeletons = draw_skeletons(batch, people, behavior, batch_seed, region_shifts=shifts.get("shifts", []))
+        skeletons = draw_skeletons(batch, people, behavior, batch_seed,
+                                   region_shifts=shifts.get("shifts", []), paused_ids=paused)
         # Only the writer's second attempt is budgeted, not transport retries.
         backend = from_tier(config, tier, max_retries=0)
         params = getattr(backend, "key_params", {})
@@ -131,10 +133,10 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
             previous.update(assign_models(people, frame, members, previous, seed, weights=weights))
             _write_json(assignment_path, doc, replace=True)
         result.update(accepted=len(cards), failures=failures, live_calls=gateway.live_calls)
-    result["remaining"] = draw_sample(frame, people, seed)["shortfall"]
+    result["remaining"] = draw_sample(frame, [p for p in people if p["persona_id"] not in paused], seed)["shortfall"]
     if refresh and not result["remaining"]:
         roster = build_roster(people, topic=ws.title, frame=frame, seed=seed, personas_dir=library,
-                              history_paths=history, model_assignments=previous)
+                              history_paths=history, model_assignments=previous, paused_ids=paused)
         ws.save_roster(roster)
         result["roster_refreshed"] = True
     return result

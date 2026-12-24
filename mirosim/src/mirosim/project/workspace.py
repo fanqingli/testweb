@@ -134,6 +134,7 @@ class ProjectWorkspace:
             "resolution": resolution,
             "attitude_spec": attitude_spec,
             "action_options": list(action_options or DEFAULT_ACTION_OPTIONS),
+            "participation": True,
         }
         if personas_dir:
             cfg["personas_dir"] = str(personas_dir)

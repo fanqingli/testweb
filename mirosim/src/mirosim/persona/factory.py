@@ -440,8 +440,11 @@ def _fill_skeleton(skeleton: dict, segment: dict, frame: dict, behavior_map: dic
 
 
 def draw_skeletons(frame: dict, personas: list[dict], behavior_map: dict, seed: int,
-                   region_shifts: list | None = None) -> list[dict]:
-    """按分群目标数补出缺口；分群和过滤字段沿用 sampling.segment_of 的首匹配规则。"""
+                   region_shifts: list | None = None, paused_ids: set[str] = frozenset()) -> list[dict]:
+    """按分群目标数补出缺口；分群和过滤字段沿用 sampling.segment_of 的首匹配规则。
+
+    paused_ids 不占名额，但编号仍不可复用。
+    """
     region_shifts = _validate_region_shifts(region_shifts)
     frame_id = frame["frame_id"]
     segments = frame["segments"]
@@ -451,7 +454,7 @@ def draw_skeletons(frame: dict, personas: list[dict], behavior_map: dict, seed: 
     existing_by_segment = {segment_id: [] for segment_id in segment_ids}
     for persona in personas:
         segment_id = segment_of(persona, frame)
-        if segment_id in existing_by_segment:
+        if persona.get("persona_id") not in paused_ids and segment_id in existing_by_segment:
             existing_by_segment[segment_id].append(persona)
 
     used_ids = {persona.get("persona_id") for persona in personas}

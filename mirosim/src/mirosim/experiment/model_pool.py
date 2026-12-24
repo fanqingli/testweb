@@ -4,6 +4,9 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from fractions import Fraction
 import math
+from pathlib import Path
+
+import yaml
 
 from mirosim.core.rng import u01
 from mirosim.experiment.sampling import segment_of
@@ -21,15 +24,24 @@ def _parse_weights(members: list[str], weights: dict[str, float] | None) -> dict
     return parsed
 
 
+def paused_personas(assignments: dict[str, str] | None, models: Path) -> set[str]:
+    """所用模型已不在 persona_pool 的人物：保留档案，暂停受邀。"""
+    config = yaml.safe_load(models.read_text(encoding="utf-8")) or {}
+    if "persona_pool" not in config:
+        return set()
+    members = {item["member"] for item in config["persona_pool"] or []}
+    return {pid for pid, member in (assignments or {}).items() if member and member not in members}
+
+
 def assign_models(personas: list[dict], frame: dict, members: list[str], existing: dict[str, str],
                   seed: int, *, weights: dict[str, float] | None = None) -> dict[str, str]:
+    """只给新人物分配；已有分配一律保留，模型停用时也不改派。"""
     if len(set(members)) != len(members):
         raise ValueError("persona_pool 的 member 编号不能重复")
     if not members and personas:
         raise ValueError("persona_pool 至少需要一个 member")
     weight_map = _parse_weights(members, weights)
 
-    member_set = set(members)
     groups: dict[str, list[dict]] = defaultdict(list)
     counts: dict[str, Counter] = defaultdict(Counter)
     assignments = {}
@@ -43,7 +55,7 @@ def assign_models(personas: list[dict], frame: dict, members: list[str], existin
         if segment_id is None:
             segment_id = "_unassigned"
         member = existing.get(persona_id)
-        if member in member_set:
+        if member:
             assignments[persona_id] = member
             counts[segment_id][member] += 1
         else:

@@ -114,7 +114,7 @@ def test_assignment_is_balanced_deterministic_and_sorted():
         assert max(counts) - min(counts) <= 1
 
 
-def test_added_member_keeps_old_assignments_and_removed_member_reassigns_only_its_personas():
+def test_added_member_keeps_old_assignments_and_removed_member_is_never_reassigned():
     original_people = _people(12, 9)
     original = assign_models(original_people, FRAME, ["a", "b", "c"], {}, seed=17)
     with_new_people = original_people + [
@@ -127,11 +127,7 @@ def test_added_member_keeps_old_assignments_and_removed_member_reassigns_only_it
     assert set(expanded.values()) <= {"a", "b", "c", "d"}
 
     removed = assign_models(original_people, FRAME, ["a", "b"], original, seed=17)
-    for pid, member in original.items():
-        if member in {"a", "b"}:
-            assert removed[pid] == member
-        else:
-            assert removed[pid] in {"a", "b"}
+    assert removed == original
 
 
 def test_unassigned_personas_have_their_own_balancing_group():
