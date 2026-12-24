@@ -551,10 +551,12 @@ def run_discussion_round(
                 state, asked, name_by_pid, can_call, keep=call_on_ids, seed=seed, session_id=session_id, round_num=round_num,
             )
             mod_payload["prompt"] = facilitation.announce(mod_payload["prompt"], called, asked, resting, name_by_pid)
-            mod_payload["resting"] = resting
+            mod_payload |= {"call_on": called, "resting": resting}
         else:
-            called = [a if a in name_by_pid else pid_by_name[a] for a in asked[:1] if a in name_by_pid or a in pid_by_name]
-        mod_payload["call_on"] = called
+            raw = None if err else (_parse_reply(res.text) or {}).get("call_on")
+            mod_payload["call_on"] = (str(raw).strip() or None) if raw is not None else None
+            target = mod_payload["call_on"]
+            called = [target if target in name_by_pid else pid_by_name[target]] if target in {*name_by_pid, *pid_by_name} else []
         call_on_ids |= set(called)
         moderator_prompt = mod_payload["prompt"]
         moderator_event = workspace.append_event(

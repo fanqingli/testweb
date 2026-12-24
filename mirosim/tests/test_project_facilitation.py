@@ -114,6 +114,9 @@ def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch):
     replayed = ProjectWorkspace.open(before)
     execute_project_session(replayed, session_id="d", rounds=2, moderator_mode="ai_moderator", replay=True)
 
+    mods = [e["public_payload"]["call_on"] for e in replayed.branch_events("main") if e["event_type"] == "moderator"]
+    assert mods == ["[]", "[]"]
+
     def turns(project):
         return [(e["actor_id"], e["event_type"], e["private_payload"]) for e in project.branch_events("main")]
 
