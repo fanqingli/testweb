@@ -442,7 +442,8 @@ def run_diffusion_session(
                 continue
 
             # 想转发的人再按转述倾向抽签；旧项目没有参与意愿设置，沿用“想转就转”。
-            passed_on = parsed["share"] and (
+            can_send = fanout > 0 and step < steps and len(all_pids) > 1
+            passed_on = can_send and parsed["share"] and (
                 not participation.enabled(workspace)
                 or u01(seed, "session_share", session_id, step, pid) < hard_params(p, behavior_cfg)["share_propensity"]
             )
@@ -486,7 +487,7 @@ def run_diffusion_session(
                 existing_diff_steps.add((step, pid))
 
             # 若选择转发且还有下一步，向未触达（优先）或其余同行发送口碑边
-            if passed_on and fanout > 0 and step < steps:
+            if passed_on:
                 unreached = [x for x in all_pids if x != pid and x not in ever_reached and x not in next_inbox]
                 others = [x for x in all_pids if x != pid and x not in unreached]
                 ranked_unreached = sorted(unreached, key=lambda x: u01("diff_fanout", session_id, step, pid, x, seed))

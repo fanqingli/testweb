@@ -128,6 +128,8 @@ def test_wanting_to_share_is_not_always_passing_on(ws, monkeypatch, enabled):
     events = ws.branch_events("main")
     assert any(e["event_type"] == "share_edge" for e in events) is not enabled
     step = next(e for e in events if e["event_type"] == "diffusion_step")
+    last = [e["public_payload"] for e in events if e["event_type"] == "diffusion_step" and e["round"] == 2]
+    assert not any(p["passed_on"] for p in last) and bool(last) is not enabled
     assert step["public_payload"]["share"] and step["public_payload"]["passed_on"] is not enabled
 
 
