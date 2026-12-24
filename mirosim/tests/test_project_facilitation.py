@@ -45,6 +45,8 @@ def test_mutual_rebuttals_rest_for_a_round_then_return():
     assert pick(state, [], keep=["a"])[1] == ["b"]
     assert pick(state, [], eligible=["a", "b"])[1] == []
     assert facilitation.situation(events, NAMES, ALL, 4)["loop"] == []
+    without_b = {pid: name for pid, name in NAMES.items() if pid != "b"}
+    assert facilitation.situation(events, without_b, list(without_b), 3)["loop"] == []
 
 
 def test_one_sided_criticism_is_not_a_loop():

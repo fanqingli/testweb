@@ -28,7 +28,7 @@ def situation(events: list[dict[str, Any]], names: dict[str, str], eligible: lis
             clashes[e["actor_id"], target] += 1
     loop = sorted({
         tuple(sorted(pair)) for pair in clashes
-        if clashes[pair[::-1]] and clashes[pair] + clashes[pair[::-1]] >= LOOP
+        if set(pair) <= set(eligible) and clashes[pair[::-1]] and clashes[pair] + clashes[pair[::-1]] >= LOOP
     })
     return {"quiet": [pid for pid in eligible if pid not in spoken], "loop": loop}
 
