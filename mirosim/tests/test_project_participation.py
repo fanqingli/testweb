@@ -2,6 +2,7 @@ import json
 import shutil
 import threading
 import urllib.request
+from pathlib import Path
 
 import pytest
 import yaml
@@ -150,12 +151,13 @@ def test_empty_pool_pauses_everyone_but_missing_pool_does_not(tmp_path):
     assert paused_personas({"a": "kimi"}, models) == set()
 
 
-def test_web_invite_uses_the_library_models_config(project, tmp_path):
+def test_web_invite_uses_the_library_models_config(project, tmp_path, monkeypatch):
     ws, ids, lib = project
     (lib / "model_assignment.json").write_text(json.dumps({"version": 1, "assignments": dict.fromkeys(ids, "local")}))
     models = tmp_path / "models.yaml"
     models.write_text("persona_pool: [{member: local, tier: x}]")
-    server = create_server(tmp_path, personas_dir=lib, port=0, models_path=models)
+    monkeypatch.chdir(tmp_path)
+    server = create_server(tmp_path, personas_dir=lib, port=0, models_path=Path("models.yaml"))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
         url = f"http://127.0.0.1:{server.server_address[1]}/api/project/"
@@ -166,7 +168,7 @@ def test_web_invite_uses_the_library_models_config(project, tmp_path):
             return json.load(urllib.request.urlopen(request))
 
         assert len(post("invite", target_n=len(ids))["roster"]["members"]) == len(ids)
-        assert str(models) in post("estimate", stage_type="panel")["cli_command"]
+        assert str(models.resolve()) in post("estimate", stage_type="panel")["cli_command"]
     finally:
         server.shutdown()
         server.server_close()

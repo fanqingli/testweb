@@ -72,7 +72,7 @@ class MiroSimHTTPServer(ThreadingHTTPServer):
     ) -> None:
         self.root_dir = root_dir.resolve()
         self.personas_dir = _auto_personas_dir(self.root_dir, personas_dir)
-        self.models_path = models_path
+        self.models_path = models_path.resolve()
         self.write_lock = threading.Lock()
         super().__init__(server_address, _MiroSimHandler)
 
@@ -487,7 +487,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 if pdir:
                     cli_args.extend(["--personas", str(pdir)])
                 cli_args.extend(["--backend", "openai", "--pool", "--max-calls", str(est_calls + 4)])
-                if self.server.models_path != ROOT / "config/model_tiers.yaml":
+                if self.server.models_path != (ROOT / "config/model_tiers.yaml").resolve():
                     cli_args += ["--models", str(self.server.models_path)]
                 res["cli_command"] = shlex.join(cli_args)
                 self._send_json({"ok": True, **res})
