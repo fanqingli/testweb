@@ -8,6 +8,7 @@ from collections import Counter, defaultdict
 from mirosim import NOTICE
 from mirosim.project.participation import left
 from mirosim.project.provenance import SOURCE_LABELS, event_source
+from mirosim.project.roles import role_summary
 from mirosim.project.session_engine import compute_three_layer_outcome, is_open_speech
 from mirosim.project.workspace import ProjectWorkspace
 
@@ -23,6 +24,50 @@ def _summary(data: dict) -> str:
 def _left_line(events, names) -> list[str]:
     pids = left(events)
     return [f"- 主动离开（之后不再调用）：{_text('、'.join(names.get(p) or p for p in pids))}。"] if pids else []
+
+
+def _roles(ws, branch, names) -> list[str]:
+    data = role_summary(ws, branch)
+
+    def who(pid):
+        return _text(names.get(pid) or pid)
+
+    rows = []
+    for sid, s in data["sessions"].items():
+        for kind, label in (("question", "最先提问"), ("amendment", "最先提修订")):
+            if kind in s["first"]:
+                pid, event_id = s["first"][kind]
+                rows.append(f"| 发起者 | {who(pid)} | {_text(sid)} {label}，{_text(event_id)} |")
+        if s["silent"]:
+            rows.append(f"| 沉默者 | {'、'.join(map(who, s['silent']))} | {_text(sid)} 全场未公开发言 |")
+    for e in data["representatives"]:
+        for gid, g in e["public_payload"]["groups"].items():
+            pid = g["representative"]
+            rows.append(f"| 代表 | {who(pid) if pid else '无人愿意代表'} | "
+                        f"{_text(e['session_id'])}，代表 {_text(gid)} 组，{_text(e['event_id'])} |")
+    for pid, m in sorted(data["messengers"].items(), key=lambda x: -len(x[1]["events"])):
+        rows.append(f"| 传话人 | {who(pid)} | 转发 {len(m['events'])} 次，触达 {len(m['reached'])} 人，"
+                    f"首次 {_text(m['events'][0])} |")
+    lines = ["", "## 角色分工", "", "按本分支实际行为得出，一人可有多种角色，换一场可能不同。人数不代表现实比例。", ""]
+    lines += ["| 角色 | 人物 | 依据 |", "|---|---|---|", *rows] if rows else ["暂无记录。"]
+    if data["sessions"]:
+        summarize = ws.attitude_spec.summarize
+        lines += ["", "### 台上和台下", "", "每人取该场末次表态，只计该场最后讨论的方案版本。沉默者只有 1 人时不单列其私下态度。", "",
+                  "| 场次 | 版本 | 发言者公开立场 | 全体私下立场 | 其中沉默者私下 |", "|---|---|---|---|---|"]
+        for sid, s in data["sessions"].items():
+            cells = [f"{_summary(summarize(v))}（{len(v)} 人）" if v else "暂无记录" for v in (s["public"], s["private"])]
+            quiet = s["silent_private"]
+            cells.append(f"{_summary(summarize(quiet))}（{len(quiet)} 人）" if len(quiet) > 1 else "不单列" if quiet else "无")
+            lines.append(f"| {_text(sid)} | {_text(s['version'])} | " + " | ".join(cells) + " |")
+        lines += ["", "### 谁可能带动了沉默者", "",
+                  "沉默者听到发言后，私下态度向发言者的公开立场靠近，就计一次；同时听到几个人，各计一次。"
+                  "这只是先后关系，不能当作因果。只统计沉默者至少 2 人的场次，不点名。", "",
+                  f"沉默者私下改口 {data['silent_shifts']} 次，其中 {data['unexplained_shifts']} 次没有听到同方向的发言。"]
+        if data["followed"]:
+            lines += ["", "| 发言者 | 靠近其立场 | 对应发言 |", "|---|---:|---|"]
+            for pid, f in sorted(data["followed"].items(), key=lambda x: (-x[1]["n"], x[0])):
+                lines.append(f"| {who(pid)} | {f['n']} 次 | {_text('、'.join(sorted(f['events'])))} |")
+    return lines
 
 
 def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
@@ -85,6 +130,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         f"{private['speech_count']} 条。",
         *_left_line(events, names), "",
         "## 已记录的决定（按原场次口径）", "", *(decisions or ["尚未形成决定。"]),
+        *_roles(ws, branch, names),
         "", "## 公开冲突演化", "", "| 场次 | 轮 | 版本 | 反驳或施压 / 发言 |",
         "|---|---:|---|---:|",
     ]

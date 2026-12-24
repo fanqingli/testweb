@@ -287,7 +287,9 @@ def main(argv: list[str] | None = None) -> int:
     p_stable.add_argument("--dir", type=Path, required=True)
     p_stable.add_argument("--branch", default="main")
     p_stable.add_argument("--personas", type=Path)
-    p_stable.add_argument("--variant", required=True, help="B 案完整正文；A 案为所选分支当前正文")
+    arm = p_stable.add_mutually_exclusive_group(required=True)
+    arm.add_argument("--variant", help="B 案完整正文；A 案为所选分支当前正文")
+    arm.add_argument("--without", help="改为比较此人（persona_id）离场后其他人的选择，方案不变")
     p_stable.add_argument("--out", type=Path, required=True, help="项目外的新目录，含私密录制")
     p_stable.add_argument("--orders", type=int, default=3)
     p_stable.add_argument("--seed", type=int, default=42)
@@ -327,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--fanout", type=int, default=2, help="diffusion 单人单步最大转发数（默认 2）")
     p_run.add_argument("--seed-ids", default="", help="可选：diffusion 初始直达触达的 persona_id（逗号分隔）")
     p_run.add_argument("--briefing-session", default=None, help="可选：引入某次 briefing 场次的公开纪要")
+    p_run.add_argument("--representatives-of", help="从该分组讨论各组选一名愿意发言的代表开同场讨论")
     p_run.add_argument("--auto-adopt-amendments", action="store_true")
     p_run.add_argument("--backend", choices=["mock", "openai"], default="mock")
     p_run.add_argument("--pool", action="store_true", help="按 model_assignment.json 使用 persona_pool")
@@ -685,7 +688,7 @@ def main(argv: list[str] | None = None) -> int:
 
             if args.proj_cmd == "stability":
                 report = run_stability(
-                    ws, variant=args.variant, branch=args.branch, out=args.out, personas_dir=args.personas,
+                    ws, variant=args.variant, without=args.without, branch=args.branch, out=args.out, personas_dir=args.personas,
                     orders=args.orders, seed=args.seed, backend=args.backend, models=args.models,
                     max_calls=args.max_calls, dry_run=args.dry_run,
                 )
@@ -741,6 +744,7 @@ def main(argv: list[str] | None = None) -> int:
                     fanout=args.fanout,
                     seed_persona_ids=seed_pids,
                     briefing_session_id=args.briefing_session,
+                    representatives_of=args.representatives_of,
                     auto_adopt_amendments=args.auto_adopt_amendments,
                     backend=args.backend,
                     use_pool=args.pool,

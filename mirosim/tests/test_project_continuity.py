@@ -105,6 +105,7 @@ def test_missing_actions_are_not_recalled_as_first_option(project, monkeypatch, 
 
 def test_legacy_diffusion_resume_keeps_recorded_path(project, monkeypatch):
     ws, (a, b) = project
+    ws.config.pop("participation")
     execute_project_session(ws, stage_type="panel", session_id="first", participant_ids=[a, b])
     args = dict(stage_type="diffusion", session_id="spread", participant_ids=[a, b], steps=2, fanout=1)
     with monkeypatch.context() as patch:

@@ -19,6 +19,7 @@ from mirosim.project.bridge_sessions import (
     run_diffusion_session,
     run_panel_session,
 )
+from mirosim.project.roles import pick_representatives, recorded_representatives, representatives_note
 from mirosim.project.session_engine import (
     VALID_MODERATOR_MODES,
     _resolve_active_participants,
@@ -425,6 +426,7 @@ def execute_project_session(
     fanout: int = 2,
     seed_persona_ids: list[str] | None = None,
     briefing_session_id: str | None = None,
+    representatives_of: str | None = None,
     auto_adopt_amendments: bool = False,
     backend: str = "mock",
     use_pool: bool = False,
@@ -439,13 +441,31 @@ def execute_project_session(
 ) -> dict[str, Any]:
     """统一执行项目场次（支持 dry_run 估算、mock 离线试跑与 openai 真实运行）。"""
     ws.branch_meta(branch_id)
-    participants, roles_by_pid, model_assignments, library_by_pid = load_project_participants(
-        ws, personas_dir=personas_dir, participant_ids=participant_ids
-    )
     if replay and not (session_id and session_id.strip()):
         raise ValueError("回放模式（--replay）必须通过 --session-id 指定既有场次")
 
     sid = session_id.strip() if session_id and session_id.strip() else _next_session_id(ws, stage_type)
+    # 代表会的后续轮次沿用开场时的代表，不重新选。
+    recorded = recorded_representatives(ws.branch_events(branch_id), sid)
+    reps = recorded
+    if representatives_of:
+        if stage_type != "discussion" or participant_ids:
+            raise ValueError("选代表只用于同场讨论，且不能同时指定参会人")
+        if recorded and recorded["from_session_id"] != representatives_of:
+            raise ValueError(f"场次 {sid} 的代表来自 {recorded['from_session_id']}，请换用新的场次编号")
+        reps = recorded or pick_representatives(ws, branch_id=branch_id, source=representatives_of, seed=seed)
+    if reps:
+        participant_ids = [g["representative"] for g in reps["groups"].values() if g["representative"]]
+        if not participant_ids:
+            raise ValueError("各小组都无人愿意代表，未开代表会")
+    participants, roles_by_pid, model_assignments, library_by_pid = load_project_participants(
+        ws, personas_dir=personas_dir, participant_ids=participant_ids
+    )
+    names = {pid: (p.get("identity") or {}).get("name") or pid for pid, p in library_by_pid.items()}
+    if reps:
+        roles_by_pid = {m["persona_id"]: m["role"] for m in (ws.load_roster() or {}).get("members", [])
+                        if m.get("role") and m["persona_id"] in participant_ids}
+        library_by_pid = {pid: library_by_pid[pid] for pid in participant_ids}
 
     # 点名参会的场次只处理离场，不把临时加入项目的人拉进来；同场讨论沿用逐轮加人。
     named_only = bool(participant_ids) and stage_type != "discussion"
@@ -483,6 +503,7 @@ def execute_project_session(
                 for p in participants
             ],
             "estimate": estimate,
+            **({"representatives": reps} if reps else {}),
         }
 
     # 防止在已有同场次同轮次执行事件的分支上重复执行，避免旧事件混入 prompt 导致录制失效或重复计费；
@@ -554,6 +575,16 @@ def execute_project_session(
         replay=replay,
     )
 
+    if reps:
+        if not recorded:
+            ws.append_event(
+                branch_id=branch_id, session_id=sid, stage_type="discussion", round_num=0,
+                proposal_version=ws.latest_proposal(branch_id)["version"], actor_id="system", actor_role="system",
+                source="representatives", event_type="representatives", public_payload=reps,
+            )
+        note = representatives_note(reps, names, lambda d: json.dumps(d, ensure_ascii=False))
+        briefing_summary = f"{note}\n{briefing_summary}".strip()
+
     effective_max_chars = _resolve_session_max_chars(
         ws.sessions_dir / sid, branch_id=branch_id, replay=replay
     )
@@ -604,6 +635,7 @@ def execute_project_session(
             library_by_pid=library_by_pid,
             briefing_summary=briefing_summary,
             auto_adopt_amendments=auto_adopt_amendments,
+            first_round_speakers=set(participant_ids) if reps else frozenset(),
             max_chars=effective_max_chars,
             seed=seed,
         )
