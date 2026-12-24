@@ -88,7 +88,7 @@ python -m mirosim.cli project model-swap --dir runs/hearing --out runs/hearing-s
 - 摸底、讨论、分组和私聊时，人物多答一项私下的 `participation`：`speak` 主动说、`if_asked` 被问再说、`listen` 只听、`leave` 离开。不增加调用次数，漏答记为空、不影响发言概率。传播和换顺序实验不问这一项。
 - 下一轮发言概率 = 性格与话语权算出的概率 + `config/participation.yaml` 中的加减值，再抽签。数值是设计假设，不按模型区分。主持人点名仍必定发言。
 - 选择离开的人，从下一轮起不再参加本分支的任何场次；用 `add_participant` 干预可重新邀请，之前的意愿随之作废。
-- `assign-models` 只给新人物分配模型，已有分配不改。模型移出 `persona_pool` 后，用它的人物档案保留、暂停受邀（名单中列入 `paused`），`--pool` 真实运行遇到这些人会在调用前报错，不换用其他模型。补人时他们不占名额。自定义模型配置请给 `invite` 传 `--models`。
+- `assign-models` 只给新人物分配模型，已有分配不改。模型移出 `persona_pool` 后，用它的人物档案保留、暂停受邀（名单中列入 `paused`），`--pool` 真实运行遇到这些人会在调用前报错，不换用其他模型。补人时他们不占名额。自定义模型配置请给 `invite` 和 `serve` 传 `--models`。
 
 ## 数据来源与人物卡版本
 

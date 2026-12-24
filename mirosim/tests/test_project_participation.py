@@ -1,5 +1,7 @@
 import json
 import shutil
+import threading
+import urllib.request
 
 import pytest
 import yaml
@@ -13,6 +15,7 @@ from mirosim.project.report import project_report
 from mirosim.project.runner import SessionMockBackend, execute_project_session
 from mirosim.project.session_engine import _build_turn_order_and_speakers
 from mirosim.project.workspace import ProjectWorkspace
+from mirosim.web.server import create_server
 
 CFG = yaml.safe_load((ROOT / "config/mbti_behavior_map.yaml").read_text())
 MODELS = ROOT / "config/model_tiers.yaml"
@@ -137,3 +140,33 @@ def test_retired_model_pauses_its_people(project):
         path.write_text(json.dumps({"version": 1, "assignments": bad}))
         with pytest.raises(ValueError, match=message):
             execute_project_session(ws, stage_type="panel", backend="openai", use_pool=True, max_calls=9)
+
+
+def test_empty_pool_pauses_everyone_but_missing_pool_does_not(tmp_path):
+    models = tmp_path / "models.yaml"
+    models.write_text("persona_pool: []")
+    assert paused_personas({"a": "kimi"}, models) == {"a"}
+    models.write_text("tiers: {}")
+    assert paused_personas({"a": "kimi"}, models) == set()
+
+
+def test_web_invite_uses_the_library_models_config(project, tmp_path):
+    ws, ids, lib = project
+    (lib / "model_assignment.json").write_text(json.dumps({"version": 1, "assignments": dict.fromkeys(ids, "local")}))
+    models = tmp_path / "models.yaml"
+    models.write_text("persona_pool: [{member: local, tier: x}]")
+    server = create_server(tmp_path, personas_dir=lib, port=0, models_path=models)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{server.server_address[1]}/api/project/"
+
+        def post(name, **body):
+            request = urllib.request.Request(url + name, json.dumps({"path": "p", **body}).encode(),
+                                             {"Content-Type": "application/json", "X-MiroSim-Request": "1"})
+            return json.load(urllib.request.urlopen(request))
+
+        assert len(post("invite", target_n=len(ids))["roster"]["members"]) == len(ids)
+        assert str(models) in post("estimate", stage_type="panel")["cli_command"]
+    finally:
+        server.shutdown()
+        server.server_close()

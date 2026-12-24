@@ -342,6 +342,7 @@ def main(argv: list[str] | None = None) -> int:
     serve_cmd = sub.add_parser("serve", help="启动本地 Web 观察与操作界面")
     serve_cmd.add_argument("--dir", required=True, type=Path, help="项目工作区、单次运行目录或包含多个目录的根目录")
     serve_cmd.add_argument("--personas", type=Path, default=None, help="可选：人物库目录（若省略则自动查找 <dir>/lib）")
+    serve_cmd.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml", help="人物库使用的模型配置")
     serve_cmd.add_argument("--host", default="127.0.0.1", help="监听地址（默认 127.0.0.1）")
     serve_cmd.add_argument("--port", type=int, default=8765, help="监听端口（默认 8765）")
 
@@ -772,7 +773,8 @@ def main(argv: list[str] | None = None) -> int:
         if not args.dir.is_dir():
             print(f"错误：目录不存在: {args.dir}", file=sys.stderr)
             return 2
-        run_web_serve(args.dir, personas_dir=args.personas, host=args.host, port=args.port)
+        run_web_serve(args.dir, personas_dir=args.personas, host=args.host, port=args.port,
+                      models_path=args.models)
         return 0
 
     if args.cmd == "check-drift":

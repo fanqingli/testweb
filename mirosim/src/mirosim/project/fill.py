@@ -115,7 +115,8 @@ def fill_gaps(ws: ProjectWorkspace, library: Path, frame: dict, *, apply: bool =
         shifts = yaml.safe_load((ROOT / "config/region_trait_shift.yaml").read_text(encoding="utf-8"))
         # 分批从第零号骨架开始抽，已入库人数变化后要换一组确定性抽签。
         batch_seed = int(u01(seed, "fill", frame["frame_id"], sample["n_sampled"]) * 2**53)
-        skeletons = draw_skeletons(batch, people, behavior, batch_seed, region_shifts=shifts.get("shifts", []))
+        skeletons = draw_skeletons(batch, people, behavior, batch_seed,
+                                   region_shifts=shifts.get("shifts", []), paused_ids=paused)
         # Only the writer's second attempt is budgeted, not transport retries.
         backend = from_tier(config, tier, max_retries=0)
         params = getattr(backend, "key_params", {})

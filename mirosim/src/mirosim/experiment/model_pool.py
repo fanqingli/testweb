@@ -26,9 +26,11 @@ def _parse_weights(members: list[str], weights: dict[str, float] | None) -> dict
 
 def paused_personas(assignments: dict[str, str] | None, models: Path) -> set[str]:
     """所用模型已不在 persona_pool 的人物：保留档案，暂停受邀。"""
-    pool = (yaml.safe_load(models.read_text(encoding="utf-8")) or {}).get("persona_pool") or []
-    members = {item["member"] for item in pool}
-    return {pid for pid, member in (assignments or {}).items() if members and member not in members}
+    config = yaml.safe_load(models.read_text(encoding="utf-8")) or {}
+    if "persona_pool" not in config:
+        return set()
+    members = {item["member"] for item in config["persona_pool"] or []}
+    return {pid for pid, member in (assignments or {}).items() if member and member not in members}
 
 
 def assign_models(personas: list[dict], frame: dict, members: list[str], existing: dict[str, str],
