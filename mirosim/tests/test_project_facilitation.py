@@ -7,6 +7,7 @@ import pytest
 from mirosim import ROOT
 from mirosim.engines.panel import load_personas
 from mirosim.project import facilitation, session_engine
+from mirosim.project.report import project_report
 from mirosim.project.runner import SessionMockBackend, execute_project_session
 from mirosim.project.workspace import ProjectWorkspace
 
@@ -105,6 +106,8 @@ def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch, versio
         # 模拟旧版：提示词不含控场信息，也不补点名。
         def old_template(root, name):
             template = real(root, name)
+            if name == "moderator_system":
+                return SimpleNamespace(render=lambda: session_engine._OLD_MODERATOR_SYSTEM)
             if name != "session_moderator":
                 return template
             return SimpleNamespace(render=lambda facilitate, **kw: template.render(**kw, facilitate=version))
@@ -230,3 +233,55 @@ def test_answerer_is_kept_after_an_invalid_first_answer(ws, monkeypatch):
     execute_project_session(ws, session_id="d", rounds=1, start_round=2)
     marked = [e for e in ws.branch_events("main") if e["actor_id"] == pid and e["public_payload"].get("answers_for_proposal")]
     assert [(e["round"], e["event_type"]) for e in marked] == [(1, "invalid_turn"), (2, "speech")]
+
+
+@pytest.fixture
+def live(ws, tmp_path, monkeypatch):
+    """用脚本后端代替真实模型，记下每次建后端用的档位。"""
+    models = tmp_path / "models.yaml"
+    models.write_text("moderator_tier: strong\ntiers: {}\n", encoding="utf-8")
+    tiers = []
+
+    def backend(cfg, tier, **kwargs):
+        tiers.append(tier)
+        return SessionMockBackend(ws.attitude_spec, model_id=tier, actions=ws.action_options)
+
+    monkeypatch.setattr("mirosim.project.runner.from_tier", backend)
+
+    def run(**kwargs):
+        execute_project_session(ws, **dict(session_id="d", rounds=1, moderator_mode="ai_moderator", backend="openai",
+                                           tier="people", models_path=models) | kwargs)
+        return [e["model_id"] for e in ws.branch_events("main") if e["event_type"] == "moderator"]
+
+    return SimpleNamespace(run=run, tiers=tiers, models=models)
+
+
+def test_real_moderator_uses_its_own_model_by_default(ws, live):
+    assert live.run() == ["strong"]
+    assert live.run(session_id="e", moderator_tier="other") == ["strong", "other"]
+    live.tiers.clear()
+    live.run(session_id="f", moderator_mode="scripted")
+    assert live.tiers == ["people"]
+    live.models.write_text("tiers: {}")
+    with pytest.raises(ValueError, match="moderator_tier"):
+        live.run(session_id="g")
+
+
+def test_continuing_an_old_session_keeps_its_moderator(live, monkeypatch):
+    with monkeypatch.context() as patch:
+        patch.setattr("mirosim.project.runner._default_moderator_tier", lambda *args: None)
+        assert live.run() == ["people"]
+    assert live.run(start_round=2) == ["people", "people"]
+
+
+def test_report_lists_moderator_words_and_who_was_called(ws):
+    execute_project_session(ws, session_id="d", rounds=2, moderator_mode="ai_moderator")
+    mods = [e for e in ws.branch_events("main") if e["event_type"] == "moderator"]
+    section = project_report(ws).split("## 主持人控场")[1].split("\n## ")[0]
+    assert all(f"- {e['event_id']} · d 第 {e['round']} 轮" in section for e in mods)
+    assert f"| {mods[0]['public_payload']['call_on'][0]} |" in section
+
+
+def test_report_without_ai_moderator_has_no_moderation_section(ws):
+    execute_project_session(ws, session_id="d", rounds=1)
+    assert "主持人控场" not in project_report(ws)

@@ -62,6 +62,9 @@ def _session_events(ws: ProjectWorkspace, branch_id: str, session_id: str | None
     ]
 
 
+_OLD_MODERATOR_SYSTEM = "你是客观专业、仅依据公开发言控场的讨论会主持人，严禁编造未说出口的内容。只输出 JSON。"  # 只用于回放旧录制
+
+
 def is_open_speech(ev: dict[str, Any]) -> bool:
     """全场或小组内当众说的话；私下沟通不算。"""
     vis = str(ev.get("visibility") or "")
@@ -526,6 +529,7 @@ def run_discussion_round(
             )
     elif moderator_mode == "ai_moderator":
         mod_tpl = load_template(ROOT, "session_moderator")
+        charter = load_template(ROOT, "moderator_system").render()
         visible = workspace.visible_public_events(branch_id, channel=channel, session_id=session_id)
         can_call = [pid for pid in eligible_speakers(workspace, active_participants, roles_by_pid or {}) if pid != answerer_id]
         state = facilitation.situation(visible, name_by_pid, can_call, round_num)
@@ -548,7 +552,6 @@ def run_discussion_round(
         if m_gw.backends is not None and m_member is None:
             m_member = next(iter(m_gw.backends.keys()))
         call = dict(
-            system="你是客观专业、仅依据公开发言控场的讨论会主持人，严禁编造未说出口的内容。只输出 JSON。",
             purpose="session_moderator",
             run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:mod",
             ordinal=0,
@@ -558,7 +561,10 @@ def run_discussion_round(
         # 回放旧录制时依次退回早先的提示词；0 为没有控场信息、单人点名的最早版本。
         for facilitated in (2, 1, 0):
             try:
-                res = m_gw.call(user=mod_tpl.render(**mod_vars, facilitate=facilitated), **call)
+                res = m_gw.call(
+                    system=charter if facilitated == 2 else _OLD_MODERATOR_SYSTEM,
+                    user=mod_tpl.render(**mod_vars, facilitate=facilitated), **call,
+                )
                 break
             except ReplayMiss:
                 if not m_gw.replay or not facilitated:

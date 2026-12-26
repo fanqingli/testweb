@@ -335,7 +335,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--backend", choices=["mock", "openai"], default="mock")
     p_run.add_argument("--pool", action="store_true", help="按 model_assignment.json 使用 persona_pool")
     p_run.add_argument("--tier", default=None, help="单模型档位（非 --pool 时生效，默认 tier-economy）")
-    p_run.add_argument("--moderator-tier", default=None, help="可选：AI 主持人专用模型档位")
+    p_run.add_argument("--moderator-tier", default=None, help="AI 主持人的模型档位，默认取模型配置的 moderator_tier")
     p_run.add_argument("--models", type=Path, default=ROOT / "config" / "model_tiers.yaml")
     p_run.add_argument("--max-calls", type=int, default=None, help="单次场次硬预算调用上限")
     p_run.add_argument("--rpm", type=float, default=None, help="每分钟请求上限")
