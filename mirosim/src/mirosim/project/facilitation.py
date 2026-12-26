@@ -1,6 +1,7 @@
 """AI 主持人控场：优先请没说过话的人，反复互驳时让双方先听一轮。只看公开发言，不看私下意愿。"""
 from __future__ import annotations
 
+import re
 from collections import Counter
 from typing import Any
 
@@ -51,8 +52,23 @@ def choose(
     return (quiet + [pid for pid in picked if pid not in quiet])[:MAX_CALLED], sorted(resting)
 
 
+def open_questions(events: list[dict[str, Any]], names: dict[str, str], answerer_id: str) -> list[str]:
+    """答疑人上次发言之后，其他人当众提出的问题（原话）。"""
+    speeches = [e for e in events if e["event_type"] == "speech" and (e.get("public_payload") or {}).get("speech")]
+    last = max((i for i, e in enumerate(speeches) if e["actor_id"] == answerer_id), default=-1)
+    found = []
+    for e in speeches[last + 1:]:
+        text = e["public_payload"]["speech"]
+        asked = [q.strip() for q in re.findall(r"[^。！？!?\n]*[？?]", text)]
+        if not asked and e["public_payload"].get("speech_act") == "question":
+            asked = [text]
+        if asked:
+            found.append(f"{names.get(e['actor_id'], e['actor_id'])}：{''.join(asked)}")
+    return found
+
+
 def announce(prompt: str, called: list[str], asked: list[str], resting: list[str], names: dict[str, str],
-             keep: set[str] = frozenset()) -> str:
+             keep: set[str] = frozenset(), *, invite_dissent: bool = True) -> str:
     """把程序补点和暂停的人写进主持词，所有人看到的就是实际安排。"""
     extra = [names[pid] for pid in called if pid not in asked and names[pid] not in asked]
     if extra:
@@ -62,4 +78,6 @@ def announce(prompt: str, called: list[str], asked: list[str], resting: list[str
         prompt += f"\n这一轮先请还没说过话的人，{'、'.join(later)}可以留到下一轮再说。"
     if resting:
         prompt += f"\n{'、'.join(names[pid] for pid in resting)}的分歧已经记录，本轮先听其他人说，下一轮可以再补充。"
+    if invite_dissent and "不同意" not in prompt:
+        prompt += "\n有不同意的，也请直说理由。"
     return prompt

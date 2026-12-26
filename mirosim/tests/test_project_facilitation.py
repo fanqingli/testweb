@@ -97,7 +97,8 @@ def test_everyone_gets_a_turn_and_loop_pair_rests(ws, monkeypatch):
     assert len(sent) == 3 and not any("私密" in user or "participation" in user for user in sent)
 
 
-def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch):
+@pytest.mark.parametrize("version", [0, 1])
+def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch, version):
     before = shutil.copytree(ws.root, tmp_path / "copy")
     real = session_engine.load_template
     with monkeypatch.context() as patch:
@@ -106,17 +107,22 @@ def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch):
             template = real(root, name)
             if name != "session_moderator":
                 return template
-            return SimpleNamespace(render=lambda facilitate, quiet, loop, **kw: template.render(**kw, facilitate=False))
+            return SimpleNamespace(render=lambda facilitate, **kw: template.render(**kw, facilitate=version))
 
         patch.setattr(session_engine, "load_template", old_template)
-        patch.setattr(facilitation, "choose", lambda *args, **kwargs: ([], []))
+        if version:
+            announce = facilitation.announce
+            patch.setattr(facilitation, "announce", lambda *a, **kw: announce(*a, **kw | {"invite_dissent": False}))
+        else:
+            patch.setattr(facilitation, "choose", lambda *args, **kwargs: ([], []))
+            patch.setattr(facilitation, "announce", lambda prompt, *args, **kwargs: prompt)
         execute_project_session(ws, session_id="d", rounds=2, moderator_mode="ai_moderator")
     shutil.copytree(ws.sessions_dir / "d", before / "sessions" / "d", dirs_exist_ok=True)
     replayed = ProjectWorkspace.open(before)
     execute_project_session(replayed, session_id="d", rounds=2, moderator_mode="ai_moderator", replay=True)
 
     mods = [e["public_payload"]["call_on"] for e in replayed.branch_events("main") if e["event_type"] == "moderator"]
-    assert mods == ["[]", "[]"]
+    assert all(mods) if version else mods == ["[]", "[]"]
 
     def turns(project):
         return [(e["actor_id"], e["event_type"], e["private_payload"]) for e in project.branch_events("main")]
@@ -134,3 +140,54 @@ def test_template_without_facilitation_is_unchanged():
     assert old.endswith('【截至目前的公开发言记录】\nw\n\n你只能基于上述公开记录控场。请只输出一个 JSON 对象：\n{\n  "prompt": "",\n'
                         '  "call_on": null,\n  "focus_tension": "",\n  "proposed_compromise": null,\n  "recommend_decision": false\n}')
     assert "尚未发言：甲" in template.render(**base, facilitate=True, quiet="甲", loop="")
+
+
+def test_answerer_speaks_last_and_is_not_counted_as_a_stance(ws, monkeypatch):
+    ids = [m["persona_id"] for m in ws.load_roster()["members"]]
+    names = {p["persona_id"]: p["identity"]["name"] for p in load_personas(ROOT / "examples/personas")}
+    real, answering, moderating = SessionMockBackend.complete, [], []
+
+    def complete(self, system, user, **kwargs):
+        if "讨论会主持人" in system:
+            moderating.append(user)
+            return real(self, system, user, **kwargs)
+        if "【方案方答疑】" in user:
+            answering.append((system, user))
+        reply = json.loads(real(self, system, user, **kwargs))
+        return json.dumps(reply | {"speech": "先说一句。25%怎么算？", "public_attitude": "support",
+                                   "private_attitude": "oppose", "proposed_amendment": "改成 30%"}, ensure_ascii=False)
+
+    monkeypatch.setattr(SessionMockBackend, "complete", complete)
+    run = dict(session_id="d", rounds=1, moderator_mode="ai_moderator", auto_adopt_amendments=True)
+    execute_project_session(ws, answerer_id=ids[0], **run)
+    execute_project_session(ws, start_round=2, **run)
+
+    assert len(answering) == 2 and all(names[ids[0]] in system for system, _ in answering)
+    assert all(f"代表方案方答疑：{names[ids[0]]}" in user for user in moderating)
+    events = ws.branch_events("main")
+    for rnd in (1, 2):
+        spoken = [e for e in events if e["event_type"] == "speech" and e["round"] == rnd]
+        assert spoken[-1]["actor_id"] == ids[0] and len(spoken) > 1
+        assert all(f"{names[e['actor_id']]}：25%怎么算？" in answering[rnd - 1][1] for e in spoken[:-1])
+        assert spoken[-1]["public_payload"]["public_attitude"] is None
+        assert spoken[-1]["public_payload"]["proposed_amendment"] is None
+        assert spoken[-1]["private_payload"]["private_attitude"] == "oppose"
+    mods = [e["public_payload"] for e in events if e["event_type"] == "moderator"]
+    assert all(ids[0] not in m["call_on"] and "不同意" in m["prompt"] for m in mods)
+
+
+def test_answerer_must_be_present_in_a_discussion(ws):
+    pid = ws.load_roster()["members"][0]["persona_id"]
+    for kwargs in ({"answerer_id": "nobody"}, {"answerer_id": pid, "stage_type": "panel"},
+                   {"answerer_id": pid, "moderator_mode": "stakeholder_chair"}):
+        with pytest.raises(ValueError, match="答疑"):
+            execute_project_session(ws, dry_run=True, **kwargs)
+
+
+def test_unescaped_quotes_are_recovered_but_broken_json_is_not():
+    parse = session_engine._parse_reply
+    raw = '```json\n{\n "private_note": "怎么界定"稳定兼职"、还有\\"众包\\"", \n "speech": "", "participation": "if_asked"\n}\n```'
+    assert parse(raw) == {"private_note": '怎么界定"稳定兼职"、还有"众包"', "speech": "", "participation": "if_asked"}
+    assert parse('{"speech": "他说"好", 然后"走了""}') == {"speech": '他说"好", 然后"走了"'}
+    assert parse('{"speech": "说到一半"稳定') is None
+    assert parse('{"speech": "好" "act": "watch"}') is None
