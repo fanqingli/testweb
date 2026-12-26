@@ -344,6 +344,8 @@ def test_public_objection_is_followed_up_once():
 
 def test_objection_is_always_read_out_verbatim():
     dissent = {"a": stance(1, "a", 1, "oppose", "太贵")}
+    quoted = facilitation.announce("请说", ["a"], [], [], NAMES, dissent={"a": stance(1, "a", 1, "oppose", "我不同意")})
+    assert "有不同意的，也请直说理由" in quoted
     for prompt in ("甲提了个疑问。有没有人不同意？", "甲，您对方案 v0 反对，还是支持？", "请说"):
         said = facilitation.announce(prompt, ["a"], [], [], NAMES, dissent=dissent)
         assert said.count("甲当众对方案 v0 表示反对，原话是：「太贵」") == 1

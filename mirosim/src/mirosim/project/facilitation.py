@@ -105,9 +105,9 @@ def announce(prompt: str, called: list[str], asked: list[str], resting: list[str
         prompt += f"\n这一轮先请还没说过话的人，{'、'.join(later)}可以留到下一轮再说。"
     if resting:
         prompt += f"\n{'、'.join(names[pid] for pid in resting)}的分歧已经记录，本轮先听其他人说，下一轮可以再补充。"
+    if invite_dissent and "不同意" not in prompt:
+        prompt += "\n有不同意的，也请直说理由。"
     for pid in dissent:
         prompt += (f"\n{names[pid]}当众对方案 {dissent[pid]['proposal_version']} 表示反对，原话是：「{dissent[pid]['public_payload']['speech']}」"
                    f"\n请{names[pid]}说说，什么情况下会改变看法；仍然反对也可以直说。")
-    if invite_dissent and "不同意" not in prompt:
-        prompt += "\n有不同意的，也请直说理由。"
     return prompt
