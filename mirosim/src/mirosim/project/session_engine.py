@@ -740,7 +740,7 @@ def run_discussion_round(
                 source="model",
                 event_type="invalid_turn",
                 visibility="self",
-                public_payload={},
+                public_payload={"answers_for_proposal": True} if pid == answerer_id else {},
                 private_payload={"error": err, "raw_text": res.text[:500]},
             )
             round_events.append(ev)

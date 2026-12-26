@@ -211,3 +211,15 @@ def test_answerer_does_not_block_consensus(ws, monkeypatch):
     execute_project_session(ws, session_id="d", rounds=4, answerer_id=ids[0])
     result = session_engine.compute_three_layer_outcome(ws, "main", "d", resolution="consensus")["public_outcome"]["resolution"]
     assert result["reached"] and result["eligible_voters"] == len(ids) - 1
+
+
+def test_answerer_is_kept_after_an_invalid_first_answer(ws, monkeypatch):
+    pid = ws.load_roster()["members"][0]["persona_id"]
+    real = SessionMockBackend.complete
+    with monkeypatch.context() as patch:
+        patch.setattr(SessionMockBackend, "complete", lambda self, system, user, **kw:
+                      "说到一半" if "【方案方答疑】" in user else real(self, system, user, **kw))
+        execute_project_session(ws, session_id="d", rounds=1, answerer_id=pid)
+    execute_project_session(ws, session_id="d", rounds=1, start_round=2)
+    marked = [e for e in ws.branch_events("main") if e["actor_id"] == pid and e["public_payload"].get("answers_for_proposal")]
+    assert [(e["round"], e["event_type"]) for e in marked] == [(1, "invalid_turn"), (2, "speech")]
