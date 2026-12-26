@@ -267,11 +267,14 @@ def test_real_moderator_uses_its_own_model_by_default(ws, live):
         live.run(session_id="g")
 
 
-def test_continuing_an_old_session_keeps_its_moderator(live, monkeypatch):
+def test_continuing_an_old_session_keeps_its_moderator(ws, live, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr("mirosim.project.runner._default_moderator_tier", lambda *args: None)
         assert live.run() == ["people"]
+    ws.fork_branch("fork", from_branch="main")
     assert live.run(start_round=2) == ["people", "people"]
+    live.run(start_round=2, branch_id="fork")
+    assert [e["model_id"] for e in ws.branch_events("fork") if e["event_type"] == "moderator"] == ["people", "people"]
 
 
 def test_report_lists_moderator_words_and_who_was_called(ws):

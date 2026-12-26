@@ -20,6 +20,7 @@ from mirosim.project.bridge_sessions import (
     run_panel_session,
 )
 from mirosim.project.roles import pick_representatives, recorded_representatives, representatives_note
+from mirosim.project.provenance import event_source
 from mirosim.project.session_engine import (
     VALID_MODERATOR_MODES,
     _resolve_active_participants,
@@ -260,13 +261,17 @@ def load_project_participants(
     return participants, roles_by_pid, model_assignments, library_by_pid
 
 
-def _default_moderator_tier(models_path: Path, recording: Path) -> str | None:
+def _default_moderator_tier(models_path: Path, recording: Path, events: list[dict[str, Any]], session_id: str) -> str | None:
     """未指定时用配置里的主持人档位；续开或回放由参会者模型主持的旧场次时，不中途换主持人。"""
+    # 分叉后续开时本分支没有录制，要看继承来的主持事件；Mock 主持不算。
+    hosted = [e.get("model_member") for e in events
+              if e["event_type"] == "moderator" and e["actor_id"] == "ai_moderator" and event_source(e) != "mock"
+              and (e["session_id"] == session_id or str(e["session_id"]).startswith(f"{session_id}__"))]
     if recording.is_file():
-        hosted = [rec.get("model_member") for rec in map(json.loads, recording.read_text(encoding="utf-8").splitlines())
-                  if rec.get("purpose") == "session_moderator"]
-        if hosted and "__moderator__" not in hosted:
-            return None
+        hosted += [rec.get("model_member") for rec in map(json.loads, recording.read_text(encoding="utf-8").splitlines())
+                   if rec.get("purpose") == "session_moderator" and not rec["model_id"].startswith(("mock:", "mock-"))]
+    if hosted and "__moderator__" not in hosted:
+        return None
     cfg = yaml.safe_load(models_path.read_text(encoding="utf-8")) if models_path.is_file() else {}
     if not cfg.get("moderator_tier"):
         raise ValueError(f"{models_path.name} 没有设置 moderator_tier；AI 主持人不借用参会者的模型，请在配置中填写或传 --moderator-tier")
@@ -587,7 +592,7 @@ def execute_project_session(
     mpath = models_path or (ROOT / "config" / "model_tiers.yaml")
 
     if backend == "openai" and moderator_mode == "ai_moderator" and stage_type in ("discussion", "breakout"):
-        moderator_tier = moderator_tier or _default_moderator_tier(mpath, rec_path)
+        moderator_tier = moderator_tier or _default_moderator_tier(mpath, rec_path, ws.branch_events(branch_id), sid)
 
     gw, mod_gw, mod_member, effective_assignments = _build_session_gateways(
         ws=ws,
