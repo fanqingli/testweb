@@ -8,7 +8,7 @@ success_criteria:
 forbidden_claims:
 - 把模拟比例当作真实支持率对外引用
 - 判定哪个方案应当采纳
-stimulus: stimulus.policy_diff_trial.yaml
+stimulus: trials/configs/stimulus.policy_diff_trial.yaml
 population:
   frame: examples/frame.delivery_policy.yaml
   size: 300
