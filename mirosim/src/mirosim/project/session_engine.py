@@ -550,7 +550,7 @@ def run_discussion_round(
             called, resting = facilitation.choose(
                 state, asked, name_by_pid, can_call, keep=call_on_ids, seed=seed, session_id=session_id, round_num=round_num,
             )
-            mod_payload["prompt"] = facilitation.announce(mod_payload["prompt"], called, asked, resting, name_by_pid)
+            mod_payload["prompt"] = facilitation.announce(mod_payload["prompt"], called, asked, resting, name_by_pid, call_on_ids)
             mod_payload |= {"call_on": called, "resting": resting}
         else:
             raw = None if err else (_parse_reply(res.text) or {}).get("call_on")

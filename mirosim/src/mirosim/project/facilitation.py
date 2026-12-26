@@ -51,12 +51,13 @@ def choose(
     return (quiet + [pid for pid in picked if pid not in quiet])[:MAX_CALLED], sorted(resting)
 
 
-def announce(prompt: str, called: list[str], asked: list[str], resting: list[str], names: dict[str, str]) -> str:
+def announce(prompt: str, called: list[str], asked: list[str], resting: list[str], names: dict[str, str],
+             keep: set[str] = frozenset()) -> str:
     """把程序补点和暂停的人写进主持词，所有人看到的就是实际安排。"""
     extra = [names[pid] for pid in called if pid not in asked and names[pid] not in asked]
     if extra:
         prompt += f"\n也请{'、'.join(extra)}说说，一句话也可以，暂时没想好也可以直说。"
-    later = [name for pid, name in names.items() if {pid, name} & set(asked) and pid not in called + resting]
+    later = [name for pid, name in names.items() if {pid, name} & set(asked) and pid not in {*called, *resting, *keep}]
     if later:
         prompt += f"\n这一轮先请还没说过话的人，{'、'.join(later)}可以留到下一轮再说。"
     if resting:

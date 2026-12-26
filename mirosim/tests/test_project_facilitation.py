@@ -32,6 +32,7 @@ def test_quiet_people_are_invited_first_and_filled_in():
     assert called == ["c", "d", "b"]
     text = facilitation.announce("请说", called, ["丙", "d"], [], NAMES)
     assert "也请乙说说" in text and "丙" not in text
+    assert "下一轮" not in facilitation.announce("请说", called, ["甲", "丙"], [], NAMES, {"a"})
     assert "甲可以留到下一轮" in facilitation.announce("请说", called, ["甲", "丙"], [], NAMES)
 
 
