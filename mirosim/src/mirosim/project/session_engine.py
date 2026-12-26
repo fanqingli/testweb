@@ -533,6 +533,7 @@ def run_discussion_round(
         visible = workspace.visible_public_events(branch_id, channel=channel, session_id=session_id)
         can_call = [pid for pid in eligible_speakers(workspace, active_participants, roles_by_pid or {}) if pid != answerer_id]
         state = facilitation.situation(visible, name_by_pid, can_call, round_num)
+        dissent = facilitation.dissenters(visible, state, name_by_pid, can_call, call_on_ids)
         mod_vars = dict(
             as_of_date=workspace.config.get("as_of_date", "2026-12-01"),
             project_title=workspace.title,
@@ -546,6 +547,7 @@ def run_discussion_round(
             loop="；".join("与".join(name_by_pid.get(pid, pid) for pid in pair) for pair in state["loop"]),
             answerer=name_by_pid.get(answerer_id),
             questions=facilitation.open_questions(visible, name_by_pid, answerer_id) if answerer_id else [],
+            dissent=[f"{name_by_pid[pid]}（针对方案 {e['proposal_version']}）：{e['public_payload']['speech']}" for pid, e in dissent.items()],
         )
         m_gw = moderator_gateway or gateway
         m_member = moderator_member
@@ -559,7 +561,7 @@ def run_discussion_round(
             member=m_member,
         )
         # 回放旧录制时依次退回早先的提示词；0 为没有控场信息、单人点名的最早版本。
-        for facilitated, system in ((2, charter), (2, _OLD_MODERATOR_SYSTEM), (1, _OLD_MODERATOR_SYSTEM), (0, _OLD_MODERATOR_SYSTEM)):
+        for facilitated, system in ((3, charter), (2, charter), (2, _OLD_MODERATOR_SYSTEM), (1, _OLD_MODERATOR_SYSTEM), (0, _OLD_MODERATOR_SYSTEM)):
             try:
                 res = m_gw.call(system=system, user=mod_tpl.render(**mod_vars, facilitate=facilitated), **call)
                 break
@@ -576,14 +578,18 @@ def run_discussion_round(
                 "recommend_decision": False,
             }
         asked = mod_payload["call_on"]
+        if facilitated < 3:
+            dissent = {}
         if facilitated:
             called, resting = facilitation.choose(
                 state, asked, name_by_pid, can_call, keep=call_on_ids, seed=seed, session_id=session_id, round_num=round_num,
+                dissent=list(dissent),
             )
             mod_payload["prompt"] = facilitation.announce(
-                mod_payload["prompt"], called, asked, resting, name_by_pid, call_on_ids, invite_dissent=facilitated == 2,
+                mod_payload["prompt"], called, asked, resting, name_by_pid, call_on_ids, invite_dissent=facilitated >= 2,
+                dissent=dissent,
             )
-            mod_payload |= {"call_on": called, "resting": resting}
+            mod_payload |= {"call_on": called, "resting": resting, **({"dissent": list(dissent)} if dissent else {})}
         else:
             raw = None if err else (_parse_reply(res.text) or {}).get("call_on")
             mod_payload["call_on"] = (str(raw).strip() or None) if raw is not None else None
@@ -671,7 +677,8 @@ def run_discussion_round(
         visible = workspace.visible_public_events(
             branch_id, channel=channel, actor_id=pid, session_id=session_id
         )
-        # 匿名多数趋势信号（仅从公开事件提取，按 majority_visibility 抽签决定是否展示）
+        # 场上表态人数（仅从公开事件提取，按 majority_visibility 抽签决定是否展示）
+        stances = facilitation.stances(visible, name_by_pid)
         pub_attitudes = [
             (ev.get("public_payload") or {}).get("public_attitude")
             for ev in visible
@@ -680,13 +687,22 @@ def run_discussion_round(
         ]
         hp = hard_params(p, behavior_cfg)
         maj_vis = float(hp.get("majority_visibility", 0.5))
-        majority_hint = None
+        room_hint = old_hint = None
         if pub_attitudes and u01(seed, "session_maj", session_id, round_num, pid) < maj_vis:
-            majority_hint = spec.majority_hint(pub_attitudes)
+            old_hint = spec.majority_hint(pub_attitudes)
+            latest = workspace.latest_proposal(branch_id)["version"]
+            now, earlier = ([e["public_payload"]["public_attitude"] for e in stances.values()
+                             if (e["proposal_version"] == latest) == current] for current in (True, False))
+            room_hint = spec.room_hint(now, len(name_by_pid), earlier)
+        own_stance = None
+        if pid in stances and pid != answerer_id:
+            own = stances[pid]
+            own_stance = {"round": own["round"], "version": own["proposal_version"],
+                          "label": spec.label_of(own["public_payload"]["public_attitude"])}
 
         # 读取本分支当前最新方案（若本轮前面有人提出并采纳修订，自动切到最新版）
         cur_prop = workspace.latest_proposal(branch_id)
-        user_prompt = turn_tpl.render(
+        turn_vars = dict(
             as_of_date=workspace.config.get("as_of_date", "2026-12-01"),
             project_title=workspace.title,
             round=round_num,
@@ -698,7 +714,6 @@ def run_discussion_round(
             proposal_content=cur_prop.get("content", ""),
             briefing_summary=briefing_summary,
             transcript_window=_format_visible_transcript(visible, name_by_pid),
-            majority_hint=majority_hint,
             moderator_prompt=moderator_prompt,
             spoke_this_round=spoke,
             attitude_format_json=_attitude_format_json(spec),
@@ -706,21 +721,26 @@ def run_discussion_round(
             answers_for_proposal=pid == answerer_id,
             questions=facilitation.open_questions(visible, name_by_pid, pid) if pid == answerer_id else [],
         )
-        if speaker_order is None:
-            user_prompt += participation.ask(workspace)
-        user_prompt += prior_context(workspace, pid)
+        suffix = (participation.ask(workspace) if speaker_order is None else "") + prior_context(workspace, pid)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
-        res, recalled_ids = call_participant(
-            gateway, recall.get(pid, []),
-            system=sys_prompt,
-            user=user_prompt,
-            purpose=f"session_{stage_type}",
-            run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:{pid}",
-            ordinal=0,
-            seed=seed if call_seed is None else call_seed,
-            member=member_id,
-        )
+        # 旧录制的提示词只说“多数人”，也不提醒本人立场，仅在回放时退回。
+        for legacy, hint, own in ((False, room_hint, own_stance), (True, old_hint, None)):
+            try:
+                res, recalled_ids = call_participant(
+                    gateway, recall.get(pid, []),
+                    system=sys_prompt,
+                    user=turn_tpl.render(**turn_vars, majority_hint=hint, own_stance=own) + suffix,
+                    purpose=f"session_{stage_type}",
+                    run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:{pid}",
+                    ordinal=0,
+                    seed=seed if call_seed is None else call_seed,
+                    member=member_id,
+                )
+                break
+            except ReplayMiss:
+                if not gateway.replay or legacy:
+                    raise
         parsed, err = _validate_participant_payload(
             res.text,
             spec=spec,
