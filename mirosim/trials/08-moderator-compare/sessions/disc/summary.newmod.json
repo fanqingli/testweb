@@ -1,0 +1,138 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "session_id": "disc",
+  "stage_type": "discussion",
+  "branch_id": "newmod",
+  "moderator_mode": "ai_moderator",
+  "rounds_executed": 2,
+  "start_round": 1,
+  "max_chars": 400,
+  "scale_advisory": null,
+  "outcome": {
+    "notice": "SIMULATION_NOTICE_v1",
+    "project_id": "proj_live_2",
+    "branch_id": "newmod",
+    "session_id": "disc",
+    "proposal_version": "v0",
+    "coverage": {
+      "public_n": 6,
+      "private_n": 6,
+      "action_n": 5,
+      "paired_n": 5,
+      "invalid_actions": 1,
+      "invalid_turns": 1
+    },
+    "provenance": {
+      "sources": {
+        "real": 14
+      },
+      "models": {
+        "deepseek-flash": 6,
+        "MiniMax-M2.5": 4,
+        "kimi-k2.5": 4
+      },
+      "mixed_sources": false,
+      "changed_personas": []
+    },
+    "public_outcome": {
+      "resolution": {
+        "mode": "consensus",
+        "reached": true,
+        "consensus_value": "conditional",
+        "responded_voters": 6,
+        "eligible_voters": 6
+      },
+      "public_attitude": {
+        "conditional": 6
+      },
+      "adopted_proposals": [],
+      "speech_acts": {
+        "statement": 5,
+        "question": 2
+      },
+      "conflict_rate": 0.0,
+      "public_arguments": [
+        {
+          "event_id": "ev_000024",
+          "round": 1,
+          "actor_id": "p_696df8f8",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我先说最直观的：配送费涨八毛，涨的又不是我的钱，是顾客的钱。可顾客一嫌贵，单子就少了，我这一天跑下来少挣的可不止八毛。我在钢厂干了十二年，车间一合并，拿了八万块就分流了，那会儿也说是好事，最后呢？我就问一句：我这种众包跑单的，到底算不算那个「稳定兼职」？算不算得有个准话，别回头钱从我这头出、好处我摸不着。倒是超时扣款取消、申诉能复核这两条，我认——我被罚过三回，那个申诉按钮我点一次不成一次。"
+        },
+        {
+          "event_id": "ev_000025",
+          "round": 1,
+          "actor_id": "p_d019bb4a",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "25%这个数具体怎么算到我头上？一个月得多掏多少有没有个数？我们这种小店利润薄，先得知道加了多少钱才能说赞成不赞成，是不是这个理？"
+        },
+        {
+          "event_id": "ev_000026",
+          "round": 1,
+          "actor_id": "p_547afa02",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我一周点四五单，八毛看着不多，一个月下来够我两顿早餐了。骑手有社保应该的，但我有个实在的问题：我这片区骑手换来换去，有的店都倒闭了，平台说的「稳定兼职」到底是跑多久算稳定？还有那个申诉复核，我外卖买药出问题都找不到人，骑手的窗口我能信吗是哦？"
+        },
+        {
+          "event_id": "ev_000031",
+          "round": 2,
+          "actor_id": "p_e58b02",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我是做产品运营的，申诉复核窗口要跑通，我觉得最得先定清楚的其实是——谁复核、复核什么标准、骑手被拒了能不能再申诉。别搞半天又是点一下没下文，跟我现在处理客户投诉似的。"
+        },
+        {
+          "event_id": "ev_000032",
+          "round": 2,
+          "actor_id": "p_d77dd81e",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我讲个实在事。我这人胆囊切了，一天五顿得准时吃，外卖是我的刚需，不是方便。配送费涨八毛我能认，一年算下来也就千把块，但骑手要是雨天不送了、或者准点率往下掉，我这五顿饭怎么保证？学校门口那个取餐点，雨天得绕三百米，现在还没人管。还有，我女儿在兰州，每月15号给我点鲜花蛋糕，这是她跟我的默契，八毛涨上去，她点不点、我收不收得到，这是两代人的事。我说这些是想讲：钱的事好算，准时和稳定的事谁给我兜底？"
+        },
+        {
+          "event_id": "ev_000033",
+          "round": 2,
+          "actor_id": "p_9d067e54",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我那儿晚班到凌晨两点，过了十一点能接单的骑手就那么两三个，我都私底下加了微信才叫得应~八毛我算过，我一个月替同事订三十来单，多出二十几块，超我预算了。我就问一句：晚班这个点还涨不涨？要是涨完价，那个点儿照样没人接，我这八毛买的是啥呀。"
+        },
+        {
+          "event_id": "ev_000034",
+          "round": 2,
+          "actor_id": "p_d019bb4a",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "我接陶校长的话，你说的准时我太有感触了，我们这片区骑手换得勤，配送一不稳定顾客就换店，我那线上订单本来就靠便宜走量，配送费涨八毛顾客嫌贵不点了，我这头还指着单子活着呢。咱不图那个虚的，我就问一句：这25%具体怎么算、一个月我得多掏多少，有没有个数？"
+        }
+      ]
+    },
+    "private_outcome": {
+      "private_attitude": {
+        "conditional": 6
+      },
+      "attitude_shifts": [
+        {
+          "actor_id": "p_547afa02",
+          "from": "oppose",
+          "to": "conditional",
+          "distance": 2.7
+        }
+      ],
+      "surface_compliance_rate": 0.1429,
+      "surface_compliance_count": 1,
+      "speech_count": 7
+    },
+    "action_outcome": {
+      "action_distribution": {
+        "voice": 2,
+        "watch": 3
+      },
+      "say_do_gap_rate": 0.0,
+      "say_do_gap_count": 0
+    }
+  }
+}

@@ -1,0 +1,176 @@
+{
+  "by_model": {
+    "ds_flash": {
+      "mean_trait_recovery": 0.794,
+      "personas": 2,
+      "separability": {
+        "conformity": null,
+        "ei": null,
+        "emotional_stability": null,
+        "institutional_trust": null,
+        "jp": null,
+        "price_sensitivity": null,
+        "risk_tolerance": null,
+        "sn": null,
+        "tf": null
+      }
+    },
+    "kimi": {
+      "mean_trait_recovery": 1.0,
+      "personas": 2,
+      "separability": {
+        "conformity": null,
+        "ei": null,
+        "emotional_stability": null,
+        "institutional_trust": null,
+        "jp": null,
+        "price_sensitivity": null,
+        "risk_tolerance": null,
+        "sn": null,
+        "tf": null
+      }
+    },
+    "minimax": {
+      "mean_trait_recovery": 0.65,
+      "personas": 2,
+      "separability": {
+        "conformity": null,
+        "ei": null,
+        "emotional_stability": null,
+        "institutional_trust": null,
+        "jp": null,
+        "price_sensitivity": null,
+        "risk_tolerance": null,
+        "sn": null,
+        "tf": null
+      }
+    }
+  },
+  "live_calls": 326,
+  "notice": "SIMULATION_NOTICE_v1",
+  "personas": {
+    "p_0a31f7": {
+      "distinctiveness": 0.417,
+      "invalid": 0,
+      "model_member": "kimi",
+      "scores": {
+        "conformity": -0.333,
+        "ei": -1.0,
+        "emotional_stability": 0.667,
+        "institutional_trust": -0.667,
+        "jp": 0.667,
+        "price_sensitivity": 1.0,
+        "risk_tolerance": -1.0,
+        "sn": -1.0,
+        "tf": 0.667
+      },
+      "trait_recovery": 1.0
+    },
+    "p_1c13775d": {
+      "distinctiveness": 0.361,
+      "invalid": 0,
+      "model_member": "minimax",
+      "scores": {
+        "conformity": -1.0,
+        "ei": 0.333,
+        "emotional_stability": 0.667,
+        "institutional_trust": -1.0,
+        "jp": -0.333,
+        "price_sensitivity": 0.0,
+        "risk_tolerance": -0.333,
+        "sn": -0.333,
+        "tf": 0.333
+      },
+      "trait_recovery": 0.8
+    },
+    "p_2a7b698d": {
+      "distinctiveness": null,
+      "invalid": 0,
+      "model_member": "ds_flash",
+      "scores": {
+        "conformity": 0.333,
+        "ei": 1.0,
+        "emotional_stability": 0.333,
+        "institutional_trust": -0.667,
+        "jp": 0.0,
+        "price_sensitivity": 0.667,
+        "risk_tolerance": -1.0,
+        "sn": -1.0,
+        "tf": -0.333
+      },
+      "trait_recovery": 0.875
+    },
+    "p_2c065edc": {
+      "distinctiveness": null,
+      "invalid": 0,
+      "model_member": "minimax",
+      "scores": {
+        "conformity": -0.333,
+        "ei": -1.0,
+        "emotional_stability": 0.0,
+        "institutional_trust": 0.0,
+        "jp": -0.333,
+        "price_sensitivity": 0.667,
+        "risk_tolerance": -0.667,
+        "sn": -1.0,
+        "tf": -0.333
+      },
+      "trait_recovery": 0.5
+    },
+    "p_696df8f8": {
+      "distinctiveness": 0.407,
+      "invalid": 0,
+      "model_member": "ds_flash",
+      "scores": {
+        "conformity": 0.0,
+        "ei": 1.0,
+        "emotional_stability": -0.333,
+        "institutional_trust": -1.0,
+        "jp": 0.667,
+        "price_sensitivity": 1.0,
+        "risk_tolerance": 0.667,
+        "sn": -0.333,
+        "tf": -0.333
+      },
+      "trait_recovery": 0.714
+    },
+    "p_7c20de": {
+      "distinctiveness": null,
+      "invalid": 0,
+      "model_member": "kimi",
+      "scores": {
+        "conformity": -0.667,
+        "ei": 1.0,
+        "emotional_stability": 0.333,
+        "institutional_trust": -0.667,
+        "jp": 0.333,
+        "price_sensitivity": 0.667,
+        "risk_tolerance": 0.667,
+        "sn": 0.333,
+        "tf": 0.667
+      },
+      "trait_recovery": 1.0
+    }
+  },
+  "separability": {
+    "conformity": 0.87,
+    "ei": 0.939,
+    "emotional_stability": 0.677,
+    "institutional_trust": 0.391,
+    "jp": 0.971,
+    "price_sensitivity": 0.339,
+    "risk_tolerance": 0.627,
+    "sn": 0.833,
+    "tf": 0.185
+  },
+  "thresholds": {
+    "distinctiveness": 0.25,
+    "retest_consistency": 0.8,
+    "separability": 0.4,
+    "trait_recovery": 0.7
+  },
+  "usage": {
+    "input_tokens": 291295,
+    "output_tokens": 41336
+  }
+}

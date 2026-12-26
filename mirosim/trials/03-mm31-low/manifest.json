@@ -1,0 +1,75 @@
+{
+  "code": {
+    "git_commit": "e41afe16bbf4b4f6988ccd7f3060b72988925378"
+  },
+  "created_at": "2026-12-03T12:50:12+00:00",
+  "experiment_id": "x_delivery_mm31_low",
+  "inputs": {
+    "config_hashes": {
+      "channels": "80574d657114759699aa4e9fa8c0669fa26cce366b8fe756fcafc59192117848",
+      "mbti_behavior_map": "2d4f837c4f02b5a1a800161276082a0d231a6191c55c6514cdedcbae0356f141",
+      "measures": "aa6100b3bd77658565199c5ef9a37debec6c4b12c399cec3da84b63b1c37d29f",
+      "persona_text": "0fc8e80f8eec76de41ce9d391757b9f4d03ee651f6c1fdd97cf2ee501b7aec7a",
+      "response_schema": "93c6498770d47bd78f0dbf24a55e99072aefa01300141f28a042258f00e2ca9d"
+    },
+    "experiment_hash": "2b52722ff5b136c80752cdb02335a4f1e67ae0ebc9386d077fd0c27b840f033c",
+    "frame_hash": "e7f8b39fa29dfba010fe793aef9562efe2c13c5118672e3fea9c2ece0992875e",
+    "persona_model_assignment_hash": "483bdad1294f379f70d7c66952e2e99e7f09e5aa551c83564ca81705cee688c8",
+    "population_lock_hash": "56ccb759be7b81a37f87bec656767a8ed2391be6abdc79386242833ad47a44c0",
+    "stimulus_hash": "29fae75f5c3e122ff7d0c898c8d5d4b02b091836fd2313c8a8905b3eef57489f"
+  },
+  "matrix": [
+    {
+      "model_family": "fam1",
+      "replicate": 1,
+      "run_id": "run_x_delivery_mm31_low_B_r1_fam1",
+      "status": "done",
+      "variant_id": "B"
+    }
+  ],
+  "models": [
+    {
+      "member": "mm31_flash",
+      "model_id": "MiniMax-M3.1-Flash",
+      "params": {
+        "extra_body": {
+          "reasoning_effort": "low"
+        },
+        "json_mode": false,
+        "max_tokens": 4000,
+        "seed_sent": false,
+        "temperature": 0.9,
+        "top_p": 0.95,
+        "url": "https://api.minimax.cn/v1/chat/completions"
+      },
+      "provider": "minimax",
+      "seed_supported": false,
+      "tier": "tier-mm31-flash"
+    }
+  ],
+  "notice": "SIMULATION_NOTICE_v1",
+  "prompts": [
+    {
+      "hash": "a08403328db989754145d37afe4ccd9d8f65466d8978c75eb5b761a1de0343e3",
+      "id": "panel_reaction"
+    },
+    {
+      "hash": "038db6e82c2ed3c9f58e8ed7355e3930e5093cbb542d37d79e21bb7668ef9b41",
+      "id": "persona_system"
+    }
+  ],
+  "randomness": {
+    "replayable": true,
+    "rerun_stability": null,
+    "seed": 20261203
+  },
+  "recording": {
+    "calls": 3,
+    "hash": "95cc74b5f1ccec918f49e86707f1593937a52a9c0c1d9fc84d32856a411662d4"
+  },
+  "usage": {
+    "input_tokens": 5336,
+    "output_tokens": 1420
+  },
+  "validity_level": "L0"
+}

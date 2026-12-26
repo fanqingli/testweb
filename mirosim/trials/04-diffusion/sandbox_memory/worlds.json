@@ -1,0 +1,20 @@
+{
+  "next_seq": 121,
+  "worlds": {
+    "w_base": {
+      "parent": null,
+      "fork_seq": null,
+      "status": "active"
+    },
+    "w_diff_A_r1": {
+      "parent": "w_base",
+      "fork_seq": 0,
+      "status": "archived"
+    },
+    "w_diff_B_r1": {
+      "parent": "w_base",
+      "fork_seq": 59,
+      "status": "archived"
+    }
+  }
+}

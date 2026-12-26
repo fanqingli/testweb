@@ -1,0 +1,130 @@
+{
+  "code": {
+    "git_commit": "9e2620d1836b6516489d2463b1443d5995e8109d"
+  },
+  "created_at": "2026-11-30T11:42:45+00:00",
+  "experiment_id": "x_delivery_pool_trial_01",
+  "inputs": {
+    "config_hashes": {
+      "channels": "80574d657114759699aa4e9fa8c0669fa26cce366b8fe756fcafc59192117848",
+      "mbti_behavior_map": "68a587874cc625e0f6401be436e7470310b737e53d6843cf6b01944101514a3f",
+      "measures": "aa6100b3bd77658565199c5ef9a37debec6c4b12c399cec3da84b63b1c37d29f",
+      "persona_text": "0fc8e80f8eec76de41ce9d391757b9f4d03ee651f6c1fdd97cf2ee501b7aec7a",
+      "response_schema": "93c6498770d47bd78f0dbf24a55e99072aefa01300141f28a042258f00e2ca9d"
+    },
+    "experiment_hash": "eb5c82019318d10ef6ca48d3dea6b501f3a2391060b430f3a8f09bd44814dc3f",
+    "frame_hash": "e7f8b39fa29dfba010fe793aef9562efe2c13c5118672e3fea9c2ece0992875e",
+    "persona_model_assignment_hash": "42282e35c505df76c26da2dbfb3556793f61d652abb9b7c42e59b20e9a10f2b1",
+    "population_lock_hash": "880b095faa44526e620020e9b00bdfdf90955dd316c242d029ca057de53dfc6b",
+    "stimulus_hash": "1b3312ef046af4ab38a14e9bb1830eae857be95f158e7c27386f46dad7e682cd"
+  },
+  "matrix": [
+    {
+      "model_family": "fam1",
+      "replicate": 1,
+      "run_id": "run_x_delivery_pool_trial_01_S0_r1_fam1",
+      "status": "done",
+      "variant_id": "S0"
+    },
+    {
+      "model_family": "fam1",
+      "replicate": 1,
+      "run_id": "run_x_delivery_pool_trial_01_A_r1_fam1",
+      "status": "done",
+      "variant_id": "A"
+    },
+    {
+      "model_family": "fam1",
+      "replicate": 1,
+      "run_id": "run_x_delivery_pool_trial_01_B_r1_fam1",
+      "status": "done",
+      "variant_id": "B"
+    },
+    {
+      "model_family": "fam1",
+      "replicate": 1,
+      "run_id": "run_x_delivery_pool_trial_01_C_r1_fam1",
+      "status": "done",
+      "variant_id": "C"
+    },
+    {
+      "model_family": "fam1",
+      "replicate": 1,
+      "run_id": "run_x_delivery_pool_trial_01_B_PLACEBO_r1_fam1",
+      "status": "done",
+      "variant_id": "B_PLACEBO"
+    }
+  ],
+  "models": [
+    {
+      "member": "ds_flash",
+      "model_id": "deepseek-flash",
+      "params": {
+        "json_mode": false,
+        "max_tokens": 4000,
+        "seed_sent": false,
+        "temperature": 0.9,
+        "top_p": 0.95,
+        "url": "https://api.deepseek.com/chat/completions"
+      },
+      "provider": "deepseek",
+      "seed_supported": false,
+      "tier": "tier-ds-flash"
+    },
+    {
+      "member": "kimi",
+      "model_id": "kimi-k2.5",
+      "params": {
+        "json_mode": false,
+        "max_tokens": 2000,
+        "seed_sent": false,
+        "temperature": 0.9,
+        "top_p": 0.95,
+        "url": "https://coding.dashscope.aliyuncs.com/v1/chat/completions"
+      },
+      "provider": "dashscope",
+      "seed_supported": false,
+      "tier": "tier-kimi"
+    },
+    {
+      "member": "minimax",
+      "model_id": "MiniMax-M2.5",
+      "params": {
+        "json_mode": false,
+        "max_tokens": 2000,
+        "seed_sent": false,
+        "temperature": 0.9,
+        "top_p": 0.95,
+        "url": "https://coding.dashscope.aliyuncs.com/v1/chat/completions"
+      },
+      "provider": "dashscope",
+      "seed_supported": false,
+      "tier": "tier-minimax"
+    }
+  ],
+  "notice": "SIMULATION_NOTICE_v1",
+  "prompts": [
+    {
+      "hash": "a08403328db989754145d37afe4ccd9d8f65466d8978c75eb5b761a1de0343e3",
+      "id": "panel_reaction"
+    },
+    {
+      "hash": "9a07bc4ad4b35ed10658e466dd3585275d32aabd7b4c7414817a3fc1f585c6ac",
+      "id": "persona_system"
+    }
+  ],
+  "randomness": {
+    "replayable": true,
+    "rerun_stability": null,
+    "seed": 20261122
+  },
+  "recording": {
+    "calls": 90,
+    "hash": "212cd1656ffa54d7c97d2ae6759701ea96449e42c3312973bc73a0816a09c572"
+  },
+  "usage": {
+    "input_tokens": 145211,
+    "output_tokens": 70599
+  },
+  "validity_level": "L0"
+}

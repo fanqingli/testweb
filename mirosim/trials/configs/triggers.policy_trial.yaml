@@ -1,0 +1,6 @@
+- step: 2
+  trigger_id: tr_effective
+  label: 细则落地与申诉入口上线
+  content: 城市配送新规实施细则今日正式发布，平台同步上线“恶劣天气免罚申诉”一键通道，48小时内由第三方复核并公示结果。
+  exposure: all
+  channel: workplace_notice
