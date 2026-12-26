@@ -35,6 +35,10 @@ tiers:
       api_key_env: minimax_API_KEY
       extra_body: {reasoning_effort: low}
     params:   {temperature: 0.9, top_p: 0.95, max_output_tokens: 4000}
+  tier-moderator:
+    use_for: "AI 主持人：统筹全场，用较强的模型和较低的随机性，不进入人物模型池"
+    primary:  {provider: deepseek, model_id: deepseek-v4-pro, base_url: https://api.deepseek.com, api_key_env: DS_API_KEY}
+    params:   {temperature: 0.2, top_p: 0.9, max_output_tokens: 8000}
   tier-balanced:
     use_for: "研讨模式的普通人物"
     primary:  {provider: "", model_id: "", base_url: ""}
@@ -45,6 +49,7 @@ tiers:
     primary:  {provider: "", model_id: "", base_url: ""}
     fallback: {provider: "", model_id: "", base_url: ""}
     params:   {temperature: 0.2, top_p: 0.9, max_output_tokens: 2000}
+moderator_tier: tier-moderator  # 真实运行的 AI 主持人默认档位；可用 --moderator-tier 临时更换
 persona_pool:  # 人物的「思考模型」池；只往后加，不要删改已有成员的 id；可选 weight 控制分配比例（默认 1）
   - {member: ds_flash, tier: tier-ds-flash, weight: 3}
   - {member: kimi, tier: tier-kimi, weight: 3}

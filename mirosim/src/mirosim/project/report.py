@@ -70,6 +70,37 @@ def _roles(ws, branch, names) -> list[str]:
     return lines
 
 
+def _moderation(events, names) -> list[str]:
+    """AI 主持人逐轮原话和点名分布，供人工核对有没有偏向或编造。"""
+    hosted = [e for e in events if e["event_type"] == "moderator" and e["actor_id"] == "ai_moderator"
+              and (e["visibility"] == "public" or str(e["visibility"]).startswith("group:"))]
+    if not hosted:
+        return []
+    sessions = {e["session_id"] for e in hosted}
+    called, spoke, stances = Counter(), Counter(), {}
+    for e in hosted:
+        call_on = e["public_payload"].get("call_on")
+        if not isinstance(call_on, list):  # 旧记录只点一人，存姓名或编号
+            call_on = [pid for pid, name in names.items() if call_on and call_on in (pid, name)]
+        called.update(call_on)
+    for e in events:
+        if e["session_id"] in sessions and is_open_speech(e) and e["public_payload"].get("speech"):
+            spoke[e["actor_id"]] += 1
+            if e["public_payload"].get("public_attitude") is not None:
+                stances[e["actor_id"]] = e["public_payload"]["public_attitude"]
+    lines = ["", "## 主持人控场", "",
+             "请人工核对：点名是否偏向某一方，主持词有没有编造或评价立场。点名包含程序为未发言者补上的人，"
+             "所以次数不均不等于偏向。", "",
+             "| 人物 | 最后公开立场 | 被点名 | 公开发言 |", "|---|---|---:|---:|"]
+    for pid in sorted(called.keys() | spoke.keys(), key=lambda p: (-called[p], p)):
+        stance = _text(stances[pid]) if pid in stances else "未表态"
+        lines.append(f"| {_text(names.get(pid) or pid)} | {stance} | {called[pid]} | {spoke[pid]} |")
+    lines += ["", *(f"- {_text(e['event_id'])} · {_text(e['session_id'])} 第 {e['round']} 轮"
+                    f"{'（固定主持词）' if e['source'] == 'scripted' else ''}：{_text(e['public_payload'].get('prompt') or '')}"
+                    for e in hosted)]
+    return lines
+
+
 def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
     events = ws.branch_events(branch)
     result = compute_three_layer_outcome(ws, branch_id=branch)
@@ -131,6 +162,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         *_left_line(events, names), "",
         "## 已记录的决定（按原场次口径）", "", *(decisions or ["尚未形成决定。"]),
         *_roles(ws, branch, names),
+        *_moderation(events, names),
         "", "## 公开冲突演化", "", "| 场次 | 轮 | 版本 | 反驳或施压 / 发言 |",
         "|---|---:|---|---:|",
     ]
