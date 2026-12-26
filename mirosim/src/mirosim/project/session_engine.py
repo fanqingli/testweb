@@ -559,12 +559,9 @@ def run_discussion_round(
             member=m_member,
         )
         # 回放旧录制时依次退回早先的提示词；0 为没有控场信息、单人点名的最早版本。
-        for facilitated in (2, 1, 0):
+        for facilitated, system in ((2, charter), (2, _OLD_MODERATOR_SYSTEM), (1, _OLD_MODERATOR_SYSTEM), (0, _OLD_MODERATOR_SYSTEM)):
             try:
-                res = m_gw.call(
-                    system=charter if facilitated == 2 else _OLD_MODERATOR_SYSTEM,
-                    user=mod_tpl.render(**mod_vars, facilitate=facilitated), **call,
-                )
+                res = m_gw.call(system=system, user=mod_tpl.render(**mod_vars, facilitate=facilitated), **call)
                 break
             except ReplayMiss:
                 if not m_gw.replay or not facilitated:

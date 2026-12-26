@@ -98,7 +98,7 @@ def test_everyone_gets_a_turn_and_loop_pair_rests(ws, monkeypatch):
     assert len(sent) == 3 and not any("私密" in user or "participation" in user for user in sent)
 
 
-@pytest.mark.parametrize("version", [0, 1])
+@pytest.mark.parametrize("version", [0, 1, 2])
 def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch, version):
     before = shutil.copytree(ws.root, tmp_path / "copy")
     real = session_engine.load_template
@@ -113,10 +113,10 @@ def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch, versio
             return SimpleNamespace(render=lambda facilitate, **kw: template.render(**kw, facilitate=version))
 
         patch.setattr(session_engine, "load_template", old_template)
-        if version:
+        if version == 1:
             announce = facilitation.announce
             patch.setattr(facilitation, "announce", lambda *a, **kw: announce(*a, **kw | {"invite_dissent": False}))
-        else:
+        elif version == 0:
             patch.setattr(facilitation, "choose", lambda *args, **kwargs: ([], []))
             patch.setattr(facilitation, "announce", lambda prompt, *args, **kwargs: prompt)
         execute_project_session(ws, session_id="d", rounds=2, moderator_mode="ai_moderator")
