@@ -25,7 +25,11 @@
 【主持人发言】
 {{ moderator_prompt }}
 {% endif %}
-{% if spoke_this_round %}
+{% if answers_for_proposal %}
+【方案方答疑】
+本场由你代表方案方答疑。speech 只回答大家提出的问题，不表达你个人的立场。只能依据上面的方案和背景回答；其中没写的，直接说“方案里没写，尚未确定”，不得自己补充数字、日期或承诺，也不能当场修改方案。private_attitude 和 private_note 仍写你本人的真实想法。
+待回答的问题：{{ questions | join("；") or "暂时没有，可以简要说明方案里已经写明的内容" }}
+{% endif %}{% if spoke_this_round %}
 这一轮轮到你公开发言。请只输出一个 JSON 对象：
 {
   "private_attitude": {{ attitude_format_json }},

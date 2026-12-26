@@ -23,6 +23,7 @@ from mirosim.project.roles import pick_representatives, recorded_representatives
 from mirosim.project.session_engine import (
     VALID_MODERATOR_MODES,
     _resolve_active_participants,
+    eligible_speakers,
     run_breakout_session,
     run_caucus_session,
     run_discussion_session,
@@ -427,6 +428,7 @@ def execute_project_session(
     seed_persona_ids: list[str] | None = None,
     briefing_session_id: str | None = None,
     representatives_of: str | None = None,
+    answerer_id: str | None = None,
     auto_adopt_amendments: bool = False,
     backend: str = "mock",
     use_pool: bool = False,
@@ -476,6 +478,17 @@ def execute_project_session(
     )
     if not participants:
         raise ValueError("参会人数至少为 1（名单为空或已全部离场）")
+    if answerer_id:
+        if stage_type != "discussion":
+            raise ValueError("方案方答疑只用于同场讨论")
+        if answerer_id not in eligible_speakers(ws, participants, roles_by_pid):
+            raise ValueError(f"答疑人 {answerer_id} 须在场且有发言权")
+        if moderator_mode == "stakeholder_chair" and answerer_id == (chair_persona_id or participants[0]["persona_id"]):
+            raise ValueError("答疑人不能同时主持")
+    elif stage_type == "discussion":
+        # 后续轮次沿用本场已指定的答疑人。
+        answerer_id = next((e["actor_id"] for e in reversed(ws.branch_events(branch_id)) if e["session_id"] == sid
+                            and (e.get("public_payload") or {}).get("answers_for_proposal")), None)
     estimate = estimate_session_calls(
         stage_type=stage_type,
         participant_count=len(participants),
@@ -635,6 +648,7 @@ def execute_project_session(
             library_by_pid=library_by_pid,
             briefing_summary=briefing_summary,
             auto_adopt_amendments=auto_adopt_amendments,
+            answerer_id=answerer_id,
             first_round_speakers=set(participant_ids) if reps else frozenset(),
             max_chars=effective_max_chars,
             seed=seed,

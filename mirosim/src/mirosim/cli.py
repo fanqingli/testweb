@@ -330,6 +330,7 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--seed-ids", default="", help="可选：diffusion 初始直达触达的 persona_id（逗号分隔）")
     p_run.add_argument("--briefing-session", default=None, help="可选：引入某次 briefing 场次的公开纪要")
     p_run.add_argument("--representatives-of", help="从该分组讨论各组选一名愿意发言的代表开同场讨论")
+    p_run.add_argument("--answerer", help="同场讨论中代表方案方答疑的参会人 persona_id")
     p_run.add_argument("--auto-adopt-amendments", action="store_true")
     p_run.add_argument("--backend", choices=["mock", "openai"], default="mock")
     p_run.add_argument("--pool", action="store_true", help="按 model_assignment.json 使用 persona_pool")
@@ -745,6 +746,7 @@ def main(argv: list[str] | None = None) -> int:
                     seed_persona_ids=seed_pids,
                     briefing_session_id=args.briefing_session,
                     representatives_of=args.representatives_of,
+                    answerer_id=args.answerer,
                     auto_adopt_amendments=args.auto_adopt_amendments,
                     backend=args.backend,
                     use_pool=args.pool,

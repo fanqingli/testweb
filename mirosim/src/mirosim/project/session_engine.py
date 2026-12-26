@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -119,7 +120,7 @@ def _format_visible_transcript(
             if not speech:
                 continue
             actor = name_by_pid.get(ev["actor_id"], ev["actor_id"])
-            act = pub.get("speech_act") or "statement"
+            act = "代表方案方答疑" if pub.get("answers_for_proposal") else pub.get("speech_act") or "statement"
             addr = f"（对{ev['addressed_to']}）" if ev.get("addressed_to") else ""
             lines.append(
                 f"[{ev['event_id']} 第{ev['round']}轮 {actor}{addr} · {act}] {speech}"
@@ -148,11 +149,28 @@ def _attitude_format_json(spec: AttitudeSpec) -> str:
     return json.dumps(spec.prompt_format(), ensure_ascii=False)
 
 
+_TEXT_FIELD = re.compile(
+    r'("[A-Za-z_]+"\s*:\s*")(.*?)("(?=\s*(?:,\s*"[A-Za-z_]+"\s*:|\}\s*(?:`|$))))', re.S
+)
+
+
+def _escape_inner_quotes(raw: str) -> str:
+    """给文字内容里没转义的英文引号补上转义。"""
+    def fix(m: re.Match) -> str:
+        if re.search(r'"[A-Za-z_]+"\s*:', m[2]):  # 吞进了下一个字段，不能猜
+            return m[0]
+        return m[1] + re.sub(r'(?<!\\)"', r'\\"', m[2]) + m[3]
+
+    return _TEXT_FIELD.sub(fix, raw)
+
+
 def _parse_reply(raw: str) -> dict | None:
-    try:
-        return _first_json_object(raw)
-    except json.JSONDecodeError:
-        return None
+    for text in (raw, _escape_inner_quotes(raw)):
+        try:
+            return _first_json_object(text)
+        except json.JSONDecodeError:
+            continue
+    return None
 
 
 def _validate_participant_payload(
@@ -163,6 +181,7 @@ def _validate_participant_payload(
     action_options: list[str],
     max_chars: int = 400,
     independent_layers: bool = False,
+    answers_for_proposal: bool = False,
 ) -> tuple[dict[str, Any] | None, str | None]:
     obj = _parse_reply(raw_text)
     if obj is None:
@@ -196,7 +215,9 @@ def _validate_participant_payload(
 
     pub_raw = obj.get("public_attitude", obj.get("public_stance", None if independent_layers else priv_val))
     pub_val, err = spec.validate(pub_raw)
-    if err and not independent_layers:
+    if answers_for_proposal:
+        pub_val = None
+    elif err and not independent_layers:
         return None, f"public_attitude 校验失败：{err}"
 
     speech_act = str(obj.get("speech_act") or "statement").strip()
@@ -227,6 +248,8 @@ def _validate_participant_payload(
     amendment = obj.get("proposed_amendment")
     if amendment is not None:
         amendment = str(amendment).strip() or None
+    if answers_for_proposal:  # 代表方案方说的话不算本人立场，也不能当场改方案。
+        condition = amendment = None
 
     result.update({
         "public_attitude": pub_val,
@@ -418,6 +441,7 @@ def run_discussion_round(
     behavior_cfg: dict[str, Any] | None = None,
     speaker_order: list[str] | None = None,
     must_speak: set[str] = frozenset(),
+    answerer_id: str | None = None,
 ) -> dict[str, Any]:
     """执行单轮顺序交互讨论（discussion / breakout / caucus 通用内核）。"""
     if moderator_mode not in VALID_MODERATOR_MODES:
@@ -454,8 +478,11 @@ def run_discussion_round(
     action_options = workspace.action_options
     name_by_pid = {p["persona_id"]: (p.get("identity") or {}).get("name") or p["persona_id"] for p in active_participants}
     pid_by_name = {v: k for k, v in name_by_pid.items()}
+    if answerer_id not in name_by_pid:
+        answerer_id = None
     attendee_list = "、".join(
-        f"{name_by_pid[p['persona_id']]}（{((p.get('identity') or {}).get('occupation') or {}).get('title') or '参会者'}）"
+        f"{name_by_pid[p['persona_id']]}（{((p.get('identity') or {}).get('occupation') or {}).get('title') or '参会者'}"
+        f"{'，本场代表方案方答疑' if p['persona_id'] == answerer_id else ''}）"
         for p in active_participants
     )
 
@@ -465,7 +492,7 @@ def run_discussion_round(
 
     # 1. 主持人开场/控场（严禁读取 private_payload）
     moderator_prompt = ""
-    call_on_ids = set(must_speak) & set(name_by_pid)
+    call_on_ids = (set(must_speak) | {answerer_id}) & set(name_by_pid)
     if call_on_override:
         if call_on_override in name_by_pid:
             call_on_ids.add(call_on_override)
@@ -500,7 +527,7 @@ def run_discussion_round(
     elif moderator_mode == "ai_moderator":
         mod_tpl = load_template(ROOT, "session_moderator")
         visible = workspace.visible_public_events(branch_id, channel=channel, session_id=session_id)
-        can_call = eligible_speakers(workspace, active_participants, roles_by_pid or {})
+        can_call = [pid for pid in eligible_speakers(workspace, active_participants, roles_by_pid or {}) if pid != answerer_id]
         state = facilitation.situation(visible, name_by_pid, can_call, round_num)
         mod_vars = dict(
             as_of_date=workspace.config.get("as_of_date", "2026-12-01"),
@@ -511,6 +538,10 @@ def run_discussion_round(
             proposal_version=proposal_ver,
             proposal_content=proposal_content,
             transcript_window=_format_visible_transcript(visible, name_by_pid),
+            quiet="、".join(name_by_pid[pid] for pid in state["quiet"]),
+            loop="；".join("与".join(name_by_pid.get(pid, pid) for pid in pair) for pair in state["loop"]),
+            answerer=name_by_pid.get(answerer_id),
+            questions=facilitation.open_questions(visible, name_by_pid, answerer_id) if answerer_id else [],
         )
         m_gw = moderator_gateway or gateway
         m_member = moderator_member
@@ -524,18 +555,14 @@ def run_discussion_round(
             seed=seed,
             member=m_member,
         )
-        facilitated = True
-        try:
-            res = m_gw.call(user=mod_tpl.render(
-                **mod_vars, facilitate=True, quiet="、".join(name_by_pid[pid] for pid in state["quiet"]),
-                loop="；".join("与".join(name_by_pid.get(pid, pid) for pid in pair) for pair in state["loop"]),
-            ), **call)
-        except ReplayMiss:
-            if not m_gw.replay:
-                raise
-            # 旧录制没有控场信息，回放时沿用原提示词和单人点名。
-            facilitated = False
-            res = m_gw.call(user=mod_tpl.render(**mod_vars, facilitate=False), **call)
+        # 回放旧录制时依次退回早先的提示词；0 为没有控场信息、单人点名的最早版本。
+        for facilitated in (2, 1, 0):
+            try:
+                res = m_gw.call(user=mod_tpl.render(**mod_vars, facilitate=facilitated), **call)
+                break
+            except ReplayMiss:
+                if not m_gw.replay or not facilitated:
+                    raise
         mod_payload, err = _validate_moderator_payload(res.text)
         if mod_payload is None:
             mod_payload = {
@@ -550,7 +577,9 @@ def run_discussion_round(
             called, resting = facilitation.choose(
                 state, asked, name_by_pid, can_call, keep=call_on_ids, seed=seed, session_id=session_id, round_num=round_num,
             )
-            mod_payload["prompt"] = facilitation.announce(mod_payload["prompt"], called, asked, resting, name_by_pid, call_on_ids)
+            mod_payload["prompt"] = facilitation.announce(
+                mod_payload["prompt"], called, asked, resting, name_by_pid, call_on_ids, invite_dissent=facilitated == 2,
+            )
             mod_payload |= {"call_on": called, "resting": resting}
         else:
             raw = None if err else (_parse_reply(res.text) or {}).get("call_on")
@@ -625,8 +654,9 @@ def run_discussion_round(
 
     # 3. 轮内依次生成：先由全部发言者按序公开发言（后发言者立即可见前面人的原话），
     #    再在轮末统一执行旁听者的内心更新，确保旁听者看到本轮完整公开内容。
+    #    答疑人最后发言，以便回应本轮刚提出的问题。
     execution_order = (
-        [p for p in ordered if p["persona_id"] in speakers]
+        sorted((p for p in ordered if p["persona_id"] in speakers), key=lambda p: p["persona_id"] == answerer_id)
         + [p for p in ordered if p["persona_id"] not in speakers]
     )
     for p in execution_order:
@@ -670,6 +700,8 @@ def run_discussion_round(
             spoke_this_round=spoke,
             attitude_format_json=_attitude_format_json(spec),
             action_options_hint=" | ".join(action_options),
+            answers_for_proposal=pid == answerer_id,
+            questions=facilitation.open_questions(visible, name_by_pid, pid) if pid == answerer_id else [],
         )
         if speaker_order is None:
             user_prompt += participation.ask(workspace)
@@ -693,6 +725,7 @@ def run_discussion_round(
             action_options=action_options,
             max_chars=max_chars,
             independent_layers=speaker_order is not None,
+            answers_for_proposal=pid == answerer_id,
         )
         if parsed is None:
             ev = workspace.append_event(
@@ -707,7 +740,7 @@ def run_discussion_round(
                 source="model",
                 event_type="invalid_turn",
                 visibility="self",
-                public_payload={},
+                public_payload={"answers_for_proposal": True} if pid == answerer_id else {},
                 private_payload={"error": err, "raw_text": res.text[:500]},
             )
             round_events.append(ev)
@@ -736,6 +769,7 @@ def run_discussion_round(
                     "public_attitude": parsed["public_attitude"],
                     "condition": parsed["condition"],
                     "proposed_amendment": parsed["proposed_amendment"],
+                    **({"answers_for_proposal": True} if pid == answerer_id else {}),
                 },
                 private_payload={
                     "private_attitude": parsed["private_attitude"],
@@ -846,7 +880,8 @@ def compute_three_layer_outcome(
             })
         # 同场修订后，尚未重新表态的参会者仍是应答人，但旧回答不计入新版本。
         is_public = is_open_speech(ev)
-        if pid and ev["session_id"] in current_sessions and (
+        # 代表方案方答疑的那一轮不表态，也不因此占表决名额。
+        if pid and ev["session_id"] in current_sessions and not pub.get("answers_for_proposal") and (
             is_public or (et in ("observer_update", "invalid_turn") and ev["stage_type"] in ("discussion", "breakout"))
         ):
             public_roles[pid] = str(ev.get("actor_role") or "stakeholder")
@@ -1009,6 +1044,7 @@ def run_discussion_session(
     max_chars: int = 400,
     behavior_cfg: dict[str, Any] | None = None,
     first_round_speakers: set[str] = frozenset(),
+    answerer_id: str | None = None,
 ) -> dict[str, Any]:
     """执行多轮同场讨论（可设 rounds=1 逐轮推进，也可一次跑完多轮）。"""
     scale_advisory = None
@@ -1044,6 +1080,7 @@ def run_discussion_session(
             max_chars=max_chars,
             behavior_cfg=behavior_cfg,
             must_speak=first_round_speakers if r == 1 else frozenset(),
+            answerer_id=answerer_id,
         )
         if not rr["active_participants"]:
             break
