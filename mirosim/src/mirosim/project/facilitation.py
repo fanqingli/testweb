@@ -34,22 +34,48 @@ def situation(events: list[dict[str, Any]], names: dict[str, str], eligible: lis
     return {"quiet": [pid for pid in eligible if pid not in spoken], "loop": loop}
 
 
+def stances(events: list[dict[str, Any]], names: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """在场每人最近一次当众表态的发言事件。"""
+    return {
+        e["actor_id"]: e for e in events
+        if e["event_type"] == "speech" and e["actor_id"] in names
+        and (e.get("public_payload") or {}).get("public_attitude") is not None
+    }
+
+
+def _resting(state: dict[str, Any], eligible: list[str], keep: set[str]) -> set[str]:
+    resting = {pid for pair in state["loop"] for pid in pair} - keep
+    return resting if set(eligible) - resting else set()
+
+
+def dissenters(events: list[dict[str, Any]], state: dict[str, Any], names: dict[str, str], eligible: list[str],
+               keep: set[str]) -> dict[str, str]:
+    """本轮要接住的当众反对（人物与原话）。每人只追问一次，免得变成施压；给未发言者留出名额。"""
+    asked = {pid for e in events if e["event_type"] == "moderator" for pid in (e.get("public_payload") or {}).get("dissent") or []}
+    resting = _resting(state, eligible, keep)
+    pending = [
+        (pid, e["public_payload"]["speech"]) for pid, e in stances(events, names).items()
+        if e["public_payload"]["public_attitude"] == "oppose" and e["public_payload"].get("speech")
+        and pid in eligible and pid not in asked | resting
+    ]
+    return dict(pending[:MAX_CALLED - min(MIN_QUIET, len(set(state["quiet"]) - resting))])
+
+
 def choose(
     state: dict[str, Any], asked: list[str], names: dict[str, str], eligible: list[str], *,
-    keep: set[str], seed: int, session_id: str, round_num: int,
+    keep: set[str], seed: int, session_id: str, round_num: int, dissent: list[str] | tuple[str, ...] = (),
 ) -> tuple[list[str], list[str]]:
-    """返回（本轮点名，本轮先听的人）。keep 为人工点名或须发言的人，不受暂停限制。"""
+    """返回（本轮点名，本轮先听的人）。keep 为人工点名或须发言的人，不受暂停限制；dissent 必定点到。"""
     pid_by_name = {name: pid for pid, name in names.items()}
-    resting = {pid for pair in state["loop"] for pid in pair} - keep
-    if not set(eligible) - resting:
-        resting = set()
+    resting = _resting(state, eligible, keep)
     open_to = [pid for pid in eligible if pid not in resting]
     picked = list(dict.fromkeys(pid for a in asked if (pid := a if a in names else pid_by_name.get(a)) in open_to))
     quiet = [pid for pid in picked if pid in state["quiet"]]
     others = sorted((pid for pid in state["quiet"] if pid in open_to and pid not in quiet),
                     key=lambda pid: (u01(seed, "moderator_invite", session_id, round_num, pid), pid))
     quiet += others[:max(0, MIN_QUIET - len(quiet))]
-    return (quiet + [pid for pid in picked if pid not in quiet])[:MAX_CALLED], sorted(resting)
+    first = quiet[:MAX_CALLED - len(dissent)] + list(dissent)
+    return (first + [pid for pid in picked if pid not in {*quiet, *dissent}])[:MAX_CALLED], sorted(resting)
 
 
 def open_questions(events: list[dict[str, Any]], names: dict[str, str], answerer_id: str) -> list[str]:
@@ -68,9 +94,11 @@ def open_questions(events: list[dict[str, Any]], names: dict[str, str], answerer
 
 
 def announce(prompt: str, called: list[str], asked: list[str], resting: list[str], names: dict[str, str],
-             keep: set[str] = frozenset(), *, invite_dissent: bool = True) -> str:
+             keep: set[str] = frozenset(), *, invite_dissent: bool = True, dissent: dict[str, str] | None = None) -> str:
     """把程序补点和暂停的人写进主持词，所有人看到的就是实际安排。"""
-    extra = [names[pid] for pid in called if pid not in asked and names[pid] not in asked]
+    dissent = dissent or {}
+    missed = [pid for pid in dissent if not re.search(re.escape(names[pid]) + r"[^。！？!?\n]*(反对|不同意)", prompt)]
+    extra = [names[pid] for pid in called if pid not in asked and names[pid] not in asked and pid not in missed]
     if extra:
         prompt += f"\n也请{'、'.join(extra)}说说，一句话也可以，暂时没想好也可以直说。"
     later = [name for pid, name in names.items() if {pid, name} & set(asked) and pid not in {*called, *resting, *keep}]
@@ -78,6 +106,9 @@ def announce(prompt: str, called: list[str], asked: list[str], resting: list[str
         prompt += f"\n这一轮先请还没说过话的人，{'、'.join(later)}可以留到下一轮再说。"
     if resting:
         prompt += f"\n{'、'.join(names[pid] for pid in resting)}的分歧已经记录，本轮先听其他人说，下一轮可以再补充。"
+    for pid in missed:
+        prompt += (f"\n{names[pid]}当众表示反对，原话是：「{dissent[pid]}」"
+                   f"\n请{names[pid]}说说，什么情况下会改变看法；仍然反对也可以直说。")
     if invite_dissent and "不同意" not in prompt:
         prompt += "\n有不同意的，也请直说理由。"
     return prompt

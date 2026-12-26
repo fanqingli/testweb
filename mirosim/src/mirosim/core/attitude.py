@@ -202,6 +202,16 @@ class AttitudeSpec:
         unit_suffix = self.unit
         return f"听下来，场上已表态的人给出的中位值大约在 {med}{unit_suffix} 左右。"
 
+    def room_hint(self, public_values: list[Any], attendees: int) -> str | None:
+        """在场多少人、几人表过态、各持什么立场；public_values 每人只取一次。"""
+        if not public_values:
+            return None
+        if self.is_discrete:
+            stances = "，".join(f"{self.label_of(v)} {n} 人" for v, n in Counter(public_values).most_common())
+        else:
+            stances = f"中位值约 {round(median(float(v) for v in public_values), 2)}{self.unit}"
+        return f"在场 {attendees} 人，{len(public_values)} 人当众表过态：{stances}。"
+
     def summarize(self, values: list[Any]) -> dict[str, Any]:
         if not values:
             return {}

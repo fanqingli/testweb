@@ -21,7 +21,10 @@
 【场上气氛】
 {{ majority_hint }}
 {% endif %}
-{% if moderator_prompt %}
+{% if own_stance %}
+【你在本场的立场】
+你在第 {{ own_stance.round }} 轮当众对方案 {{ own_stance.version }} 的立场是「{{ own_stance.label }}」。坚持或改变都可以，按你自己的判断来。如果这次的看法变了，在 private_note 里写明是谁的哪句话或什么情况让你改变{% if spoke_this_round %}，当众改口时也在 speech 里说一句原因{% endif %}。
+{% endif %}{% if moderator_prompt %}
 【主持人发言】
 {{ moderator_prompt }}
 {% endif %}

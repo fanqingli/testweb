@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from mirosim import ROOT
+from mirosim.core.attitude import AttitudeSpec
 from mirosim.engines.panel import load_personas
 from mirosim.project import facilitation, session_engine
 from mirosim.project.report import _moderation, project_report
@@ -98,21 +99,25 @@ def test_everyone_gets_a_turn_and_loop_pair_rests(ws, monkeypatch):
     assert len(sent) == 3 and not any("私密" in user or "participation" in user for user in sent)
 
 
-@pytest.mark.parametrize("version", [0, 1, 2])
-def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch, version):
+@pytest.mark.parametrize("version,charter", [(0, False), (1, False), (2, False), (2, True)])
+def test_old_recordings_still_replay(ws, tmp_path, monkeypatch, version, charter):
     before = shutil.copytree(ws.root, tmp_path / "copy")
     real = session_engine.load_template
     with monkeypatch.context() as patch:
         # 模拟旧版：提示词不含控场信息，也不补点名。
         def old_template(root, name):
             template = real(root, name)
-            if name == "moderator_system":
+            if name == "session_discussion_turn":
+                return SimpleNamespace(render=lambda own_stance, **kw: template.render(**kw, own_stance=None))
+            if name == "moderator_system" and not charter:
                 return SimpleNamespace(render=lambda: session_engine._OLD_MODERATOR_SYSTEM)
             if name != "session_moderator":
                 return template
             return SimpleNamespace(render=lambda facilitate, **kw: template.render(**kw, facilitate=version))
 
         patch.setattr(session_engine, "load_template", old_template)
+        patch.setattr(AttitudeSpec, "room_hint", lambda self, *args: "旧版多数")
+        patch.setattr(facilitation, "dissenters", lambda *args: {})
         if version == 1:
             announce = facilitation.announce
             patch.setattr(facilitation, "announce", lambda *a, **kw: announce(*a, **kw | {"invite_dissent": False}))
@@ -120,6 +125,7 @@ def test_old_moderator_recordings_still_replay(ws, tmp_path, monkeypatch, versio
             patch.setattr(facilitation, "choose", lambda *args, **kwargs: ([], []))
             patch.setattr(facilitation, "announce", lambda prompt, *args, **kwargs: prompt)
         execute_project_session(ws, session_id="d", rounds=2, moderator_mode="ai_moderator")
+    monkeypatch.setattr(AttitudeSpec, "majority_hint", lambda self, *args: "旧版多数")
     shutil.copytree(ws.sessions_dir / "d", before / "sessions" / "d", dirs_exist_ok=True)
     replayed = ProjectWorkspace.open(before)
     execute_project_session(replayed, session_id="d", rounds=2, moderator_mode="ai_moderator", replay=True)
@@ -295,3 +301,72 @@ def test_report_counts_a_single_name_from_old_records():
              "session_id": "d", "round": 1, "source": "model"}
     lines = _moderation([event | {"public_payload": {"prompt": "请说", "call_on": x}} for x in ("甲", "a", "[]", None)], NAMES)
     assert "| 甲 | 未表态 | 2 | 0 |" in lines
+
+
+def test_room_hint_reports_head_counts_not_a_majority():
+    spec = AttitudeSpec()
+    assert spec.room_hint([], 6) is None
+    assert spec.room_hint(["conditional"], 6) == "在场 6 人，1 人当众表过态：有条件支持 1 人。"
+    assert spec.room_hint(["conditional", "oppose", "conditional"], 6) == "在场 6 人，3 人当众表过态：有条件支持 2 人，反对 1 人。"
+
+
+def stance(i, pid, rnd, attitude, text="话"):
+    e = speech(i, pid, rnd)
+    return e | {"public_payload": e["public_payload"] | {"public_attitude": attitude, "speech": text}}
+
+
+def test_public_objection_is_followed_up_once():
+    events = [stance(1, "a", 1, "oppose", "太贵"), stance(2, "b", 1, "support"), stance(3, "c", 1, "oppose", "不公平")]
+
+    def pending(events, eligible=ALL, keep=()):
+        return facilitation.dissenters(events, facilitation.situation(events, NAMES, eligible, 2), NAMES, eligible, set(keep))
+
+    assert pending(events) == {"a": "太贵", "c": "不公平"}
+    five = {**NAMES, "e": "戊"}
+    state = facilitation.situation(events, five, list(five), 2)
+    assert list(facilitation.dissenters(events, state, five, list(five), set())) == ["a"]
+    called, _ = facilitation.choose(state, ["丁", "戊", "乙"], five, list(five), keep=set(), seed=1, session_id="s",
+                                    round_num=2, dissent=["a"])
+    assert called == ["d", "e", "a"]
+    done = {"event_type": "moderator", "round": 2, "actor_id": "ai_moderator", "public_payload": {"dissent": ["a"]}}
+    assert pending([*events, done]) == {"c": "不公平"}
+    assert pending([*events, stance(4, "c", 2, "conditional")]) == {"a": "太贵"}
+    assert pending(events, eligible=["b", "c", "d"]) == {"c": "不公平"}
+
+
+def test_moderator_words_quote_an_objection_it_skipped():
+    said = facilitation.announce("甲反对，因为太贵。有没有人不同意？", ["a"], ["甲"], [], NAMES, dissent={"a": "太贵"})
+    assert said == "甲反对，因为太贵。有没有人不同意？"
+    said = facilitation.announce("甲提了个疑问。有没有人不同意？", ["a"], [], [], NAMES, dissent={"a": "太贵"})
+    assert "甲当众表示反对，原话是：「太贵」" in said and "仍然反对也可以" in said and "也请甲" not in said
+
+
+def test_objection_is_answered_next_round_and_people_see_their_own_stance(ws, monkeypatch):
+    ids = [m["persona_id"] for m in ws.load_roster()["members"]]
+    names = {p["persona_id"]: p["identity"]["name"] for p in load_personas(ROOT / "examples/personas")}
+    real, turns, moderating = SessionMockBackend.complete, [], []
+
+    def complete(self, system, user, **kwargs):
+        if "讨论会主持人" in system:
+            moderating.append(user)
+            return real(self, system, user, **kwargs)
+        me = next(pid for pid in ids if names[pid] in system)
+        turns.append((me, user))
+        reply = json.loads(real(self, system, user, **kwargs))
+        return json.dumps(reply | {"speech": "分摊不公平。", "speech_act": "statement", "private_attitude": "oppose",
+                                   "public_attitude": "oppose" if me == ids[0] else "support"}, ensure_ascii=False)
+
+    monkeypatch.setattr(SessionMockBackend, "complete", complete)
+    monkeypatch.setattr("mirosim.project.participation.adjust", lambda *args: 1.0)
+    monkeypatch.setattr(session_engine, "hard_params", lambda *args: {"majority_visibility": 1.1})
+    execute_project_session(ws, session_id="d", rounds=3, moderator_mode="ai_moderator")
+
+    mods = [e["public_payload"] for e in ws.branch_events("main") if e["event_type"] == "moderator"]
+    assert [m.get("dissent") for m in mods] == [None, [ids[0]], None]
+    assert ids[0] in mods[1]["call_on"] and f"{names[ids[0]]}当众表示反对" in mods[1]["prompt"]
+    assert f"（原话）：{names[ids[0]]}：分摊不公平。" in moderating[1] and "（原话）" not in moderating[2]
+    n = len(ids)
+    assert all("【你在本场的立场】" not in user for _, user in turns[:n])
+    for me, user in turns[n:]:
+        assert f"的立场是「{'反对' if me == ids[0] else '支持'}」" in user
+        assert f"在场 {n} 人，{n} 人当众表过态：" in user and "反对 1 人" in user and "多数人" not in user
