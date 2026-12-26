@@ -1,0 +1,125 @@
+{
+  "experiment_id": "x_delivery_pool_trial_01",
+  "exposed": 75,
+  "inputs": {
+    "config_hashes": {
+      "channels": "80574d657114759699aa4e9fa8c0669fa26cce366b8fe756fcafc59192117848",
+      "mbti_behavior_map": "68a587874cc625e0f6401be436e7470310b737e53d6843cf6b01944101514a3f",
+      "measures": "aa6100b3bd77658565199c5ef9a37debec6c4b12c399cec3da84b63b1c37d29f",
+      "persona_text": "a6a8184048f870a1e606c710090bd2702bb1c1353bb93393d2173ac4050ccc79",
+      "response_schema": "93c6498770d47bd78f0dbf24a55e99072aefa01300141f28a042258f00e2ca9d"
+    },
+    "experiment_hash": "eb5c82019318d10ef6ca48d3dea6b501f3a2391060b430f3a8f09bd44814dc3f",
+    "frame_hash": "e7f8b39fa29dfba010fe793aef9562efe2c13c5118672e3fea9c2ece0992875e",
+    "persona_model_assignment_hash": "42282e35c505df76c26da2dbfb3556793f61d652abb9b7c42e59b20e9a10f2b1",
+    "population_lock_hash": "880b095faa44526e620020e9b00bdfdf90955dd316c242d029ca057de53dfc6b",
+    "prompts": {
+      "panel_reaction": "6f52f721e6e62e846fb3addfdc18bac675aa920be17355359978f1b85587707b",
+      "persona_system": "30060aa6d2d1f7fdc068095dcf5f18c1d1586cf9a11915c930838ceec79025ff"
+    },
+    "stimulus_hash": "1b3312ef046af4ab38a14e9bb1830eae857be95f158e7c27386f46dad7e682cd"
+  },
+  "invalid": 3,
+  "model_families_run": 3,
+  "models": {
+    "ds_flash": {
+      "model_id": "deepseek-flash",
+      "personas": 5
+    },
+    "kimi": {
+      "model_id": "kimi-k2.5",
+      "personas": 5
+    },
+    "minimax": {
+      "model_id": "MiniMax-M2.5",
+      "personas": 5
+    }
+  },
+  "notice": "SIMULATION_NOTICE_v1",
+  "personas": {
+    "p_0a31f7": 2,
+    "p_1c13775d": 1,
+    "p_2a7b698d": 1,
+    "p_2c065edc": 1,
+    "p_696df8f8": 1,
+    "p_7c20de": 1,
+    "p_962f0c85": 1,
+    "p_9d067e54": 1,
+    "p_b0f22a71": 1,
+    "p_b50aaf6f": 1,
+    "p_caec12d8": 1,
+    "p_d019bb4a": 1,
+    "p_e58b02": 1,
+    "p_e9ec8989": 1,
+    "p_eb9fcad7": 1
+  },
+  "replicates": 1,
+  "responses": 75,
+  "sample": {
+    "covered_share": 1.0,
+    "frame_id": "f_delivery_policy",
+    "n_eff": 4.48,
+    "n_sampled": 15,
+    "segments": [
+      {
+        "n_pool": 3,
+        "n_sampled": 3,
+        "n_target": 60,
+        "segment_id": "rider",
+        "share": 0.04,
+        "weight": 0.2
+      },
+      {
+        "n_pool": 3,
+        "n_sampled": 3,
+        "n_target": 30,
+        "segment_id": "franchisee",
+        "share": 0.005,
+        "weight": 0.025
+      },
+      {
+        "n_pool": 2,
+        "n_sampled": 2,
+        "n_target": 40,
+        "segment_id": "merchant",
+        "share": 0.03,
+        "weight": 0.225
+      },
+      {
+        "n_pool": 3,
+        "n_sampled": 3,
+        "n_target": 90,
+        "segment_id": "consumer_heavy",
+        "share": 0.3,
+        "weight": 1.5
+      },
+      {
+        "n_pool": 2,
+        "n_sampled": 2,
+        "n_target": 60,
+        "segment_id": "consumer_light",
+        "share": 0.62,
+        "weight": 4.65
+      },
+      {
+        "n_pool": 2,
+        "n_sampled": 2,
+        "n_target": 20,
+        "segment_id": "regulator",
+        "share": 0.005,
+        "weight": 0.0375
+      }
+    ],
+    "shortfall": 285,
+    "unmatched": []
+  },
+  "seed": 20261122,
+  "truncated": 0,
+  "variants": [
+    "S0",
+    "A",
+    "B",
+    "C",
+    "B_PLACEBO"
+  ]
+}

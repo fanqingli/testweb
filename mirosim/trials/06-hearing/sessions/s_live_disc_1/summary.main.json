@@ -1,0 +1,131 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "session_id": "s_live_disc_1",
+  "stage_type": "discussion",
+  "branch_id": "main",
+  "moderator_mode": "ai_moderator",
+  "rounds_executed": 2,
+  "start_round": 1,
+  "scale_advisory": null,
+  "outcome": {
+    "notice": "SIMULATION_NOTICE_v1",
+    "project_id": "proj_live_1",
+    "branch_id": "main",
+    "session_id": "s_live_disc_1",
+    "proposal_version": "v0",
+    "public_outcome": {
+      "resolution": {
+        "mode": "consensus",
+        "reached": false,
+        "consensus_value": null,
+        "responded_voters": 6,
+        "eligible_voters": 6
+      },
+      "public_attitude": {
+        "conditional": 4,
+        "oppose": 2
+      },
+      "adopted_proposals": [],
+      "speech_acts": {
+        "challenge": 1,
+        "question": 5,
+        "propose_condition": 1,
+        "statement": 1
+      },
+      "conflict_rate": 0.125,
+      "public_arguments": [
+        {
+          "event_id": "ev_000003",
+          "round": 1,
+          "actor_id": "p_696df8f8",
+          "speech_act": "challenge",
+          "public_attitude": "conditional",
+          "speech": "我先问一句——这上头写的「全职及稳定兼职」，那我这种众包算哪头的？我跑了七年，一天十来个小时，算不算稳定？这句不写清楚，后面那50%、25%跟我就没关系。\n\n再说分摊。消费者涨八毛，平台出一半，商家出四分之一，听着是没让我掏钱。可我这人吃过亏，那会儿厂里也说得好好的，最后八万块把我打发了。所以我就认一样：下个月我到手多少，跟这个月比，一分不能少。少了我这社保不社保的先放一边。\n\n极端天气不扣钱，这"
+        },
+        {
+          "event_id": "ev_000004",
+          "round": 1,
+          "actor_id": "p_e58b02",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "我问一下哈，这0.8元是每单都涨吗？那我这种天天加班靠外卖活着的一个月得多花不少钱。还有那个取消极端天气超时扣款，我咋感觉有点矛盾呢——不扣钱了那骑手极端天还肯跑吗？我其实巴不得他们跑啊不然我点啥。之前封控那会儿全是骑手撑过来的，我现在是既怕他们跑，又怕他们被扣钱。这方案到底能保证极端天我有外卖可点吗？"
+        },
+        {
+          "event_id": "ev_000005",
+          "round": 1,
+          "actor_id": "p_d77dd81e",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "我是陶映红，云师大附中的。我问两点——第一，这「全职及稳定兼职」的认定标准，众包平台跑了七年算不算，我们学校定点送餐的骑手算不算，谁说了算、多久认定一次？第二，消费者涨八毛，平台出大头，但这八毛是只涨在配送费里，还是商家可能再转嫁到餐价上？我每月外卖支出两千八，这笔账我得算清楚到底涨多少。极端天气不扣款我赞成，但我更关心那时候我的餐能不能准时到，别到时候骑手不跑了，我饿肚子。"
+        },
+        {
+          "event_id": "ev_000006",
+          "round": 1,
+          "actor_id": "p_547afa02",
+          "speech_act": "question",
+          "public_attitude": "oppose",
+          "speech": "我问一下——这八毛涨上去，商家会不会偷偷把餐价也抬一点？我每个月外卖支出是算死的，配送费涨、餐价再涨，我这边就接不住了。还有那个「极端天气不扣款」，骑手要是觉得天太差干脆不跑，我点不到餐怎么办？我早班六点开工，早饭是刚性支出，这个不能没着落。"
+        },
+        {
+          "event_id": "ev_000010",
+          "round": 2,
+          "actor_id": "p_696df8f8",
+          "speech_act": "propose_condition",
+          "public_attitude": "conditional",
+          "speech": "先说头一个。我说的「到手」，是把我自己那份社保钱扣完了以后剩下的。别到时候跟我讲「你多了份保障」，保障归保障，我兜里少了就是少了。基准就按刚过去的十一月，那个月我跑多少单，下个月还按这个单量比，别暗地里把我单量给压了。这个能查，流水一拉就明白，我一个月千把单总是有的。\n\n第二个，众包咋能不算？我跑了七年，一天十来个小时，风里雨里，你说我不稳定，那谁算稳定？标准得写死，别写「视情况认定」那一套，那玩"
+        },
+        {
+          "event_id": "ev_000011",
+          "round": 2,
+          "actor_id": "p_d019bb4a",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "唉，我说两句哈。我是开粮油店的，跟你们这个外卖啊、骑手啊、平台啊好像不搭界。但我听来听去吧，这钱从哪出、谁出大头，最后搞不好都得到我们商家头上。你们刚才说商家出25%，这25%从哪出？还不是从我们利润里扣。现在平台抽成已经够高的了，再加这一道，我这种小店还活不活？你说给骑手交社保是好事，我信。但这个钱不能光从商家身上薅羊毛是不是？你平台也得分担大头，别到时候拍脑袋定个方案，下面执行起来全都转嫁给商"
+        },
+        {
+          "event_id": "ev_000012",
+          "round": 2,
+          "actor_id": "p_d77dd81e",
+          "speech_act": "question",
+          "public_attitude": "oppose",
+          "speech": "我问两句——第一，这八毛只是配送费，还是商家会把成本再摊到餐价里？我每月外卖两千八，按我的单量算下来一年得多掏多少，能不能给我个实数？第二，极端天气不扣款，骑手要是不愿意跑，我那单谁送？我做过胆囊手术，一天五个时间点必须进食，饿不得。你们能保证极端天配送准时率不跌吗，还是说得我自己提前囤干粮？第三，我在谈学校明年47万的配送合作，这方案要是执行下来骑手流动性变大、服务质量波动，我的合同怎么签、违约"
+        },
+        {
+          "event_id": "ev_000013",
+          "round": 2,
+          "actor_id": "p_9d067e54",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "我说一条。八毛钱一单，我一个月四五十单，算下来三四十块，不算多。可我这块儿是死数——每月外卖一千八，现在已经超了一成，餐价那头要是再跟着动，我就接不住了。\n\n我就想问：配送费涨上去，准时达那个超时赔付，金额和时限动不动？别我这儿多掏了钱，那边赔付倒按新的算。\n\n再有，我晚班到夜里两点，那个点儿三公里内还送的店就那么几家。涨了钱，夜里这几家还跑不跑？方案里没写这块儿。"
+        }
+      ]
+    },
+    "private_outcome": {
+      "private_attitude": {
+        "conditional": 3,
+        "indifferent": 1,
+        "oppose": 2
+      },
+      "attitude_shifts": [
+        {
+          "actor_id": "p_d77dd81e",
+          "from": "conditional",
+          "to": "oppose",
+          "distance": 2.7
+        }
+      ],
+      "surface_compliance_rate": 0.125,
+      "surface_compliance_count": 1,
+      "speech_count": 8
+    },
+    "action_outcome": {
+      "action_distribution": {
+        "voice": 3,
+        "watch": 2,
+        "workaround": 1
+      },
+      "say_do_gap_rate": 0.0,
+      "say_do_gap_count": 0
+    }
+  }
+}

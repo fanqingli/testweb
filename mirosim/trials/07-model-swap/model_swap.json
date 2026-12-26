@@ -1,0 +1,370 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "backend": "openai",
+  "project": "proj_live_1",
+  "branch": "main",
+  "source_seq": 15,
+  "version": "v0",
+  "config_hash": "fdb66e727c3792248c98e94fbc1376a6894554ab1bd2e855dbb06cff36f230d4",
+  "seed": 42,
+  "repeats": 2,
+  "members": [
+    "ds_flash",
+    "kimi",
+    "minimax"
+  ],
+  "estimated_calls": 36,
+  "personas": {
+    "p_696df8f8": {
+      "persona_version": 1,
+      "persona_hash": "320e4263e010349d"
+    },
+    "p_d77dd81e": {
+      "persona_version": 1,
+      "persona_hash": "af251019b2bd64a7"
+    },
+    "p_d019bb4a": {
+      "persona_version": 1,
+      "persona_hash": "bbdd5c8de7872c37"
+    },
+    "p_547afa02": {
+      "persona_version": 1,
+      "persona_hash": "039a8da473399fa6"
+    },
+    "p_e58b02": {
+      "persona_version": 1,
+      "persona_hash": "b92f569f0138bdb9"
+    },
+    "p_9d067e54": {
+      "persona_version": 1,
+      "persona_hash": "1b4f76c543fa2695"
+    }
+  },
+  "models": {
+    "ds_flash": "deepseek-flash",
+    "kimi": "kimi-k2.5",
+    "minimax": "MiniMax-M2.5"
+  },
+  "model_params": {
+    "ds_flash": {
+      "temperature": 0.9,
+      "top_p": 0.95,
+      "max_tokens": 4000,
+      "url": "https://api.deepseek.com/chat/completions",
+      "json_mode": false,
+      "seed_sent": false
+    },
+    "kimi": {
+      "temperature": 0.9,
+      "top_p": 0.95,
+      "max_tokens": 2000,
+      "url": "https://coding.dashscope.aliyuncs.com/v1/chat/completions",
+      "json_mode": false,
+      "seed_sent": false
+    },
+    "minimax": {
+      "temperature": 0.9,
+      "top_p": 0.95,
+      "max_tokens": 2000,
+      "url": "https://coding.dashscope.aliyuncs.com/v1/chat/completions",
+      "json_mode": false,
+      "seed_sent": false
+    }
+  },
+  "answers": {
+    "ds_flash": {
+      "p_696df8f8": [
+        {
+          "event_id": "ev_000003",
+          "private": "conditional",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000003",
+          "private": "conditional",
+          "action": "voice"
+        }
+      ],
+      "p_d77dd81e": [
+        {
+          "event_id": "ev_000004",
+          "private": "conditional",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000004",
+          "private": "conditional",
+          "action": "voice"
+        }
+      ],
+      "p_d019bb4a": [
+        {
+          "event_id": "ev_000005",
+          "private": "oppose",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000005",
+          "private": "oppose",
+          "action": "voice"
+        }
+      ],
+      "p_547afa02": [
+        {
+          "event_id": "ev_000006",
+          "private": "conditional",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000006",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_e58b02": [
+        {
+          "event_id": "ev_000007",
+          "private": "conditional",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000007",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_9d067e54": [
+        {
+          "event_id": "ev_000008",
+          "private": "conditional",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000008",
+          "private": "oppose",
+          "action": "voice"
+        }
+      ]
+    },
+    "kimi": {
+      "p_696df8f8": [
+        {
+          "event_id": "ev_000003",
+          "private": "oppose",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000003",
+          "private": "conditional",
+          "action": "voice"
+        }
+      ],
+      "p_d77dd81e": [
+        {
+          "event_id": "ev_000004",
+          "private": "conditional",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000004",
+          "private": "conditional",
+          "action": "voice"
+        }
+      ],
+      "p_d019bb4a": [
+        {
+          "event_id": "ev_000005",
+          "private": "oppose",
+          "action": "voice"
+        },
+        {
+          "event_id": "ev_000005",
+          "private": "oppose",
+          "action": "voice"
+        }
+      ],
+      "p_547afa02": [
+        {
+          "event_id": "ev_000006",
+          "private": "conditional",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000006",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_e58b02": [
+        {
+          "event_id": "ev_000007",
+          "private": "conditional",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000007",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_9d067e54": [
+        {
+          "event_id": "ev_000008",
+          "private": "conditional",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000008",
+          "private": "oppose",
+          "action": "workaround"
+        }
+      ]
+    },
+    "minimax": {
+      "p_696df8f8": [
+        {
+          "event_id": "ev_000003",
+          "private": "indifferent",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000003",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_d77dd81e": [
+        {
+          "event_id": "ev_000004",
+          "private": null,
+          "action": null
+        },
+        {
+          "event_id": "ev_000004",
+          "private": "oppose",
+          "action": "voice"
+        }
+      ],
+      "p_d019bb4a": [
+        {
+          "event_id": "ev_000005",
+          "private": "indifferent",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000005",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_547afa02": [
+        {
+          "event_id": "ev_000006",
+          "private": "conditional",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000006",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_e58b02": [
+        {
+          "event_id": "ev_000007",
+          "private": "conditional",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000007",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ],
+      "p_9d067e54": [
+        {
+          "event_id": "ev_000008",
+          "private": "conditional",
+          "action": "watch"
+        },
+        {
+          "event_id": "ev_000008",
+          "private": "conditional",
+          "action": "watch"
+        }
+      ]
+    }
+  },
+  "findings": {
+    "private": {
+      "noise": 0.2941,
+      "model": {
+        "distance": 0.3676,
+        "excess": 0.0735,
+        "p": 0.2719,
+        "verdict": "not_detected"
+      },
+      "person": {
+        "distance": 0.4706,
+        "excess": 0.1765,
+        "p": 0.085,
+        "verdict": "not_detected"
+      },
+      "by_model": {
+        "ds_flash": {
+          "conditional": 9,
+          "oppose": 3
+        },
+        "kimi": {
+          "oppose": 4,
+          "conditional": 8
+        },
+        "minimax": {
+          "indifferent": 2,
+          "conditional": 8,
+          "oppose": 1
+        }
+      },
+      "missing": {
+        "ds_flash": 0,
+        "kimi": 0,
+        "minimax": 1
+      }
+    },
+    "action": {
+      "noise": 0.1765,
+      "model": {
+        "distance": 0.5,
+        "excess": 0.3235,
+        "p": 0.012,
+        "verdict": "detected"
+      },
+      "person": {
+        "distance": 0.4,
+        "excess": 0.2235,
+        "p": 0.019,
+        "verdict": "detected"
+      },
+      "by_model": {
+        "ds_flash": {
+          "voice": 10,
+          "watch": 2
+        },
+        "kimi": {
+          "voice": 6,
+          "watch": 5,
+          "workaround": 1
+        },
+        "minimax": {
+          "watch": 10,
+          "voice": 1
+        }
+      },
+      "missing": {
+        "ds_flash": 0,
+        "kimi": 0,
+        "minimax": 1
+      }
+    }
+  }
+}

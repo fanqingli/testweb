@@ -1,0 +1,113 @@
+version: 1
+tiers:
+  tier-economy:
+    use_for: 群体反应模式的大批量人物调用；备用档
+    primary:
+      provider: ''
+      model_id: ''
+      base_url: ''
+      api_key_env: MIROSIM_API_KEY
+      supports_json_mode: null
+      supports_seed: null
+    fallback:
+      provider: ''
+      model_id: ''
+      base_url: ''
+    params:
+      temperature: 0.9
+      top_p: 0.95
+      max_output_tokens: 600
+  tier-ds-flash:
+    use_for: 人物思考模型池：DeepSeek Flash
+    primary:
+      provider: deepseek
+      model_id: deepseek-flash
+      base_url: https://api.deepseek.com
+      api_key_env: DS_API_KEY
+    params:
+      temperature: 0.9
+      top_p: 0.95
+      max_output_tokens: 4000
+  tier-kimi:
+    use_for: 人物思考模型池：Kimi
+    primary:
+      provider: dashscope
+      model_id: kimi-k2.5
+      base_url: https://coding.dashscope.aliyuncs.com/v1
+      api_key_env: OPENAI_API_KEY
+    params:
+      temperature: 0.9
+      top_p: 0.95
+      max_output_tokens: 2000
+  tier-minimax:
+    use_for: 人物思考模型池：MiniMax
+    primary:
+      provider: dashscope
+      model_id: MiniMax-M2.5
+      base_url: https://coding.dashscope.aliyuncs.com/v1
+      api_key_env: OPENAI_API_KEY
+    params:
+      temperature: 0.9
+      top_p: 0.95
+      max_output_tokens: 2000
+  tier-balanced:
+    use_for: 研讨模式的普通人物
+    primary:
+      provider: ''
+      model_id: ''
+      base_url: ''
+    fallback:
+      provider: ''
+      model_id: ''
+      base_url: ''
+    params:
+      temperature: 0.8
+      top_p: 0.95
+      max_output_tokens: 500
+  tier-reason:
+    use_for: 研讨模式的专家/法律人物；分析、编码、报告
+    primary:
+      provider: ''
+      model_id: ''
+      base_url: ''
+    fallback:
+      provider: ''
+      model_id: ''
+      base_url: ''
+    params:
+      temperature: 0.2
+      top_p: 0.9
+      max_output_tokens: 2000
+  tier-mm31-flash:
+    use_for: 人物思考模型池：MiniMax M3.1 Flash（M Plan 订阅端点，用量有限）
+    primary:
+      provider: minimax
+      model_id: MiniMax-M3.1-Flash
+      base_url: https://api.minimax.cn/v1
+      api_key_env: minimax_API_KEY
+      extra_body:
+        reasoning_effort: low
+    params:
+      temperature: 0.9
+      top_p: 0.95
+      max_output_tokens: 4000
+persona_pool:
+- member: mm31_flash
+  tier: tier-mm31-flash
+rules:
+  same_tier_same_model_within_experiment: true
+  max_downgrade_steps: 1
+  analysis_model_differs_from_persona_model: true
+price_table:
+  tier-economy:
+    input: null
+    output: null
+    cached_input: null
+  tier-balanced:
+    input: null
+    output: null
+    cached_input: null
+  tier-reason:
+    input: null
+    output: null
+    cached_input: null

@@ -1,0 +1,32 @@
+stimulus_id: s_delivery_time_limit
+pack: policy
+kind: clause
+title: 《城市配送服务管理办法（征求意见稿）》配送时限条款
+context:
+  background: '本市拟出台配送服务管理办法。起因是过去一年配送员交通事故增多，同时消费者对超时的投诉也在上升。 目前各平台自行设定送达时限，超时由配送员承担罚款。
+
+    '
+  as_of_date: '2026-11-22'
+  channel_plan:
+  - channel: workplace_notice
+    reach: 0.9
+  - channel: news_app
+    reach: 0.3
+  - channel: short_video
+    reach: 0.2
+  - channel: group_chat
+    reach: 0.4
+  - channel: community_notice
+    reach: 0.1
+variants:
+- variant_id: B
+  label: 六个月过渡期
+  role: candidate
+  content: '设六个月过渡期：过渡期内平台须公示送达时限的测算办法并接受监督，过渡期满后施行统一下限； 因恶劣天气、交通管制造成的超时不得罚款；配送员对罚款可向第三方机构申诉。
+
+    '
+  attributes:
+    transition_months: 6
+    scope: 全行业
+    exemption: true
+    appeal: true

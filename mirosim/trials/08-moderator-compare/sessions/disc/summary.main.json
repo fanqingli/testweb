@@ -1,0 +1,101 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "session_id": "disc",
+  "stage_type": "discussion",
+  "branch_id": "main",
+  "moderator_mode": "ai_moderator",
+  "rounds_executed": 2,
+  "start_round": 1,
+  "max_chars": 400,
+  "scale_advisory": null,
+  "outcome": {
+    "notice": "SIMULATION_NOTICE_v1",
+    "project_id": "proj_live_2",
+    "branch_id": "main",
+    "session_id": "disc",
+    "proposal_version": "v0",
+    "coverage": {
+      "public_n": 3,
+      "private_n": 6,
+      "action_n": 6,
+      "paired_n": 6,
+      "invalid_actions": 0,
+      "invalid_turns": 0
+    },
+    "provenance": {
+      "sources": {
+        "real": 14
+      },
+      "models": {
+        "deepseek-flash": 6,
+        "MiniMax-M2.5": 4,
+        "kimi-k2.5": 4
+      },
+      "mixed_sources": false,
+      "changed_personas": []
+    },
+    "public_outcome": {
+      "resolution": {
+        "mode": "consensus",
+        "reached": false,
+        "consensus_value": null,
+        "responded_voters": 3,
+        "eligible_voters": 6
+      },
+      "public_attitude": {
+        "conditional": 2,
+        "indifferent": 1
+      },
+      "adopted_proposals": [],
+      "speech_acts": {
+        "statement": 2,
+        "question": 1
+      },
+      "conflict_rate": 0.0,
+      "public_arguments": [
+        {
+          "event_id": "ev_000009",
+          "round": 1,
+          "actor_id": "p_696df8f8",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我先说——这个社保，我不反对。我在钢厂干了十二年，那会儿也觉着铁饭碗结实，结果车间一合并，八万块钱打发走人。所以我现在只信看得见的东西。这方案里写着「全职及稳定兼职骑手」，那我得先问一句：我这众包，跑了七年了，算不算稳定兼职？谁给算？算法算还是站长算？你要说不算，我干这么多年白干；你要说算，每个月从我这儿扣多少，我得先知道个数——不是扣完了才告诉我。再说这八毛钱。加在顾客身上，顾客心里有杆秤，一嫌贵，单子就少，少一单我少一单的钱，这个比社保来的快。所以我关心的是：这八毛别加到我头上，加我头上我一天白跑。真正我认的，是取消极端天气超时扣款——大雪天、暴雨天，路都走不动，系统还在那儿催，扣我钱，我认过。还有申诉窗口，我被罚过三回，那个申诉按钮我点一次不成一次，也没人告诉成不成。这条要是真能落下来，得有个准信儿：找谁、几天给话、按啥标准判。别又是一个按钮，点了没下文。"
+        },
+        {
+          "event_id": "ev_000016",
+          "round": 2,
+          "actor_id": "p_e58b02",
+          "speech_act": "question",
+          "public_attitude": "indifferent",
+          "speech": "说实话，认定主体这块我不清楚。我们做运营的只看用户端和商家端，骑手那边怎么算稳定不稳定、一个月扣多少，确实不知道。但我好奇哈——这方案写的'全职及稳定兼职'，平台内部有标准吗？刘满仓跑了七年算不算？总得有个文件或者规则吧，不能全凭算法或者站长一张嘴吧？"
+        },
+        {
+          "event_id": "ev_000017",
+          "round": 2,
+          "actor_id": "p_d77dd81e",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我是陶映红，昆明某私立学校的。先说这八毛钱——我每月外卖支出两千八，加0.8元一单，一年下来小一千块。这钱我不心疼出，但我得看见东西：准时率能不能给我兜住？我胆囊切除术后五年了，一天五顿定点吃，晚十分钟我就胃痉挛。现在骑手大雪天不敢接、暴雨天超时扣款取消了，那我的单谁送？绕三百米去货架取，雨天路滑我摔了算谁的？\n\n话说回来，刘满仓说的那个认定主体，我也在意。我女儿在兰州读书，将来要是打零工算不算「稳定兼职」、社保怎么扣，我也得知道个准数。平台、商家、消费者各摊多少，文件里写清楚，别到时候配送费涨了，骑手那头又另扣一笔，两头吃。\n\n申诉窗口那条，我补一句：我在学校管后勤，四十七万的配送合作是我签的。骑手被罚了申诉没回音，我这边投诉超时也没人接。要设窗口就设双向的，商家、消费者、骑手都能进，几天给话、按什么标准，白纸黑字写明白。"
+        }
+      ]
+    },
+    "private_outcome": {
+      "private_attitude": {
+        "conditional": 5,
+        "oppose": 1
+      },
+      "attitude_shifts": [],
+      "surface_compliance_rate": 0.3333,
+      "surface_compliance_count": 1,
+      "speech_count": 3
+    },
+    "action_outcome": {
+      "action_distribution": {
+        "voice": 4,
+        "watch": 2
+      },
+      "say_do_gap_rate": 0.0,
+      "say_do_gap_count": 0
+    }
+  }
+}

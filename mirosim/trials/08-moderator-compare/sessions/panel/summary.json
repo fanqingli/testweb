@@ -1,0 +1,79 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "session_id": "panel",
+  "stage_type": "panel",
+  "branch_id": "main",
+  "proposal_version": "v0",
+  "participant_count": 6,
+  "valid_responses": 6,
+  "errors": [],
+  "attitude_summary": {
+    "conditional": 4,
+    "oppose": 1,
+    "support": 1
+  },
+  "action_distribution": {
+    "voice": 4,
+    "watch": 2
+  },
+  "outcome": {
+    "notice": "SIMULATION_NOTICE_v1",
+    "project_id": "proj_live_2",
+    "branch_id": "main",
+    "session_id": "panel",
+    "proposal_version": "v0",
+    "coverage": {
+      "public_n": 0,
+      "private_n": 6,
+      "action_n": 6,
+      "paired_n": 6,
+      "invalid_actions": 0,
+      "invalid_turns": 0
+    },
+    "provenance": {
+      "sources": {
+        "real": 6
+      },
+      "models": {
+        "deepseek-flash": 2,
+        "kimi-k2.5": 2,
+        "MiniMax-M2.5": 2
+      },
+      "mixed_sources": false,
+      "changed_personas": []
+    },
+    "public_outcome": {
+      "resolution": {
+        "mode": "consensus",
+        "reached": false,
+        "consensus_value": null,
+        "responded_voters": 0,
+        "eligible_voters": 0
+      },
+      "public_attitude": {},
+      "adopted_proposals": [],
+      "speech_acts": {},
+      "conflict_rate": 0.0,
+      "public_arguments": []
+    },
+    "private_outcome": {
+      "private_attitude": {
+        "conditional": 4,
+        "oppose": 1,
+        "support": 1
+      },
+      "attitude_shifts": [],
+      "surface_compliance_rate": 0.0,
+      "surface_compliance_count": 0,
+      "speech_count": 0
+    },
+    "action_outcome": {
+      "action_distribution": {
+        "voice": 4,
+        "watch": 2
+      },
+      "say_do_gap_rate": 0.1667,
+      "say_do_gap_count": 1
+    }
+  }
+}

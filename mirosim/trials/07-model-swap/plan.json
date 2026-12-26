@@ -1,0 +1,74 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "backend": "openai",
+  "project": "proj_live_1",
+  "branch": "main",
+  "source_seq": 15,
+  "version": "v0",
+  "config_hash": "fdb66e727c3792248c98e94fbc1376a6894554ab1bd2e855dbb06cff36f230d4",
+  "seed": 42,
+  "repeats": 2,
+  "members": [
+    "ds_flash",
+    "kimi",
+    "minimax"
+  ],
+  "estimated_calls": 36,
+  "personas": {
+    "p_696df8f8": {
+      "persona_version": 1,
+      "persona_hash": "320e4263e010349d"
+    },
+    "p_d77dd81e": {
+      "persona_version": 1,
+      "persona_hash": "af251019b2bd64a7"
+    },
+    "p_d019bb4a": {
+      "persona_version": 1,
+      "persona_hash": "bbdd5c8de7872c37"
+    },
+    "p_547afa02": {
+      "persona_version": 1,
+      "persona_hash": "039a8da473399fa6"
+    },
+    "p_e58b02": {
+      "persona_version": 1,
+      "persona_hash": "b92f569f0138bdb9"
+    },
+    "p_9d067e54": {
+      "persona_version": 1,
+      "persona_hash": "1b4f76c543fa2695"
+    }
+  },
+  "models": {
+    "ds_flash": "deepseek-flash",
+    "kimi": "kimi-k2.5",
+    "minimax": "MiniMax-M2.5"
+  },
+  "model_params": {
+    "ds_flash": {
+      "temperature": 0.9,
+      "top_p": 0.95,
+      "max_tokens": 4000,
+      "url": "https://api.deepseek.com/chat/completions",
+      "json_mode": false,
+      "seed_sent": false
+    },
+    "kimi": {
+      "temperature": 0.9,
+      "top_p": 0.95,
+      "max_tokens": 2000,
+      "url": "https://coding.dashscope.aliyuncs.com/v1/chat/completions",
+      "json_mode": false,
+      "seed_sent": false
+    },
+    "minimax": {
+      "temperature": 0.9,
+      "top_p": 0.95,
+      "max_tokens": 2000,
+      "url": "https://coding.dashscope.aliyuncs.com/v1/chat/completions",
+      "json_mode": false,
+      "seed_sent": false
+    }
+  }
+}

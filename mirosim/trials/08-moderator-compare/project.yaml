@@ -1,0 +1,33 @@
+notice: SIMULATION_NOTICE_v1
+project_id: proj_live_2
+title: 外卖骑手社保分摊与配送费调整听证会
+background: 本地生活平台拟推进全职及稳定兼职骑手社保覆盖，现召开多方利益相关者听证会讨论成本分摊与配套规则。
+as_of_date: '2026-12-01'
+roles:
+  stakeholder:
+    can_speak: true
+    can_vote: true
+    can_decide: false
+  decision_maker:
+    can_speak: true
+    can_vote: true
+    can_decide: true
+  expert:
+    can_speak: true
+    can_vote: false
+    can_decide: false
+  observer:
+    can_speak: false
+    can_vote: false
+    can_decide: false
+visibility_default: public
+resolution: consensus
+attitude_spec: null
+action_options:
+- adopt
+- watch
+- voice
+- workaround
+- exit
+participation: true
+personas_dir: lib

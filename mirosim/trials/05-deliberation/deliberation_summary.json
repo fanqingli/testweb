@@ -1,0 +1,54 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "run_id": "x_delivery_delib_trial_01_delib_B",
+  "experiment_id": "x_delivery_delib_trial_01",
+  "variant_id": "B",
+  "rounds": 2,
+  "participants": [
+    {
+      "persona_id": "p_696df8f8",
+      "name": "刘满仓",
+      "occupation": "众包骑手"
+    },
+    {
+      "persona_id": "p_962f0c85",
+      "name": "卫建民",
+      "occupation": "冷链仓管员"
+    },
+    {
+      "persona_id": "p_7c20de",
+      "name": "林建国",
+      "occupation": "配送站加盟商"
+    },
+    {
+      "persona_id": "p_2c065edc",
+      "name": "裴秀芹",
+      "occupation": "市场监管所科员"
+    },
+    {
+      "persona_id": "p_0a31f7",
+      "name": "陈守义",
+      "occupation": "配送组长"
+    },
+    {
+      "persona_id": "p_e58b02",
+      "name": "苏晓雯",
+      "occupation": "产品运营"
+    }
+  ],
+  "total_turns": 12,
+  "valid_turns": 12,
+  "public_speeches_n": 7,
+  "surface_compliance_n": 0,
+  "surface_compliance_rate": 0.0,
+  "suspicious_shift_n": 0,
+  "private_stance_entropy_by_round": {
+    "1": -0.0,
+    "2": -0.0
+  },
+  "rapid_consensus_warning": false,
+  "final_private_stances": {
+    "conditional": 6
+  },
+  "model_id": "deepseek-flash"
+}

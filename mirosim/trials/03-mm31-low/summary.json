@@ -1,0 +1,101 @@
+{
+  "experiment_id": "x_delivery_mm31_low",
+  "exposed": 3,
+  "inputs": {
+    "config_hashes": {
+      "channels": "80574d657114759699aa4e9fa8c0669fa26cce366b8fe756fcafc59192117848",
+      "mbti_behavior_map": "2d4f837c4f02b5a1a800161276082a0d231a6191c55c6514cdedcbae0356f141",
+      "measures": "aa6100b3bd77658565199c5ef9a37debec6c4b12c399cec3da84b63b1c37d29f",
+      "persona_text": "0fc8e80f8eec76de41ce9d391757b9f4d03ee651f6c1fdd97cf2ee501b7aec7a",
+      "response_schema": "93c6498770d47bd78f0dbf24a55e99072aefa01300141f28a042258f00e2ca9d"
+    },
+    "experiment_hash": "2b52722ff5b136c80752cdb02335a4f1e67ae0ebc9386d077fd0c27b840f033c",
+    "frame_hash": "e7f8b39fa29dfba010fe793aef9562efe2c13c5118672e3fea9c2ece0992875e",
+    "persona_model_assignment_hash": "483bdad1294f379f70d7c66952e2e99e7f09e5aa551c83564ca81705cee688c8",
+    "population_lock_hash": "56ccb759be7b81a37f87bec656767a8ed2391be6abdc79386242833ad47a44c0",
+    "prompts": {
+      "panel_reaction": "a08403328db989754145d37afe4ccd9d8f65466d8978c75eb5b761a1de0343e3",
+      "persona_system": "038db6e82c2ed3c9f58e8ed7355e3930e5093cbb542d37d79e21bb7668ef9b41"
+    },
+    "stimulus_hash": "29fae75f5c3e122ff7d0c898c8d5d4b02b091836fd2313c8a8905b3eef57489f"
+  },
+  "invalid": 0,
+  "model_families_run": 1,
+  "models": {
+    "mm31_flash": {
+      "model_id": "MiniMax-M3.1-Flash",
+      "personas": 3
+    }
+  },
+  "notice": "SIMULATION_NOTICE_v1",
+  "personas": {
+    "p_0a31f7": 2,
+    "p_2a7b698d": 1,
+    "p_2c065edc": 1
+  },
+  "replicates": 1,
+  "responses": 3,
+  "sample": {
+    "covered_share": 0.075,
+    "frame_id": "f_delivery_policy",
+    "n_eff": 2.23,
+    "n_sampled": 3,
+    "segments": [
+      {
+        "n_pool": 1,
+        "n_sampled": 1,
+        "n_target": 60,
+        "segment_id": "rider",
+        "share": 0.04,
+        "weight": 0.12
+      },
+      {
+        "n_pool": 0,
+        "n_sampled": 0,
+        "n_target": 30,
+        "segment_id": "franchisee",
+        "share": 0.005,
+        "weight": null
+      },
+      {
+        "n_pool": 1,
+        "n_sampled": 1,
+        "n_target": 40,
+        "segment_id": "merchant",
+        "share": 0.03,
+        "weight": 0.09
+      },
+      {
+        "n_pool": 0,
+        "n_sampled": 0,
+        "n_target": 90,
+        "segment_id": "consumer_heavy",
+        "share": 0.3,
+        "weight": null
+      },
+      {
+        "n_pool": 0,
+        "n_sampled": 0,
+        "n_target": 60,
+        "segment_id": "consumer_light",
+        "share": 0.62,
+        "weight": null
+      },
+      {
+        "n_pool": 1,
+        "n_sampled": 1,
+        "n_target": 20,
+        "segment_id": "regulator",
+        "share": 0.005,
+        "weight": 0.015
+      }
+    ],
+    "shortfall": 297,
+    "unmatched": []
+  },
+  "seed": 20261203,
+  "truncated": 0,
+  "variants": [
+    "B"
+  ]
+}

@@ -1,0 +1,15 @@
+{"persona_id": "p_0a31f7", "segment_id": "rider", "weight": 0.2}
+{"persona_id": "p_1c13775d", "segment_id": "rider", "weight": 0.2}
+{"persona_id": "p_2a7b698d", "segment_id": "merchant", "weight": 0.225}
+{"persona_id": "p_2c065edc", "segment_id": "regulator", "weight": 0.0375}
+{"persona_id": "p_696df8f8", "segment_id": "rider", "weight": 0.2}
+{"persona_id": "p_7c20de", "segment_id": "franchisee", "weight": 0.025}
+{"persona_id": "p_962f0c85", "segment_id": "consumer_light", "weight": 4.65}
+{"persona_id": "p_9d067e54", "segment_id": "consumer_heavy", "weight": 1.5}
+{"persona_id": "p_b0f22a71", "segment_id": "consumer_light", "weight": 4.65}
+{"persona_id": "p_b50aaf6f", "segment_id": "franchisee", "weight": 0.025}
+{"persona_id": "p_caec12d8", "segment_id": "regulator", "weight": 0.0375}
+{"persona_id": "p_d019bb4a", "segment_id": "merchant", "weight": 0.225}
+{"persona_id": "p_e58b02", "segment_id": "consumer_heavy", "weight": 1.5}
+{"persona_id": "p_e9ec8989", "segment_id": "consumer_heavy", "weight": 1.5}
+{"persona_id": "p_eb9fcad7", "segment_id": "franchisee", "weight": 0.025}
