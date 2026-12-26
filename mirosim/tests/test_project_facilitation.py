@@ -210,6 +210,10 @@ def test_answerer_does_not_block_consensus(ws, monkeypatch):
     result = session_engine.compute_three_layer_outcome(
         ws, branch_id="main", session_id="d", resolution="consensus")["public_outcome"]["resolution"]
     assert result["reached"] and result["eligible_voters"] == len(ids) - 1
+    # 换一场以本人身份表态，合并统计时照常计票。
+    execute_project_session(ws, session_id="e", rounds=2, moderator_mode="ai_moderator")
+    both = session_engine.compute_three_layer_outcome(ws, branch_id="main", resolution="consensus")["public_outcome"]["resolution"]
+    assert both["reached"] and both["eligible_voters"] == len(ids)
 
 
 def test_answerer_is_kept_after_an_invalid_first_answer(ws, monkeypatch):
