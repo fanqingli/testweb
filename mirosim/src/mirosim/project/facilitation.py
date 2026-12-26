@@ -39,7 +39,7 @@ def stances(events: list[dict[str, Any]], names: dict[str, str]) -> dict[str, di
     return {
         e["actor_id"]: e for e in events
         if e["event_type"] == "speech" and e["actor_id"] in names
-        and (e.get("public_payload") or {}).get("public_attitude") is not None
+        and (e.get("public_payload") or {}).get("speech") and e["public_payload"].get("public_attitude") is not None
     }
 
 
@@ -55,7 +55,7 @@ def dissenters(events: list[dict[str, Any]], state: dict[str, Any], names: dict[
     resting = _resting(state, eligible, keep)
     pending = [
         (pid, e["public_payload"]["speech"]) for pid, e in stances(events, names).items()
-        if e["public_payload"]["public_attitude"] == "oppose" and e["public_payload"].get("speech")
+        if e["public_payload"]["public_attitude"] == "oppose"
         and pid in eligible and pid not in asked | resting
     ]
     return dict(pending[:MAX_CALLED - min(MIN_QUIET, len(set(state["quiet"]) - resting))])

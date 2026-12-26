@@ -331,6 +331,8 @@ def test_public_objection_is_followed_up_once():
     done = {"event_type": "moderator", "round": 2, "actor_id": "ai_moderator", "public_payload": {"dissent": ["a"]}}
     assert pending([*events, done]) == {"c": "不公平"}
     assert pending([*events, stance(4, "c", 2, "conditional")]) == {"a": "太贵"}
+    # 没开口的一轮不算当众表态，不能盖掉之前的反对。
+    assert pending([*events, stance(4, "c", 2, "support", "")]) == {"a": "太贵", "c": "不公平"}
     assert pending(events, eligible=["b", "c", "d"]) == {"c": "不公平"}
 
 
