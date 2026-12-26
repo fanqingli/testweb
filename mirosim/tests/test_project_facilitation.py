@@ -7,7 +7,7 @@ import pytest
 from mirosim import ROOT
 from mirosim.engines.panel import load_personas
 from mirosim.project import facilitation, session_engine
-from mirosim.project.report import project_report
+from mirosim.project.report import _moderation, project_report
 from mirosim.project.runner import SessionMockBackend, execute_project_session
 from mirosim.project.workspace import ProjectWorkspace
 
@@ -288,3 +288,10 @@ def test_report_lists_moderator_words_and_who_was_called(ws):
 def test_report_without_ai_moderator_has_no_moderation_section(ws):
     execute_project_session(ws, session_id="d", rounds=1)
     assert "主持人控场" not in project_report(ws)
+
+
+def test_report_counts_a_single_name_from_old_records():
+    event = {"event_id": "ev_1", "event_type": "moderator", "actor_id": "ai_moderator", "visibility": "public",
+             "session_id": "d", "round": 1, "source": "model"}
+    lines = _moderation([event | {"public_payload": {"prompt": "请说", "call_on": x}} for x in ("甲", "a", "[]", None)], NAMES)
+    assert "| 甲 | 未表态 | 2 | 0 |" in lines

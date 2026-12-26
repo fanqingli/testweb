@@ -80,7 +80,9 @@ def _moderation(events, names) -> list[str]:
     called, spoke, stances = Counter(), Counter(), {}
     for e in hosted:
         call_on = e["public_payload"].get("call_on")
-        called.update(call_on if isinstance(call_on, list) else [])
+        if not isinstance(call_on, list):  # 旧记录只点一人，存姓名或编号
+            call_on = [pid for pid, name in names.items() if call_on and call_on in (pid, name)]
+        called.update(call_on)
     for e in events:
         if e["session_id"] in sessions and is_open_speech(e) and e["public_payload"].get("speech"):
             spoke[e["actor_id"]] += 1
