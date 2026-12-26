@@ -49,12 +49,12 @@ def _resting(state: dict[str, Any], eligible: list[str], keep: set[str]) -> set[
 
 
 def dissenters(events: list[dict[str, Any]], state: dict[str, Any], names: dict[str, str], eligible: list[str],
-               keep: set[str]) -> dict[str, str]:
-    """本轮要接住的当众反对（人物与原话）。每人只追问一次，免得变成施压；给未发言者留出名额。"""
+               keep: set[str]) -> dict[str, dict[str, Any]]:
+    """本轮要接住的当众反对（人物与发言事件）。每人只追问一次，免得变成施压；给未发言者留出名额。"""
     asked = {pid for e in events if e["event_type"] == "moderator" for pid in (e.get("public_payload") or {}).get("dissent") or []}
     resting = _resting(state, eligible, keep)
     pending = [
-        (pid, e["public_payload"]["speech"]) for pid, e in stances(events, names).items()
+        (pid, e) for pid, e in stances(events, names).items()
         if e["public_payload"]["public_attitude"] == "oppose"
         and pid in eligible and pid not in asked | resting
     ]
@@ -100,7 +100,7 @@ def _states_objection(prompt: str, name: str) -> bool:
 
 
 def announce(prompt: str, called: list[str], asked: list[str], resting: list[str], names: dict[str, str],
-             keep: set[str] = frozenset(), *, invite_dissent: bool = True, dissent: dict[str, str] | None = None) -> str:
+             keep: set[str] = frozenset(), *, invite_dissent: bool = True, dissent: dict[str, dict[str, Any]] | None = None) -> str:
     """把程序补点和暂停的人写进主持词，所有人看到的就是实际安排。"""
     dissent = dissent or {}
     missed = [pid for pid in dissent if not _states_objection(prompt, names[pid])]
@@ -113,7 +113,7 @@ def announce(prompt: str, called: list[str], asked: list[str], resting: list[str
     if resting:
         prompt += f"\n{'、'.join(names[pid] for pid in resting)}的分歧已经记录，本轮先听其他人说，下一轮可以再补充。"
     for pid in missed:
-        prompt += (f"\n{names[pid]}当众表示反对，原话是：「{dissent[pid]}」"
+        prompt += (f"\n{names[pid]}当众对方案 {dissent[pid]['proposal_version']} 表示反对，原话是：「{dissent[pid]['public_payload']['speech']}」"
                    f"\n请{names[pid]}说说，什么情况下会改变看法；仍然反对也可以直说。")
     if invite_dissent and "不同意" not in prompt:
         prompt += "\n有不同意的，也请直说理由。"

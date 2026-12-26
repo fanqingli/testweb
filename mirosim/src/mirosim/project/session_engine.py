@@ -547,7 +547,7 @@ def run_discussion_round(
             loop="；".join("与".join(name_by_pid.get(pid, pid) for pid in pair) for pair in state["loop"]),
             answerer=name_by_pid.get(answerer_id),
             questions=facilitation.open_questions(visible, name_by_pid, answerer_id) if answerer_id else [],
-            dissent=[f"{name_by_pid[pid]}：{text}" for pid, text in dissent.items()],
+            dissent=[f"{name_by_pid[pid]}（针对方案 {e['proposal_version']}）：{e['public_payload']['speech']}" for pid, e in dissent.items()],
         )
         m_gw = moderator_gateway or gateway
         m_member = moderator_member
@@ -690,7 +690,10 @@ def run_discussion_round(
         room_hint = old_hint = None
         if pub_attitudes and u01(seed, "session_maj", session_id, round_num, pid) < maj_vis:
             old_hint = spec.majority_hint(pub_attitudes)
-            room_hint = spec.room_hint([e["public_payload"]["public_attitude"] for e in stances.values()], len(name_by_pid))
+            latest = workspace.latest_proposal(branch_id)["version"]
+            now, earlier = ([e["public_payload"]["public_attitude"] for e in stances.values()
+                             if (e["proposal_version"] == latest) == current] for current in (True, False))
+            room_hint = spec.room_hint(now, len(name_by_pid), earlier)
         own_stance = None
         if pid in stances and pid != answerer_id:
             own = stances[pid]

@@ -308,18 +308,24 @@ def test_room_hint_reports_head_counts_not_a_majority():
     assert spec.room_hint([], 6) is None
     assert spec.room_hint(["conditional"], 6) == "在场 6 人，1 人当众表过态：有条件支持 1 人。"
     assert spec.room_hint(["conditional", "oppose", "conditional"], 6) == "在场 6 人，3 人当众表过态：有条件支持 2 人，反对 1 人。"
+    assert spec.room_hint(["support"], 6, ["oppose"]) == "在场 6 人，1 人对现行方案当众表过态：支持 1 人；另有 1 人只对修订前的方案表过态：反对 1 人。"
+    assert "还没有人对现行方案当众表态" in spec.room_hint([], 6, ["oppose"])
+    price = AttitudeSpec.from_config({"kind": "numeric_threshold", "min": 0, "max": 100, "unit": "元"})
+    assert price.room_hint([10, 30], 6) == "在场 6 人，2 人当众表过态：中位值约 20.0元。"
 
 
 def stance(i, pid, rnd, attitude, text="话"):
     e = speech(i, pid, rnd)
-    return e | {"public_payload": e["public_payload"] | {"public_attitude": attitude, "speech": text}}
+    return e | {"proposal_version": "v0", "public_payload": e["public_payload"] | {"public_attitude": attitude, "speech": text}}
 
 
 def test_public_objection_is_followed_up_once():
     events = [stance(1, "a", 1, "oppose", "太贵"), stance(2, "b", 1, "support"), stance(3, "c", 1, "oppose", "不公平")]
 
     def pending(events, eligible=ALL, keep=()):
-        return facilitation.dissenters(events, facilitation.situation(events, NAMES, eligible, 2), NAMES, eligible, set(keep))
+        state = facilitation.situation(events, NAMES, eligible, 2)
+        found = facilitation.dissenters(events, state, NAMES, eligible, set(keep))
+        return {pid: e["public_payload"]["speech"] for pid, e in found.items()}
 
     assert pending(events) == {"a": "太贵", "c": "不公平"}
     five = {**NAMES, "e": "戊"}
@@ -337,13 +343,13 @@ def test_public_objection_is_followed_up_once():
 
 
 def test_moderator_words_quote_an_objection_it_skipped():
-    said = facilitation.announce("甲反对，因为太贵。有没有人不同意？", ["a"], ["甲"], [], NAMES, dissent={"a": "太贵"})
+    said = facilitation.announce("甲反对，因为太贵。有没有人不同意？", ["a"], ["甲"], [], NAMES, dissent={"a": stance(1, "a", 1, "oppose", "太贵")})
     assert said == "甲反对，因为太贵。有没有人不同意？"
     for skipped in ("甲提了个疑问。有没有人不同意？", "甲，您有没有不同意的地方？", "甲，您反对吗？", "甲不反对。", "甲，您不同意哪一条？"):
-        said = facilitation.announce(skipped, ["a"], [], [], NAMES, dissent={"a": "太贵"})
-        assert "甲当众表示反对，原话是：「太贵」" in said and "仍然反对也可以" in said and "也请甲" not in said
+        said = facilitation.announce(skipped, ["a"], [], [], NAMES, dissent={"a": stance(1, "a", 1, "oppose", "太贵")})
+        assert "甲当众对方案 v0 表示反对，原话是：「太贵」" in said and "仍然反对也可以" in said and "也请甲" not in said
     for stated in ("甲刚才明确表示反对，理由是太贵。什么情况下会改变看法？", "甲说不同意，因为太贵。"):
-        assert "原话是" not in facilitation.announce(stated, ["a"], ["甲"], [], NAMES, dissent={"a": "太贵"})
+        assert "原话是" not in facilitation.announce(stated, ["a"], ["甲"], [], NAMES, dissent={"a": stance(1, "a", 1, "oppose", "太贵")})
 
 
 def test_objection_is_answered_next_round_and_people_see_their_own_stance(ws, monkeypatch):
@@ -368,10 +374,34 @@ def test_objection_is_answered_next_round_and_people_see_their_own_stance(ws, mo
 
     mods = [e["public_payload"] for e in ws.branch_events("main") if e["event_type"] == "moderator"]
     assert [m.get("dissent") for m in mods] == [None, [ids[0]], None]
-    assert ids[0] in mods[1]["call_on"] and f"{names[ids[0]]}当众表示反对" in mods[1]["prompt"]
-    assert f"（原话）：{names[ids[0]]}：分摊不公平。" in moderating[1] and "（原话）" not in moderating[2]
+    assert ids[0] in mods[1]["call_on"] and f"{names[ids[0]]}当众对方案 v0 表示反对" in mods[1]["prompt"]
+    assert f"（原话）：{names[ids[0]]}（针对方案 v0）：分摊不公平。" in moderating[1] and "（原话）" not in moderating[2]
     n = len(ids)
     assert all("【你在本场的立场】" not in user for _, user in turns[:n])
     for me, user in turns[n:]:
         assert f"的立场是「{'反对' if me == ids[0] else '支持'}」" in user
         assert f"在场 {n} 人，{n} 人当众表过态：" in user and "反对 1 人" in user and "多数人" not in user
+
+
+def test_revised_proposal_keeps_old_stances_apart(ws, monkeypatch):
+    ids = [m["persona_id"] for m in ws.load_roster()["members"]]
+    real, turns, moderating = SessionMockBackend.complete, [], []
+
+    def complete(self, system, user, **kwargs):
+        if "讨论会主持人" in system:
+            moderating.append(user)
+            return real(self, system, user, **kwargs)
+        turns.append(user)
+        reply = json.loads(real(self, system, user, **kwargs))
+        return json.dumps(reply | {"speech": "不公平。", "speech_act": "statement", "public_attitude": "oppose"}, ensure_ascii=False)
+
+    monkeypatch.setattr(SessionMockBackend, "complete", complete)
+    monkeypatch.setattr("mirosim.project.participation.adjust", lambda *args: 1.0)
+    monkeypatch.setattr(session_engine, "hard_params", lambda *args: {"majority_visibility": 1.1})
+    execute_project_session(ws, session_id="d", rounds=1, moderator_mode="ai_moderator")
+    ws.add_proposal("main", title="修订", content="新方案")
+    execute_project_session(ws, session_id="d", rounds=1, start_round=2, moderator_mode="ai_moderator")
+    n = len(ids)
+    assert f"还没有人对现行方案当众表态；另有 {n} 人只对修订前的方案表过态：反对 {n} 人" in turns[n]
+    assert f"1 人对现行方案当众表过态：反对 1 人；另有 {n - 1} 人" in turns[n + 1]
+    assert "（针对方案 v0）：不公平。" in moderating[1]
