@@ -339,8 +339,11 @@ def test_public_objection_is_followed_up_once():
 def test_moderator_words_quote_an_objection_it_skipped():
     said = facilitation.announce("甲反对，因为太贵。有没有人不同意？", ["a"], ["甲"], [], NAMES, dissent={"a": "太贵"})
     assert said == "甲反对，因为太贵。有没有人不同意？"
-    said = facilitation.announce("甲提了个疑问。有没有人不同意？", ["a"], [], [], NAMES, dissent={"a": "太贵"})
-    assert "甲当众表示反对，原话是：「太贵」" in said and "仍然反对也可以" in said and "也请甲" not in said
+    for skipped in ("甲提了个疑问。有没有人不同意？", "甲，您有没有不同意的地方？", "甲，您反对吗？", "甲不反对。", "甲，您不同意哪一条？"):
+        said = facilitation.announce(skipped, ["a"], [], [], NAMES, dissent={"a": "太贵"})
+        assert "甲当众表示反对，原话是：「太贵」" in said and "仍然反对也可以" in said and "也请甲" not in said
+    for stated in ("甲刚才明确表示反对，理由是太贵。什么情况下会改变看法？", "甲说不同意，因为太贵。"):
+        assert "原话是" not in facilitation.announce(stated, ["a"], ["甲"], [], NAMES, dissent={"a": "太贵"})
 
 
 def test_objection_is_answered_next_round_and_people_see_their_own_stance(ws, monkeypatch):
