@@ -181,6 +181,7 @@ def _validate_participant_payload(
     action_options: list[str],
     max_chars: int = 400,
     independent_layers: bool = False,
+    answers_for_proposal: bool = False,
 ) -> tuple[dict[str, Any] | None, str | None]:
     obj = _parse_reply(raw_text)
     if obj is None:
@@ -214,7 +215,9 @@ def _validate_participant_payload(
 
     pub_raw = obj.get("public_attitude", obj.get("public_stance", None if independent_layers else priv_val))
     pub_val, err = spec.validate(pub_raw)
-    if err and not independent_layers:
+    if answers_for_proposal:
+        pub_val = None
+    elif err and not independent_layers:
         return None, f"public_attitude 校验失败：{err}"
 
     speech_act = str(obj.get("speech_act") or "statement").strip()
@@ -245,6 +248,8 @@ def _validate_participant_payload(
     amendment = obj.get("proposed_amendment")
     if amendment is not None:
         amendment = str(amendment).strip() or None
+    if answers_for_proposal:  # 代表方案方说的话不算本人立场，也不能当场改方案。
+        condition = amendment = None
 
     result.update({
         "public_attitude": pub_val,
@@ -720,6 +725,7 @@ def run_discussion_round(
             action_options=action_options,
             max_chars=max_chars,
             independent_layers=speaker_order is not None,
+            answers_for_proposal=pid == answerer_id,
         )
         if parsed is None:
             ev = workspace.append_event(
@@ -742,9 +748,6 @@ def run_discussion_round(
         will = participation.answer(workspace, _parse_reply(res.text)) if speaker_order is None else {}
 
         if spoke:
-            if pid == answerer_id:
-                # 代表方案方说的话不算本人立场，也不能当场改方案。
-                parsed |= {"public_attitude": None, "condition": None, "proposed_amendment": None, "surface_compliance": False}
             ev = workspace.append_event(
                 branch_id=branch_id,
                 session_id=session_id,

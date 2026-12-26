@@ -153,6 +153,9 @@ def test_answerer_speaks_last_and_is_not_counted_as_a_stance(ws, monkeypatch):
             return real(self, system, user, **kwargs)
         if "【方案方答疑】" in user:
             answering.append((system, user))
+            reply = json.loads(real(self, system, user, **kwargs))
+            return json.dumps(reply | {"speech": "方案里没写，尚未确定。", "public_attitude": None,
+                                       "private_attitude": "oppose", "proposed_amendment": "改成 30%"}, ensure_ascii=False)
         reply = json.loads(real(self, system, user, **kwargs))
         return json.dumps(reply | {"speech": "先说一句。25%怎么算？", "public_attitude": "support",
                                    "private_attitude": "oppose", "proposed_amendment": "改成 30%"}, ensure_ascii=False)
