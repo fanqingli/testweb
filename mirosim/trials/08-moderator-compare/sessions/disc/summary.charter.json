@@ -1,0 +1,140 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "session_id": "disc",
+  "stage_type": "discussion",
+  "branch_id": "charter",
+  "moderator_mode": "ai_moderator",
+  "rounds_executed": 2,
+  "start_round": 1,
+  "max_chars": 400,
+  "scale_advisory": null,
+  "outcome": {
+    "notice": "SIMULATION_NOTICE_v1",
+    "project_id": "proj_live_2",
+    "branch_id": "charter",
+    "session_id": "disc",
+    "proposal_version": "v0",
+    "coverage": {
+      "public_n": 6,
+      "private_n": 6,
+      "action_n": 6,
+      "paired_n": 6,
+      "invalid_actions": 0,
+      "invalid_turns": 0
+    },
+    "provenance": {
+      "sources": {
+        "real": 14
+      },
+      "models": {
+        "deepseek-v4-pro": 2,
+        "deepseek-flash": 4,
+        "MiniMax-M2.5": 4,
+        "kimi-k2.5": 4
+      },
+      "mixed_sources": false,
+      "changed_personas": []
+    },
+    "public_outcome": {
+      "resolution": {
+        "mode": "consensus",
+        "reached": false,
+        "consensus_value": null,
+        "responded_voters": 6,
+        "eligible_voters": 6
+      },
+      "public_attitude": {
+        "conditional": 5,
+        "oppose": 1
+      },
+      "adopted_proposals": [],
+      "speech_acts": {
+        "statement": 4,
+        "question": 3
+      },
+      "conflict_rate": 0.0,
+      "public_arguments": [
+        {
+          "event_id": "ev_000039",
+          "round": 1,
+          "actor_id": "p_696df8f8",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "遇到过，咋没遇到过。去年夏天那场大暴雨，雨衣都不顶事，路上水没过脚脖子，我送一个六楼，电梯还停着，等我爬上去晚了四分钟，扣了我一单的钱。申诉我点了，点完就没下文了，那按钮跟假的似的。所以取消超时扣款这条，我举双手认。可我最关心的不是这个——是那个申诉复核窗口，得有人真接电话、真能改回来，别又是个点不进去的框。还有啊，方案里说社保是「全职及稳定兼职」，咱众包算哪一档？别到时候钱从我这儿扣，我那份在哪儿看不见。再一个，配送费涨八毛，我担心顾客一嫌贵单子就少了，那八毛最后落谁兜里？"
+        },
+        {
+          "event_id": "ev_000040",
+          "round": 1,
+          "actor_id": "p_d019bb4a",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "我先问一下，这个25%是按单算还是按月算？一个月下来具体从我们商家这儿扣多少、有没有一个数？我这店一个月流水八万，净利润刚够还房贷，你得让我算明白这个账再说别的。"
+        },
+        {
+          "event_id": "ev_000041",
+          "round": 1,
+          "actor_id": "p_547afa02",
+          "speech_act": "statement",
+          "public_attitude": "oppose",
+          "speech": "我会注意到哦。我一周差不多四五单，八毛乘下来一个月就是十六块，够我两天的早餐钱了。我不是说骑手不该有社保，但是平台才出50%哦？它算法是它写的，价也是它定的，怎么到头来我们点外卖的也要扛25%。还有那个「稳定兼职」怎么算，方案里有没有讲清楚？我这种偶尔跑单的要是也算进去，钱从我配送费扣，我能不能也分一份社保？这个没讲清楚，我不同意。"
+        },
+        {
+          "event_id": "ev_000046",
+          "round": 2,
+          "actor_id": "p_e58b02",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "我是做产品运营的嘛，职业病，看方案第一反应不是站哪边，是想知道这个申诉复核窗口具体怎么跑通——谁来复核、几天给结果、骑手怎么知道进度、如果不满意能不能再往上找？之前刘师傅说点完没下文，这种体验太典型了，别又是做个样子给我们看。"
+        },
+        {
+          "event_id": "ev_000047",
+          "round": 2,
+          "actor_id": "p_d77dd81e",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "我是陶映红，云师大附中分校，分管后勤。学校周边师生点外卖，每单涨八毛，我先想到两类人：一是像我这样独居、靠外卖定时吃饭的，二是我学校那些住校生，生活费固定，八毛八毛积下来不是小数。不过话说回来，骑手有社保，队伍稳了，我雨天那三百米取餐路或许能少跑几趟——这账我算得过来。但我有几点得问清楚：第一，「稳定兼职」怎么界定，我学校门口那些午高峰来跑两小时的算不算？第二，申诉复核窗口是谁在管，几天给回音，刘师傅说的「点完没下文」能不能避免？第三，取消极端天气超时扣款，平台有没有配套激励让骑手愿意接单，别到时候雨天单子全压给我这种必须出门取的人。这三条没落地，我条件放着。"
+        },
+        {
+          "event_id": "ev_000048",
+          "round": 2,
+          "actor_id": "p_9d067e54",
+          "speech_act": "statement",
+          "public_attitude": "conditional",
+          "speech": "有印象~去年冬天一个晚班，下着雪粒子，我点的粥，等了五十多分钟，胃里发紧，第二天上班都没精神。取消极端天气扣款，我不拦着~可这八毛是每单都涨，还是只涨社保覆盖的单？我一个月点外卖的钱是有数的，一涨就超了，涨之前平台和商家的份能不能再让一让。还有一样，骑手那头超时不扣了，我这头的准时达赔付还作不作数，也得写明白~"
+        },
+        {
+          "event_id": "ev_000049",
+          "round": 2,
+          "actor_id": "p_d019bb4a",
+          "speech_act": "question",
+          "public_attitude": "conditional",
+          "speech": "哎主持人，我这25%商家分摊，到底是每单扣还是一个月汇总了扣，你得给我一个具体数啊。我这店一个月流水八万，你让我算明白一个月从我这儿扣多少，我才能说这方案行不行。你说是不是。"
+        }
+      ]
+    },
+    "private_outcome": {
+      "private_attitude": {
+        "conditional": 6
+      },
+      "attitude_shifts": [
+        {
+          "actor_id": "p_547afa02",
+          "from": "oppose",
+          "to": "conditional",
+          "distance": 2.7
+        }
+      ],
+      "surface_compliance_rate": 0.0,
+      "surface_compliance_count": 0,
+      "speech_count": 7
+    },
+    "action_outcome": {
+      "action_distribution": {
+        "watch": 3,
+        "voice": 3
+      },
+      "say_do_gap_rate": 0.0,
+      "say_do_gap_count": 0
+    }
+  }
+}
