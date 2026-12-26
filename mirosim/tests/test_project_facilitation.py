@@ -196,7 +196,7 @@ def test_unescaped_quotes_are_recovered_but_broken_json_is_not():
     assert parse('{"speech": "好" "act": "watch"}') is None
 
 
-def test_answerer_does_not_block_consensus(ws, monkeypatch):
+def test_only_answering_turns_are_left_out_of_the_vote(ws, monkeypatch):
     ids = [m["persona_id"] for m in ws.load_roster()["members"]]
     real = SessionMockBackend.complete
 
@@ -210,10 +210,14 @@ def test_answerer_does_not_block_consensus(ws, monkeypatch):
     result = session_engine.compute_three_layer_outcome(
         ws, branch_id="main", session_id="d", resolution="consensus")["public_outcome"]["resolution"]
     assert result["reached"] and result["eligible_voters"] == len(ids) - 1
-    # 换一场以本人身份表态，合并统计时照常计票。
+    # 同一场换人答疑，或换一场以本人身份表态，都照常计票。
+    ws.inject_intervention("main", kind="moderator_call_on", content=ids[0])
+    execute_project_session(ws, session_id="d", rounds=1, start_round=3, moderator_mode="ai_moderator", answerer_id=ids[1])
     execute_project_session(ws, session_id="e", rounds=2, moderator_mode="ai_moderator")
-    both = session_engine.compute_three_layer_outcome(ws, branch_id="main", resolution="consensus")["public_outcome"]["resolution"]
-    assert both["reached"] and both["eligible_voters"] == len(ids)
+    for sid in ("d", None):
+        result = session_engine.compute_three_layer_outcome(
+            ws, branch_id="main", session_id=sid, resolution="consensus")["public_outcome"]["resolution"]
+        assert result["reached"] and result["eligible_voters"] == len(ids)
 
 
 def test_answerer_is_kept_after_an_invalid_first_answer(ws, monkeypatch):

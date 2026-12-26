@@ -856,8 +856,6 @@ def compute_three_layer_outcome(
     last_priv: dict[str, Any] = {}
     last_pub: dict[str, Any] = {}
     public_roles: dict[str, str] = {}
-    # 代表方案方答疑的那一场不计其公开立场，也不占表决名额；其他场次照常。
-    answering = {(e.get("actor_id"), e["session_id"]) for e in evs if (e.get("public_payload") or {}).get("answers_for_proposal")}
     last_act: dict[str, str] = {}
     invalid_actions = invalid_turns = 0
     allowed_actions = workspace.action_options
@@ -882,7 +880,8 @@ def compute_three_layer_outcome(
             })
         # 同场修订后，尚未重新表态的参会者仍是应答人，但旧回答不计入新版本。
         is_public = is_open_speech(ev)
-        if pid and ev["session_id"] in current_sessions and (pid, ev["session_id"]) not in answering and (
+        # 代表方案方答疑的那一轮不表态，也不因此占表决名额。
+        if pid and ev["session_id"] in current_sessions and not pub.get("answers_for_proposal") and (
             is_public or (et in ("observer_update", "invalid_turn") and ev["stage_type"] in ("discussion", "breakout"))
         ):
             public_roles[pid] = str(ev.get("actor_role") or "stakeholder")
@@ -905,7 +904,7 @@ def compute_three_layer_outcome(
                 speech_n += 1
                 act = str(pub.get("speech_act") or "statement")
                 speech_acts[act] += 1
-                if pub.get("public_attitude") is not None and (pid, ev["session_id"]) not in answering:
+                if pub.get("public_attitude") is not None:
                     last_pub[pid] = pub["public_attitude"]
                 if priv.get("surface_compliance"):
                     surface_comply_n += 1
