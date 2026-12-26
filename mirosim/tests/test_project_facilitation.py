@@ -206,10 +206,9 @@ def test_answerer_does_not_block_consensus(ws, monkeypatch):
                                    "private_attitude": "support"}, ensure_ascii=False)
 
     monkeypatch.setattr(SessionMockBackend, "complete", complete)
-    ws.append_event(branch_id="main", session_id="d", stage_type="discussion", round_num=1, proposal_version=1,
-                    actor_id="moderator", event_type="intervention", public_payload={"call_on_ids": ids})
-    execute_project_session(ws, session_id="d", rounds=4, answerer_id=ids[0])
-    result = session_engine.compute_three_layer_outcome(ws, "main", "d", resolution="consensus")["public_outcome"]["resolution"]
+    execute_project_session(ws, session_id="d", rounds=2, moderator_mode="ai_moderator", answerer_id=ids[0])
+    result = session_engine.compute_three_layer_outcome(
+        ws, branch_id="main", session_id="d", resolution="consensus")["public_outcome"]["resolution"]
     assert result["reached"] and result["eligible_voters"] == len(ids) - 1
 
 
