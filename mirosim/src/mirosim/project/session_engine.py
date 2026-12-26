@@ -853,6 +853,7 @@ def compute_three_layer_outcome(
     last_priv: dict[str, Any] = {}
     last_pub: dict[str, Any] = {}
     public_roles: dict[str, str] = {}
+    answerers: set[str] = set()
     last_act: dict[str, str] = {}
     invalid_actions = invalid_turns = 0
     allowed_actions = workspace.action_options
@@ -881,6 +882,8 @@ def compute_three_layer_outcome(
             is_public or (et in ("observer_update", "invalid_turn") and ev["stage_type"] in ("discussion", "breakout"))
         ):
             public_roles[pid] = str(ev.get("actor_role") or "stakeholder")
+            if pub.get("answers_for_proposal"):
+                answerers.add(pid)
         if ev.get("proposal_version") != latest_ver:
             continue
         if et == "invalid_turn":
@@ -918,6 +921,8 @@ def compute_three_layer_outcome(
 
     # 公开层收尾判定（尊重角色权限 can_vote / can_decide；仅将公开讨论参与者计入表决/共识分母）
     def _can_vote(pid: str) -> bool:
+        if pid in answerers:  # 代表方案方答疑，不表态也不占表决名额
+            return False
         role = public_roles.get(pid, "stakeholder")
         return True if role == "chair" else bool(role_defs.get(role, {}).get("can_vote", True))
 

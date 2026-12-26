@@ -191,3 +191,20 @@ def test_unescaped_quotes_are_recovered_but_broken_json_is_not():
     assert parse('{"speech": "他说"好", 然后"走了""}') == {"speech": '他说"好", 然后"走了"'}
     assert parse('{"speech": "说到一半"稳定') is None
     assert parse('{"speech": "好" "act": "watch"}') is None
+
+
+def test_answerer_does_not_block_consensus(ws, monkeypatch):
+    ids = [m["persona_id"] for m in ws.load_roster()["members"]]
+    real = SessionMockBackend.complete
+
+    def complete(self, system, user, **kwargs):
+        reply = json.loads(real(self, system, user, **kwargs))
+        return json.dumps(reply | {"speech": "同意。", "speech_act": "agree", "public_attitude": "support",
+                                   "private_attitude": "support"}, ensure_ascii=False)
+
+    monkeypatch.setattr(SessionMockBackend, "complete", complete)
+    ws.append_event(branch_id="main", session_id="d", stage_type="discussion", round_num=1, proposal_version=1,
+                    actor_id="moderator", event_type="intervention", public_payload={"call_on_ids": ids})
+    execute_project_session(ws, session_id="d", rounds=4, answerer_id=ids[0])
+    result = session_engine.compute_three_layer_outcome(ws, "main", "d", resolution="consensus")["public_outcome"]["resolution"]
+    assert result["reached"] and result["eligible_voters"] == len(ids) - 1
