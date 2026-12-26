@@ -95,7 +95,7 @@ def open_questions(events: list[dict[str, Any]], names: dict[str, str], answerer
 
 def _states_objection(prompt: str, name: str) -> bool:
     """主持词是否写明此人反对；“某某，您有没有不同意的”只是邀请，不算。"""
-    said = r"(?:[，,]?您|刚才|之前|上一轮|第\S{1,3}轮|当众|公开|明确|直接|仍然|表示|提出|说|也|是|了|过|“|「)*"
+    said = r"(?:[，,]?您|刚才|之前|上一轮|第\S{1,3}轮|(?:针对|对)[^。！？!?，,；;\n]{0,8}方案\s*(?:v\d+)?\s*|当众|公开|明确|直接|仍然|表示|提出|说|也|是|了|过|“|「)*"
     return bool(re.search(re.escape(name) + said + r"(?:反对|不同意)(?!吗|么|的话|就|也|[^。！!\n，,；;：:]*[？?])", prompt))
 
 
