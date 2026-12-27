@@ -143,7 +143,16 @@ python -m mirosim.cli expert-exam --out runs/ad-exam  # 离线演练，答案是
 - **能说明什么**：新题的答案全部来自监管或裁决机构，其中 9 题是英国裁决，不能说明专家熟悉国内执法。创意好坏没有公开结论，不考。题少，只能看方向。
 - **真实调用**：加 `--backend openai --max-calls 次数`，每位专家用 `model_assignment.json` 里的固定模型。不重试，格式不合格记为无效。
 
-专家目前还不能带着资料参加项目讨论，只能考试。加新行业时照样建一个目录，用 `--domain` 指定。
+专家也能参加项目的同场讨论：
+
+```bash
+python -m mirosim.cli project init --dir runs/ad --id ad --title 新套餐宣传 --personas examples/personas \
+    --proposal "主打不限流量" --experts experts/advertising --experts-region cn
+```
+
+之后的 `run-session`（同场讨论，且不用 `--participants` 或 `--representatives-of` 点名）会自动请上三位专家。加 `--pool` 时他们用各自固定的模型；能发言，不表决。程序按最近的公开发言判断在争什么，取对应资料；引用的出处会显示给在场的人，也写进审计报告。报告另按人物和模型列出发言次数、主动发言意愿、提出的条件和引用。
+
+加新行业时照样建一个目录，用 `--domain` 指定。
 
 ## 数据来源与人物卡版本
 

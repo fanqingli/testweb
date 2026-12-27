@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 
 from mirosim.persona.tags import build_tag_index
+from mirosim.project import experts
 from mirosim.project.session_engine import compute_three_layer_outcome
 from mirosim.project.workspace import ProjectWorkspace
 
@@ -155,7 +156,7 @@ def load_personas_index(personas_dir: Path | None) -> dict[str, dict[str, Any]]:
         mbti = (p.get("psyche") or {}).get("mbti") or p.get("mbti") or {}
         index[pid] = {
             "persona_id": pid,
-            "name": p.get("name") or pid,
+            "name": p.get("name") or ident.get("name") or pid,
             "age": demo.get("age") if demo.get("age") is not None else ident.get("age"),
             "gender": demo.get("gender") or ident.get("gender"),
             "city": demo.get("city") or ident.get("city"),
@@ -236,7 +237,8 @@ def _load_project_detail(
             })
 
     # 构建个人轨迹
-    pidx = personas_index or {}
+    expert_dir = experts.directory(ws)
+    pidx = {**(personas_index or {}), **load_personas_index(expert_dir / "personas" if expert_dir else None)}
     trajectories: dict[str, dict[str, Any]] = {}
     for ev in events:
         aid = ev.get("actor_id")

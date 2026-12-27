@@ -96,6 +96,7 @@ class ProjectWorkspace:
         action_options: list[str] | None = None,
         roles: dict[str, dict[str, Any]] | None = None,
         personas_dir: str | None = None,
+        experts: dict[str, str] | None = None,
         visibility_default: str = "public",
     ) -> "ProjectWorkspace":
         if template and template not in TEMPLATES:
@@ -138,6 +139,8 @@ class ProjectWorkspace:
         }
         if personas_dir:
             cfg["personas_dir"] = str(personas_dir)
+        if experts:
+            cfg["experts"] = dict(experts)
         if template:
             cfg.update(template=template, suggested_stages=preset["stages"])
 
