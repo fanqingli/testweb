@@ -4,7 +4,7 @@ import pytest
 
 from mirosim import ROOT
 from mirosim.project import experts
-from mirosim.project.report import project_report
+from mirosim.project.report import _behaviour, project_report
 from mirosim.project.runner import SessionMockBackend, execute_project_session, load_project_participants
 from mirosim.project.workspace import ProjectWorkspace
 from mirosim.web.loader import load_target_detail
@@ -98,3 +98,11 @@ def test_expert_cannot_chair(ws):
     with pytest.raises(ValueError, match="不能担任主持"):
         execute_project_session(ws, moderator_mode="stakeholder_chair", chair_persona_id="p_adcompliance")
     execute_project_session(ws, moderator_mode="stakeholder_chair", rounds=1)
+
+
+def test_private_remarks_are_not_counted_as_public(ws):
+    execute_project_session(ws, stage_type="caucus", participant_ids=["p_0a31f7", "p_7c20de"], rounds=2)
+    events = ws.branch_events("main")
+    assert any(e["event_type"] == "speech" for e in events)
+    rows = [line.split("|") for line in _behaviour(events, {}) if "mock" in line]
+    assert rows and all(r[3].strip() == "0" and r[5].strip() == "0" for r in rows)

@@ -111,9 +111,11 @@ def _behaviour(events, names) -> list[str]:
             continue
         pub, priv, key = e["public_payload"], e.get("private_payload") or {}, (e["actor_id"], e["model_id"])
         count = stats[key]
-        count["spoke"] += bool(pub.get("speech")) and not pub.get("answers_for_proposal")
         count["asked"] += priv.get("participation") is not None
         count["eager"] += priv.get("participation") == "speak"
+        if not is_open_speech(e):  # 私下沟通和旁听只计参与意愿
+            continue
+        count["spoke"] += bool(pub.get("speech")) and not pub.get("answers_for_proposal")
         count["proposed"] += bool(pub.get("condition") or pub.get("proposed_amendment"))
         if "citations" in pub:
             asked.add(key)
