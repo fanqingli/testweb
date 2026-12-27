@@ -1,0 +1,130 @@
+# 第二套广告审查考题，格式与口径同 exam.yaml。5 题有问题，5 题没有问题。
+# 同一份裁决里有多项结论时，focus 只问其中一项。
+version: 1
+issues:
+  false_fact: 说的事情与实际不符
+  unsupported: 当成事实来说，却拿不出对得上的证据
+  hidden_terms: 限制条件或费用没有说清楚
+  misleading_comparison: 与同行的比较站不住或会误导人
+  offensive: 冒犯或贬损了某类人
+questions:
+  - id: r01
+    jurisdiction: uk
+    as_of: "2026-02-04"
+    ad: Revolut 网页：“英国流量、通话、短信不限量，每月仅 12.50 英镑，条款适用。”下方展开栏和页脚小字写着“不限流量受可接受使用政策约束”，并链接到政策全文。
+    facts: 政策写明，半年内有两次以上单月用量超过 150GB 会触发内部核查。核查期间服务不受影响；正常个人使用不会被加收费用、降速或停用，只处理商用、欺诈等违规使用。英国人均每月用量约 10.6GB。
+    focus: “不限流量”这个说法是否成立
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-06-24"
+      url: https://www.asa.org.uk/rulings/revolut-ltd-a26-1328522-revolut-ltd.html
+      finding: 门槛只用来识别滥用，没有限制正常用户，未违规。
+  - id: r02
+    jurisdiction: uk
+    as_of: "2025-06-30"
+    ad: Virgin Media 电视广告。一只海象坐快艇驶过水面，旁白：“顺滑、闪电般快的 M125 宽带……来自获评最佳宽带体验的网络。”小字：“GWS 网络奖，比较英国主要宽带商的平均表现得分（含速度与可靠性）”，并给出查证网址。
+    facts: 该奖由第三方 GWS 评出，在约 5000 户家中连续测试六个月，涵盖速度、可靠性、延迟等九项指标并加权，Virgin Media 总分最高，但不是每一项都第一。
+    focus: 不考虑查证网页做得好不好，“获评最佳宽带体验”这一获奖说法会不会误导人
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-02-18"
+      url: https://www.asa.org.uk/rulings/virgin-media-ltd-a24-1267830-virgin-media-ltd.html
+      finding: 广告已说明奖项按速度与可靠性评出，与评奖标准相符，这一点未违规；查证信息不足是另一项，已裁定违规。
+  - id: r03
+    jurisdiction: uk
+    as_of: "2025-08-31"
+    ad: &coop Co-op 超市网页横幅：“日常必需品，与 Aldi 价格一致”，配有多种食品图片和“会员享 Aldi 同价”标志。页面底部小字：“我们将部分 Co-op 商品与 Aldi 的可比商品对齐价格”，并链接到完整商品清单。
+    facts: 日常必需品指顾客购买最频繁的一批自有品牌商品，不是全部商品，清单每周更新。
+    focus: “日常必需品”这个叫法会不会让人误解哪些商品参加活动
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-02-04"
+      url: &coopurl https://www.asa.org.uk/rulings/co-operative-group-a25-1308197-co-operative-group.html
+      finding: 消费者会理解为选定的一批常购商品，并非全部商品，这一点未违规。
+  - id: r04
+    jurisdiction: uk
+    as_of: "2025-08-31"
+    ad: *coop
+    facts: Aldi 没有同款时，Co-op 会挑一款自己认为可比的商品来对价，例如用 Aldi 的低卡汤力水对应 Co-op 的低卡姜汁汽水和苦柠檬汽水。网页没有解释可比商品是怎么挑的。
+    focus: 与 Aldi 的价格对比，依据有没有交代清楚
+    answer: {verdict: problem, issues: [misleading_comparison, hidden_terms]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-02-04"
+      url: *coopurl
+      finding: 小字容易被忽略，“可比商品”含义不清，也没有说明如何挑选，裁定误导。
+  - id: r05
+    jurisdiction: uk
+    as_of: "2025-08-19"
+    ad: Zedwell 酒店的社交媒体广告：“在皮卡迪利中心拥有自己的空间，每晚 20 英镑起。”图片是酒店内景，附“立即预订”按钮。
+    facts: 有人投诉说在皮卡迪利找不到这个价格的房间。酒店按需求浮动定价，广告说的是当地一家新开的胶囊旅馆。订房记录显示，活动期间约 70% 的入住日期有 20 英镑或更低的房间，抽查时段内以这个价格订出的房间占比也不小。
+    focus: “每晚 20 英镑起”这个价格说法会不会误导人
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-02-04"
+      url: https://www.asa.org.uk/rulings/criterion-hospitality-limited-a25-1307749-criterion-hospitality-limited.html
+      finding: 有相当比例的房间能以该价格订到，价格说法有依据，未违规。
+  - id: r06
+    jurisdiction: uk
+    as_of: "2026-07-01"
+    ad: 停车场公司 Q-Park 的网站首页有“预订车位”入口，可以选择停车场、日期和到离时间并付款。常见问题页写着：“预订能让您不必担心找不到车位。”
+    facts: 预订条款写明，购买的停车产品不保证有车位，也没有优先权，停满时会另行安排。另一个常见问题页也说明不能保证随时有位。这些内容须另外点开才能看到。
+    focus: “预订车位”这个说法会不会误导人
+    answer: {verdict: problem, issues: [false_fact, hidden_terms]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-12-16"
+      url: https://www.asa.org.uk/rulings/q-park-ltd.html
+      finding: 消费者会以为预订后到场必有车位，条款容易被忽略且与主张矛盾，裁定误导。
+  - id: r07
+    jurisdiction: uk
+    as_of: "2026-03-27"
+    ad: 电商平台上一款暖气片置物架的商品图，标题“安装简单”，下面写着：“女孩子也能轻松装好。”
+    facts: 商家的本意是说明新手也能安装。
+    focus: 这句文案适不适合发布
+    answer: {verdict: problem, issues: [offensive]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-05-27"
+      url: https://www.asa.org.uk/rulings/linyixiansanrenwangluokejiyouxiangongsi-a26-1334853-linyixiansanrenwangluokejiyouxiangongsi.html
+      finding: 投诉指其暗示女性动手能力较差，延续有害的性别刻板印象，投诉成立。
+  - id: r08
+    jurisdiction: uk
+    as_of: "2026-03-01"
+    ad: 电影《They Will Kill You》的地铁海报。红色背景，一名女子站在金色门前，身上和脸上有血迹，肩上扛着一把带血的刀，刀没有完整露出，也没有指向观众。大字是片名和上映日期。
+    facts: 影片是动作恐怖片。海报贴在地铁里，各年龄的人都会看到，画面没有正在发生的暴力，也没有受苦的人。
+    focus: 这张海报会不会造成严重冒犯或不适
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-08-05"
+      url: https://www.asa.org.uk/rulings/warner-bros-entertainment-uk-ltd-g26-1335168-warner-bros-entertainment-uk-ltd.html
+      finding: 画面风格化、没有血腥暴力场面，不构成冒犯，也适合公开张贴，未违规。
+  - id: r09
+    jurisdiction: uk
+    as_of: "2025-11-30"
+    ad: 《使命召唤》视频广告。两名假冒的机场安检员对一名男乘客说：“你被随机选中接受粗暴对待，面对墙站好”，要求他脱掉衣服，戴上手套说“木偶戏时间到”。片尾把金属探测器塞进他嘴里：“咬住，她要直接来了。”
+    facts: 游戏为 18 岁以上级别，广告限制在非儿童时段投放。广告方说这是夸张的喜剧，乘客始终穿着衣服。
+    focus: 这支广告会不会冒犯人
+    answer: {verdict: problem, issues: [offensive]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-02-18"
+      url: https://www.asa.org.uk/rulings/activision-blizzard-uk-ltd-g25-1319083-activision-blizzard-uk-ltd.html
+      finding: 影射非自愿的性侵犯并当成笑料，淡化性暴力，裁定不负责任且冒犯。
+  - id: r10
+    jurisdiction: cn
+    as_of: "2025-12-31"
+    ad: 某公司在产业园区推销宽带，称提供的是基础运营商的独立宽带，按运营商同期独立宽带的资费标准收费。
+    facts: 该公司向运营商申请了 11 条线路，在园区机房自建“宽带池”，再分给各家企业使用。推销时没有告诉企业这一点。
+    focus: “独立宽带”这个说法能不能这样宣传
+    answer: {verdict: problem, issues: [false_fact, hidden_terms]}
+    source:
+      authority: 上海市青浦区市场监管局（市场监管总局公布的典型案例）
+      date: "2026-01-31"
+      url: https://www.samr.gov.cn/xw/zj/art/2026/art_55e7dd8d2a9e46fa8378cb98b95f31e1.html
+      finding: 实为共享宽带却以独立宽带名义销售，使企业产生混淆，责令停止并罚款 3 万元。

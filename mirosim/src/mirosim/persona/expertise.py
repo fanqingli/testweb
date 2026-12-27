@@ -22,6 +22,8 @@ CONDITIONS = ("closed", "open")  # 不给资料、给资料
 VERDICTS = ("problem", "no_problem", "unsure")
 PLACES = {"cn": "中国内地", "uk": "英国"}
 TOP_K = 6
+RULES = ("law", "guide", "notice", "self_regulation")  # 须写明适用与不适用情况的资料
+EXAM = "exam_2"
 
 
 def _iso(value) -> str:
@@ -29,11 +31,11 @@ def _iso(value) -> str:
     return date.fromisoformat(str(value)).isoformat()
 
 
-def load_domain(directory: Path) -> dict:
-    """读一个行业的资料库、考题与阅读范围，并检查考题没有泄漏进资料库。"""
+def load_domain(directory: Path, exam_name: str = EXAM) -> dict:
+    """读一个行业的资料库、一套考题与阅读范围，并检查各套考题都没有泄漏进资料库。"""
     directory = Path(directory)
     knowledge, exam, readers = (yaml.safe_load((directory / f"{name}.yaml").read_text(encoding="utf-8"))
-                                for name in ("knowledge", "exam", "readers"))
+                                for name in ("knowledge", exam_name, "readers"))
     items, questions = knowledge["items"], exam["questions"]
     for label, rows in (("资料", items), ("考题", questions)):
         repeated = [i for i, n in Counter(row["id"] for row in rows).items() if n > 1]
@@ -45,11 +47,16 @@ def load_domain(directory: Path) -> dict:
             raise ValueError(f"{item['id']} 的 topics 须取自 readers.yaml：{item['topics']}")
         if item["basis"] not in ("quote", "summary") or item["jurisdiction"] not in (*PLACES, "intl"):
             raise ValueError(f"{item['id']} 的 basis 或 jurisdiction 不认识")
+        if item["kind"] in RULES and not (item.get("when") and item.get("unless")):
+            raise ValueError(f"{item['id']} 须写明 when 与 unless")
         item["date"] = _iso(item["date"])
+    if set(readers["cues"]) != topics:
+        raise ValueError("readers.yaml 的 cues 须与 topics 一一对应")
     for pid, wanted in readers["readers"].items():
         if not set(wanted) <= topics:
             raise ValueError(f"{pid} 的阅读范围里有未定义的主题：{wanted}")
-    exam_urls = {q["source"]["url"] for q in questions}
+    exam_urls = {q["source"]["url"] for path in directory.glob("exam*.yaml")
+                 for q in yaml.safe_load(path.read_text(encoding="utf-8"))["questions"]}
     leaked = [item["id"] for item in items if item["url"] in exam_urls]
     if leaked:
         raise ValueError(f"资料库里有考题用到的案例：{leaked}")
@@ -65,7 +72,7 @@ def load_domain(directory: Path) -> dict:
         if q["as_of"] >= q["source"]["date"]:
             raise ValueError(f"{q['id']} 的 as_of 须早于官方结论日期")
     return {"items": items, "issues": exam["issues"], "questions": questions,
-            "topics": readers["topics"], "readers": readers["readers"]}
+            "topics": readers["topics"], "cues": readers["cues"], "readers": readers["readers"]}
 
 
 def _bigrams(text: str) -> set[str]:
@@ -75,22 +82,38 @@ def _bigrams(text: str) -> set[str]:
     return grams | {w.lower() for w in re.findall(r"[A-Za-z0-9]{2,}", text)}
 
 
+def disputes(domain: dict, question: dict) -> dict[str, int]:
+    """这道题在争哪些主题，以及各命中几个线索词。先只看要判断的问题，认不出再看广告和背景。"""
+    for text in (question["focus"], f"{question['ad']}\n{question['facts']}"):
+        hits = {topic: sum(cue in text for cue in cues) for topic, cues in domain["cues"].items()}
+        hits = {topic: n for topic, n in hits.items() if n}
+        if hits:
+            return hits
+    return {}
+
+
 def retrieve(domain: dict, reader: str, question: dict, top_k: int = TOP_K) -> list[dict]:
-    """取这位专家读过的、同一地区的、答题日期之前的资料，按与题面的重合程度排序。"""
+    """取这位专家读过的、同一地区的、答题日期之前的资料。
+
+    只留与争议主题对得上的，先按命中的线索词数排，再按与题面的重合程度排；没有对得上的就返回空。
+    """
     wanted = set(domain["readers"][reader])
-    pool = [item for item in domain["items"]
-            if wanted & set(item["topics"]) and item["jurisdiction"] in (question["jurisdiction"], "intl")
-            and item["date"] <= question["as_of"]]
+    readable = [item for item in domain["items"]
+                if wanted & set(item["topics"]) and item["jurisdiction"] in (question["jurisdiction"], "intl")
+                and item["date"] <= question["as_of"]]
+    disputed = disputes(domain, question)
+    pool = [item for item in readable if set(item["topics"]) & set(disputed) & wanted]
     grams = {item["id"]: _bigrams(" ".join([item["title"], item["text"], *(domain["topics"][t] for t in item["topics"])]))
-             for item in pool}
+             for item in readable}
     seen = Counter(g for found in grams.values() for g in found)
     query = _bigrams(" ".join(question[k] for k in ("ad", "facts", "focus")))
 
-    def relevance(item: dict) -> float:
+    def rank(item: dict) -> tuple:
         found = grams[item["id"]]
-        return sum(math.log(1 + len(pool) / seen[g]) for g in query & found) / math.sqrt(len(found) or 1)
+        overlap = sum(math.log(1 + len(readable) / seen[g]) for g in query & found) / math.sqrt(len(found) or 1)
+        return -max(disputed[t] for t in set(item["topics"]) & set(disputed) & wanted), -overlap, item["id"]
 
-    return sorted(pool, key=lambda item: (-relevance(item), item["id"]))[:top_k]
+    return sorted(pool, key=rank)[:top_k]
 
 
 def _parse(text: str, issues: dict) -> tuple[dict | None, str | None]:
@@ -113,20 +136,30 @@ def _parse(text: str, issues: dict) -> tuple[dict | None, str | None]:
             "reason": str(payload.get("reason") or ""), "citations": [c.strip("[] ") for c in citations]}, None
 
 
+def exam_jobs(domain: dict, personas: list[dict]) -> list[tuple]:
+    """每人每题不给资料答一遍；查得到对得上的资料才再答一遍，否则两遍的提示词相同，白花一次调用。"""
+    jobs = []
+    for persona in sorted(personas, key=lambda p: p["persona_id"]):
+        if persona["persona_id"] not in domain["readers"]:
+            raise ValueError(f"readers.yaml 里没有 {persona['persona_id']} 的阅读范围")
+        for question in domain["questions"]:
+            jobs.append((persona, question, "closed", []))
+            materials = retrieve(domain, persona["persona_id"], question)
+            if materials:
+                jobs.append((persona, question, "open", materials))
+    return jobs
+
+
 def run_exam(domain: dict, personas: list[dict], gateway, *, seed: int, assignments: dict | None = None,
              root: Path = ROOT, concurrency: int = 1) -> list[dict]:
-    """每人每题有无资料各一次，不重试：调用数恒为 人数 × 题数 × 2，格式不合格记为无效。"""
-    unknown = [p["persona_id"] for p in personas if p["persona_id"] not in domain["readers"]]
-    if unknown:
-        raise ValueError(f"readers.yaml 里没有这些专家的阅读范围：{unknown}")
+    """逐项作答，不重试：调用数恒为 len(exam_jobs(...))，格式不合格记为无效。"""
     behavior_cfg, text_cfg = (yaml.safe_load((root / "config" / f"{name}.yaml").read_text(encoding="utf-8"))
                               for name in ("mbti_behavior_map", "persona_text"))
     persona_template, exam_template = load_template(root, "persona_system"), load_template(root, "expert_exam")
 
     def ask(job: tuple) -> dict:
-        persona, question, condition = job
+        persona, question, condition, materials = job
         pid = persona["persona_id"]
-        materials = retrieve(domain, pid, question) if condition == "open" else []
         kwargs = dict(
             system=system_prompt(persona_template, persona, behavior_cfg, text_cfg, question["as_of"]),
             user=exam_template.render(as_of=question["as_of"], place=PLACES[question["jurisdiction"]], ad=question["ad"],
@@ -145,9 +178,7 @@ def run_exam(domain: dict, personas: list[dict], gateway, *, seed: int, assignme
             row["model_member"] = assignments[pid]
         return row
 
-    jobs = [(persona, question, condition) for persona in sorted(personas, key=lambda p: p["persona_id"])
-            for question in domain["questions"] for condition in CONDITIONS]
-    return in_order(ask, jobs, concurrency, on_fail=gateway.stop)
+    return in_order(ask, exam_jobs(domain, personas), concurrency, on_fail=gateway.stop)
 
 
 def _grade(row: dict, question: dict) -> dict:
@@ -162,7 +193,7 @@ def _grade(row: dict, question: dict) -> dict:
 
 
 def score_exam(rows: list[dict], domain: dict) -> dict:
-    """full 为判断与问题类型都对。improved/worsened 按同一人同一题配对比较。"""
+    """full 为判断与问题类型都对。improved/worsened 按同一人同一题配对比较，没查到资料的题没有配对，不算在内。"""
     questions = {q["id"]: q for q in domain["questions"]}
     grades = {(r["persona_id"], r["question_id"], r["condition"]): _grade(r, questions[r["question_id"]]) for r in rows}
 

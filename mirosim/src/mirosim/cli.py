@@ -33,7 +33,7 @@ from mirosim.experiment.sampling import segment_of
 from mirosim.engines.diffusion import run_diffusion
 from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
-from mirosim.persona.expertise import load_domain, run_exam, score_exam
+from mirosim.persona.expertise import EXAM, exam_jobs, load_domain, run_exam, score_exam
 from mirosim.persona.probe import load_probes, run_probes, score
 from mirosim.project.archive import archive_project, inherit_project, prior_history
 from mirosim.project.fill import fill_gaps
@@ -165,6 +165,7 @@ def main(argv: list[str] | None = None) -> int:
 
     exam = sub.add_parser("expert-exam", help="用有官方结论的考题，比较行业专家有无资料库时的判断")
     exam.add_argument("--domain", type=Path, default=ROOT / "experts" / "advertising", help="行业目录，含资料库、考题与专家")
+    exam.add_argument("--exam", default=EXAM, help="行业目录里的考题文件名，不带 .yaml；exam 是首轮旧题，只用来查改坏没有")
     exam.add_argument("--out", type=Path, default=None)
     exam.add_argument("--estimate", action="store_true", help="只检查题库并报调用次数，不作答")
     exam.add_argument("--max-calls", type=int, default=None, help="真实调用必填；须不少于估算次数")
@@ -430,9 +431,10 @@ def main(argv: list[str] | None = None) -> int:
         if not args.estimate and args.out is None:
             ap.error("须给 --out，或用 --estimate 只看调用次数")
         try:
-            domain, personas = load_domain(args.domain), load_personas(args.domain / "personas")
-            calls = len(personas) * len(domain["questions"]) * 2
-            print(f"{len(personas)} 位专家 × {len(domain['questions'])} 题 × 有无资料各一遍 = {calls} 次调用")
+            domain, personas = load_domain(args.domain, args.exam), load_personas(args.domain / "personas")
+            calls, bare = len(exam_jobs(domain, personas)), len(personas) * len(domain["questions"])
+            print(f"{len(personas)} 位专家 × {len(domain['questions'])} 题：无资料 {bare} 次，"
+                  f"查得到资料的再答 {calls - bare} 次，共 {calls} 次调用")
             if args.estimate:
                 return 0
             live = args.backend == "openai" and not args.replay
@@ -477,11 +479,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.backend == "mock":
             print(MOCK_WARNING)
         print(f"全部答“有问题”也能判对 {report['always_problem_baseline']}/{report['questions']}")
-        print("persona_id\t资料\t判断对\t类型也对\t误报\t漏报\t拿不准\t无效\t编造编号")
+        print("persona_id\t资料\t题数\t判断对\t类型也对\t误报\t漏报\t拿不准\t无效\t编造编号")
         for pid, entry in report["experts"].items():
             for condition, label in (("closed", "无"), ("open", "有")):
                 t = entry[condition]
-                print("\t".join(map(str, (pid, label, t["verdict_right"], t["full"], t["false_alarm"], t["missed"],
+                print("\t".join(map(str, (pid, label, t["n"], t["verdict_right"], t["full"], t["false_alarm"], t["missed"],
                                           t["unsure"], t["invalid"], t["fake_citations"]))))
             print(f"{pid}\t有资料后变对 {entry['improved']}，变错 {entry['worsened']}")
         return 0

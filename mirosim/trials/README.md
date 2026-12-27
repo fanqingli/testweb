@@ -56,7 +56,7 @@
 - `exam_report.original.json` 是当时的原始成绩：5 条内容完整的回答因引号没转义被记为无效。修好读取后用同一份录制重算，得到 `exam_report.json`，没有新增调用。
 - 合规顾问 q02 有资料那次，输出被截断，用掉 1 次请求，没有重考。当时的程序不会录制这种回答，录制里的“[输出被截断，没有正文]”是试跑脚本补写的占位，不是模型原话。
 
-题少且只考了一遍，只能看方向。在代码、资料和考题不变时可以回放：`expert-exam --backend openai --replay --out trials/09-ad-expert-exam`。
+题少且只考了一遍，只能看方向。之后检索和提示词都改过，要回放须先切到提交 `8537a1a`：`expert-exam --backend openai --replay --out trials/09-ad-expert-exam`。
 
 ## 使用限制
 

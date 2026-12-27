@@ -14,3 +14,15 @@ readers:
   p_adstrategy: [effectiveness, comparison, truth]
   p_adcompliance: [truth, evidence, terms, comparison, disclosure, procedure]
   p_adsentiment: [offence, spread, disclosure, terms]
+# 先看要判断的问题里出现了哪些词，认出在争什么，再取对应主题的资料；问题里认不出，才看广告和背景。
+# 只写行业里的通用说法，不为某道考题加词。
+cues:
+  truth: [真实, 虚假, 不实, 属实, 误导, 误解, 误以为, 站得住, 能不能这样宣传, 是否成立]
+  evidence: [证据, 依据, 数据, 证明, 获奖, 评为, 获评, 奖项, 调查, 报告, 站得住, 支撑]
+  terms: [价格, 费用, 收费, 涨价, 资费, 套餐, 限制, 条件, 门槛, 上限, 不限, 免费, 赠送, 优惠, 小字, 合同, 呈现]
+  comparison: [比较, 对比, 相比, 同行, 对手, 其他运营商, 其他品牌, 竞品, 最佳, 最快, 最好, 最大, 第一, 更快, 更便宜]
+  offence: [冒犯, 歧视, 贬低, 贬损, 刻板印象, 性别, 女性, 男性, 低俗, 不适, 适不适合发布, 适合发布]
+  disclosure: [广告标识, 标明, 软文, 测评, 探店, 种草, 达人]
+  spread: [传播, 转发, 截取, 舆论, 网友, 争议]
+  procedure: [审查, 处罚, 罚款, 证明文件, 资质]
+  effectiveness: [销量增长, 投放效果, 品牌建设, 促销效果, 记忆度]
