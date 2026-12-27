@@ -9,7 +9,7 @@ from mirosim import ROOT
 from mirosim.cli import main
 from mirosim.core.gateway import Gateway
 from mirosim.engines.panel import load_personas
-from mirosim.persona.expertise import load_domain, retrieve, run_exam, score_exam
+from mirosim.persona.expertise import _parse, load_domain, retrieve, run_exam, score_exam
 
 DOMAIN = ROOT / "experts" / "advertising"
 
@@ -156,3 +156,15 @@ def test_mock_rehearsal_does_not_use_up_the_live_budget(tmp_path, monkeypatch):
     assert main(["expert-exam", "--out", out]) == 0
     assert main(["expert-exam", "--out", out, "--backend", "openai", "--max-calls", "60"]) == 0
     assert len(calls) == 60
+
+
+@pytest.mark.parametrize("reply, valid", [
+    ({"verdict": "no_problem", "issue": None}, True),
+    ({"verdict": "no_problem", "issue": "offensive"}, False),
+    ({"verdict": "unsure", "issue": "offensive"}, False),
+    ({"verdict": "no_problem", "issue": None, "citations": ""}, False),
+    ({"verdict": "no_problem", "issue": None, "citations": {}}, False),
+])
+def test_contradictory_or_malformed_replies_are_invalid(domain, reply, valid):
+    answer, error = _parse(json.dumps(reply), domain["issues"])
+    assert (answer is not None) == valid and (error is None) == valid

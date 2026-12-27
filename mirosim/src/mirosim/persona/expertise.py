@@ -93,11 +93,14 @@ def _parse(text: str, issues: dict) -> tuple[dict | None, str | None]:
     except ValueError as error:
         return None, f"不是合法的 JSON：{error}"
     verdict, issue = payload.get("verdict"), payload.get("issue")
-    citations = payload.get("citations") or []
+    citations = payload.get("citations")
+    citations = [] if citations is None else citations
     if verdict not in VERDICTS:
         return None, f"verdict={verdict!r} 不在选项内"
     if verdict == "problem" and (not isinstance(issue, str) or issue not in issues):
         return None, f"issue={issue!r} 不在选项内"
+    if verdict != "problem" and issue not in (None, "", "null"):
+        return None, f"verdict={verdict} 却填了 issue={issue!r}"
     if not isinstance(citations, list) or not all(isinstance(c, str) for c in citations):
         return None, "citations 须是编号列表"
     return {"verdict": verdict, "issue": issue if verdict == "problem" else None,
