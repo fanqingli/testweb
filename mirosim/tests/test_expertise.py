@@ -1,4 +1,5 @@
 import json
+import re
 import shutil
 
 import jsonschema
@@ -168,3 +169,10 @@ def test_mock_rehearsal_does_not_use_up_the_live_budget(tmp_path, monkeypatch):
 def test_contradictory_or_malformed_replies_are_invalid(domain, reply, valid):
     answer, error = _parse(json.dumps(reply), domain["issues"])
     assert (answer is not None) == valid and (error is None) == valid
+
+
+def test_unquoted_yaml_dates_load_the_same(copy, domain):
+    for name in ("knowledge", "exam"):
+        path = copy / f"{name}.yaml"
+        path.write_text(re.sub(r'"(\d{4}-\d\d-\d\d)"', r"\1", path.read_text(encoding="utf-8")), encoding="utf-8")
+    assert load_domain(copy) == domain

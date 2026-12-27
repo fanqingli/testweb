@@ -23,6 +23,11 @@ PLACES = {"cn": "中国内地", "uk": "英国"}
 TOP_K = 6
 
 
+def _iso(value) -> str:
+    """统一成 YYYY-MM-DD，之后可以直接按字符串比先后。YAML 里不加引号的日期读进来是 date。"""
+    return date.fromisoformat(str(value)).isoformat()
+
+
 def load_domain(directory: Path) -> dict:
     """读一个行业的资料库、考题与阅读范围，并检查考题没有泄漏进资料库。"""
     directory = Path(directory)
@@ -39,7 +44,7 @@ def load_domain(directory: Path) -> dict:
             raise ValueError(f"{item['id']} 的 topics 须取自 readers.yaml：{item['topics']}")
         if item["basis"] not in ("quote", "summary") or item["jurisdiction"] not in (*PLACES, "intl"):
             raise ValueError(f"{item['id']} 的 basis 或 jurisdiction 不认识")
-        date.fromisoformat(item["date"])
+        item["date"] = _iso(item["date"])
     for pid, wanted in readers["readers"].items():
         if not set(wanted) <= topics:
             raise ValueError(f"{pid} 的阅读范围里有未定义的主题：{wanted}")
@@ -55,7 +60,8 @@ def load_domain(directory: Path) -> dict:
             raise ValueError(f"{q['id']} 的标准答案不合法")
         if (answer["verdict"] == "problem") != bool(answer["issues"]):
             raise ValueError(f"{q['id']}：有问题的题须列出问题类型，没有问题的题不能列")
-        if date.fromisoformat(q["as_of"]) >= date.fromisoformat(q["source"]["date"]):
+        q["as_of"], q["source"]["date"] = _iso(q["as_of"]), _iso(q["source"]["date"])
+        if q["as_of"] >= q["source"]["date"]:
             raise ValueError(f"{q['id']} 的 as_of 须早于官方结论日期")
     return {"items": items, "issues": exam["issues"], "questions": questions,
             "topics": readers["topics"], "readers": readers["readers"]}
