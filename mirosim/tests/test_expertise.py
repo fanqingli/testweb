@@ -176,3 +176,22 @@ def test_unquoted_yaml_dates_load_the_same(copy, domain):
         path = copy / f"{name}.yaml"
         path.write_text(re.sub(r'"(\d{4}-\d\d-\d\d)"', r"\1", path.read_text(encoding="utf-8")), encoding="utf-8")
     assert load_domain(copy) == domain
+
+
+def test_unescaped_quotes_in_reason_are_readable(domain):
+    raw = '```json\n{\n "verdict": "no_problem",\n "issue": null,\n "reason": "不影响"最佳覆盖"说法。",\n "citations": []\n}\n```'
+    answer, error = _parse(raw, domain["issues"])
+    assert error is None and answer["reason"] == '不影响"最佳覆盖"说法。'
+
+
+def test_truncated_reply_is_recorded_as_invalid_without_stopping(domain, tmp_path):
+    from mirosim.core.openai_backend import OpenAICompatBackend
+
+    body = json.dumps({"choices": [{"message": {"content": ""}, "finish_reason": "length"}]})
+    backend = OpenAICompatBackend(base_url="https://example.com/v1", model_id="m", api_key="k", max_retries=0,
+                            transport=lambda *a: (200, {}, body))
+    backend.truncated_as_empty = True
+    gateway = Gateway(backend, recording=tmp_path / "r.jsonl")
+    rows = run_exam(domain, load_personas(DOMAIN / "personas")[:1], gateway, seed=1)
+    assert gateway.recorded_calls == len(rows) == 20
+    assert {r["error"] for r in rows} == {"空回答或输出被截断"}

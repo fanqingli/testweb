@@ -1,0 +1,102 @@
+{
+  "always_problem_baseline": 6,
+  "backend": "openai",
+  "experts": {
+    "p_adcompliance": {
+      "closed": {
+        "fake_citations": 0,
+        "false_alarm": 2,
+        "full": 8,
+        "invalid": 0,
+        "missed": 0,
+        "n": 10,
+        "unsure": 0,
+        "verdict_right": 8
+      },
+      "improved": [
+        "q04"
+      ],
+      "open": {
+        "fake_citations": 0,
+        "false_alarm": 0,
+        "full": 7,
+        "invalid": 1,
+        "missed": 1,
+        "n": 10,
+        "unsure": 0,
+        "verdict_right": 8
+      },
+      "paired": 9,
+      "worsened": [
+        "q07",
+        "q09"
+      ]
+    },
+    "p_adsentiment": {
+      "closed": {
+        "fake_citations": 1,
+        "false_alarm": 1,
+        "full": 8,
+        "invalid": 0,
+        "missed": 1,
+        "n": 10,
+        "unsure": 0,
+        "verdict_right": 8
+      },
+      "improved": [
+        "q04"
+      ],
+      "open": {
+        "fake_citations": 1,
+        "false_alarm": 1,
+        "full": 7,
+        "invalid": 0,
+        "missed": 1,
+        "n": 10,
+        "unsure": 1,
+        "verdict_right": 7
+      },
+      "paired": 10,
+      "worsened": [
+        "q03",
+        "q06"
+      ]
+    },
+    "p_adstrategy": {
+      "closed": {
+        "fake_citations": 0,
+        "false_alarm": 4,
+        "full": 6,
+        "invalid": 0,
+        "missed": 0,
+        "n": 10,
+        "unsure": 0,
+        "verdict_right": 6
+      },
+      "improved": [
+        "q02"
+      ],
+      "open": {
+        "fake_citations": 0,
+        "false_alarm": 3,
+        "full": 7,
+        "invalid": 0,
+        "missed": 0,
+        "n": 10,
+        "unsure": 0,
+        "verdict_right": 7
+      },
+      "paired": 10,
+      "worsened": []
+    }
+  },
+  "live_calls": 0,
+  "no_problem": 4,
+  "notice": "SIMULATION_NOTICE_v1",
+  "problem": 6,
+  "questions": 10,
+  "usage": {
+    "input_tokens": 66912,
+    "output_tokens": 29869
+  }
+}

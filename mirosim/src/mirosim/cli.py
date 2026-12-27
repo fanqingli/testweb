@@ -450,6 +450,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.backend == "openai":
                     backends[member] = from_tier(models_cfg, tier, require_key=live)
                     backends[member].max_retries = 0  # 重试也计费，会让实际请求数超过上限
+                    backends[member].truncated_as_empty = True
                 else:
                     backends[member] = MockBackend()
                     backends[member].model_id = f"mock:{member}"
