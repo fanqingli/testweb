@@ -1,4 +1,5 @@
 import json
+import shutil
 
 import pytest
 
@@ -88,8 +89,11 @@ def test_materials_follow_the_region_and_reading_scope(ws):
 
 
 
-def test_expert_added_midway_keeps_role_and_model(ws):
-    people, roles, models, library = load_project_participants(ws, participant_ids=["p_7c20de"])
+def test_expert_added_midway_keeps_role_and_model(ws, tmp_path):
+    assert load_project_participants(ws)[2] == {}  # 没有任何分配时仍按单一模型运行
+    pooled = shutil.copytree(ROOT / "examples" / "personas", tmp_path / "pooled")
+    (pooled / "model_assignment.json").write_text('{"assignments": {"p_7c20de": "kimi"}}', encoding="utf-8")
+    people, roles, models, library = load_project_participants(ws, personas_dir=pooled, participant_ids=["p_7c20de"])
     assert [p["persona_id"] for p in people] == ["p_7c20de"] and "p_adcompliance" in library
     assert roles["p_adcompliance"] == "expert" and models["p_adcompliance"] == "ds_flash"
 
