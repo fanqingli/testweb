@@ -1,0 +1,120 @@
+{
+  "persona_id": "p_adcompliance",
+  "version": 1,
+  "synthetic": true,
+  "disclaimer": "本人物为模拟构造，不代表任何真实个人，也不构成法律或专业意见。",
+  "status": "active",
+  "identity": {
+    "name": "沈书仪",
+    "gender": "female",
+    "birth_year": 1985,
+    "education": "master_plus",
+    "region_tier": "tier1",
+    "household": {
+      "marital": "married",
+      "children": 2
+    },
+    "occupation": {
+      "industry_code": "I7239",
+      "job_family": "F5",
+      "title": "广告合规顾问",
+      "years": 15,
+      "employment_type": "employee"
+    },
+    "income_band": "200k_500k",
+    "category": "expert"
+  },
+  "psyche": {
+    "mbti": {
+      "type": "ISTJ",
+      "axes": {
+        "ei": -0.45,
+        "sn": -0.5,
+        "tf": 0.6,
+        "jp": 0.65
+      },
+      "borderline_axes": []
+    },
+    "traits": {
+      "emotional_stability": 0.7,
+      "risk_tolerance": 0.25,
+      "institutional_trust": 0.65,
+      "conformity": 0.45,
+      "price_sensitivity": 0.4
+    },
+    "motive_type": "procedural",
+    "values_top3": [
+      "security",
+      "conformity",
+      "achievement"
+    ],
+    "expression": {
+      "language_style": "逐句拆开讲，先问证据在哪，再下判断，用词克制",
+      "expression_intensity": 0.35
+    }
+  },
+  "situation": {
+    "stakes": [
+      "每个客观说法有没有对得上的证据",
+      "限制条件普通人看不看得到"
+    ],
+    "constraints": [
+      "只看得到客户交来的材料",
+      "结论要能写进书面意见"
+    ],
+    "media_diet": [
+      {
+        "channel": "news_app",
+        "share": 0.35
+      },
+      {
+        "channel": "search",
+        "share": 0.3
+      },
+      {
+        "channel": "workplace_notice",
+        "share": 0.25
+      },
+      {
+        "channel": "social_feed",
+        "share": 0.1
+      }
+    ],
+    "knowledge_bounds": {
+      "knows": [
+        "广告法规和常见处罚理由",
+        "引证、比较和价格说法要准备什么证据",
+        "怎样区分夸张和误导"
+      ],
+      "does_not_know": [
+        "创意能不能打动人",
+        "年轻人社区里的最新说法",
+        "通信网络的技术实现"
+      ]
+    }
+  },
+  "history": {
+    "life_events": [
+      {
+        "year": 2015,
+        "event": "漏看一行小字，客户因促销条件没写清被罚",
+        "impact": "从此先看小字，再看标题",
+        "core": true
+      },
+      {
+        "year": 2023,
+        "event": "把一条有依据的比较广告也拦了下来，事后证明没有问题",
+        "impact": "提醒自己：有风险和违规不是一回事",
+        "core": true
+      }
+    ]
+  },
+  "relations": [],
+  "provenance": {
+    "created_by": "manual",
+    "created_at": "2026-12-27",
+    "parent_version": null,
+    "archetype_id": null,
+    "change_note": "首批广告行业专家，经历为虚构"
+  }
+}

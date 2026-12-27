@@ -125,6 +125,24 @@ python -m mirosim.cli project run-session --dir runs/hearing --representatives-o
 python -m mirosim.cli project stability --dir runs/hearing --without p_xxxxxx --out runs/hearing-without --dry-run
 ```
 
+## 行业专家与考试
+
+`experts/advertising/` 是第一个行业：3 位虚构的广告专家、40 条带出处的资料、10 道有公开结论的考题。
+
+```bash
+python -m mirosim.cli expert-exam --estimate          # 只报调用次数：3 人 × 10 题 × 2 = 60
+python -m mirosim.cli expert-exam --out runs/ad-exam  # 离线演练，答案是随机数
+```
+
+- **资料与人物分开**：`knowledge.yaml` 只收真实资料，官方文件摘录原文，新闻和英国裁决只写摘要并留链接。人物经历是虚构的，场上说过的话不会写回资料库。
+- **各读各的**：`readers.yaml` 定每位专家读哪些主题，检索只看题面，每题最多给 6 条。
+- **防止泄题**：考题案例的网址不能出现在资料库里；每题只给答题日期之前的资料；答案不进提示词。
+- **怎么评分**：同一人同一题有无资料各答一遍，配对看变对还是变错。10 题里 4 题没有问题，用来查误报；全答“有问题”也能判对 6 题，看成绩时要对照这个基线。
+- **能说明什么**：9 题的答案来自监管或裁决机构，1 题来自品牌致歉声明。创意好坏没有公开结论，不考。题少，只能看方向。
+- **真实调用**：加 `--backend openai --max-calls 60`，每位专家用 `model_assignment.json` 里的固定模型。不重试，格式不合格记为无效。
+
+专家目前还不能带着资料参加项目讨论，只能考试。加新行业时照样建一个目录，用 `--domain` 指定。
+
 ## 数据来源与人物卡版本
 
 每条回答记录 `model_id`、`persona_version` 和 `persona_hash`（人物卡内容哈希前 16 位）。总览、审计报告的“数据来源”分别统计人物回答和 AI 主持人中 Mock、真实模型和未标明来源的条数；三类混在一起，或同一人物前后用了不同版本的人物卡时，会醒目提示。旧记录没有这些字段，列为“未标明来源”，不推定。
@@ -164,6 +182,7 @@ mirosim/
 ├── config/      MBTI 行为映射表、量表、渠道、模型档位
 ├── prompts/     七份提示词模板：人物系统提示词、群体反应、研讨发言、人物生成、品质探针、主题编码、记忆提交
 ├── examples/    三张人物卡、两个人群框架、三个刺激物、三个实验配置、样例反应与记忆
+├── experts/     行业专家：资料库、考题、人物卡与阅读范围
 ├── tools/       validate_examples.py（校验）、derive_behavior.py（行为参数的命令行入口）
 ├── src/mirosim/ 群体反应模式的骨架代码（见下）
 └── tests/

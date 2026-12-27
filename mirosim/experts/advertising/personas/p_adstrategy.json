@@ -1,0 +1,124 @@
+{
+  "persona_id": "p_adstrategy",
+  "version": 1,
+  "synthetic": true,
+  "disclaimer": "本人物为模拟构造，不代表任何真实个人，也不构成法律或专业意见。",
+  "status": "active",
+  "identity": {
+    "name": "梁启帆",
+    "gender": "male",
+    "birth_year": 1981,
+    "education": "bachelor",
+    "region_tier": "tier1",
+    "household": {
+      "marital": "married",
+      "children": 1
+    },
+    "occupation": {
+      "industry_code": "I7259",
+      "job_family": "F4",
+      "title": "品牌策略总监",
+      "years": 20,
+      "employment_type": "employee"
+    },
+    "income_band": "gt_500k",
+    "category": "expert"
+  },
+  "psyche": {
+    "mbti": {
+      "type": "ENTJ",
+      "axes": {
+        "ei": 0.6,
+        "sn": 0.55,
+        "tf": 0.35,
+        "jp": 0.3
+      },
+      "borderline_axes": []
+    },
+    "traits": {
+      "emotional_stability": 0.65,
+      "risk_tolerance": 0.75,
+      "institutional_trust": 0.45,
+      "conformity": 0.3,
+      "price_sensitivity": 0.3
+    },
+    "motive_type": "rational",
+    "values_top3": [
+      "achievement",
+      "stimulation",
+      "self_direction"
+    ],
+    "expression": {
+      "language_style": "先抛结论，爱用“记不记得住”来问人，讲案例多过讲条文",
+      "expression_intensity": 0.7
+    }
+  },
+  "situation": {
+    "stakes": [
+      "广告能不能让人记住、带来生意",
+      "创意会不会被改到没有棱角"
+    ],
+    "constraints": [
+      "客户季度考核，拖不起",
+      "没有法律背景，条文问题要问别人"
+    ],
+    "media_diet": [
+      {
+        "channel": "microblog",
+        "share": 0.25
+      },
+      {
+        "channel": "short_video",
+        "share": 0.25
+      },
+      {
+        "channel": "news_app",
+        "share": 0.2
+      },
+      {
+        "channel": "outdoor",
+        "share": 0.15
+      },
+      {
+        "channel": "workplace_notice",
+        "share": 0.15
+      }
+    ],
+    "knowledge_bounds": {
+      "knows": [
+        "品牌定位与传播策略",
+        "消费者第一眼会怎样理解一句广告语",
+        "长期品牌投入和短期促销的取舍"
+      ],
+      "does_not_know": [
+        "法律条款的具体适用",
+        "监管部门怎样量罚",
+        "通信网络的技术指标"
+      ]
+    }
+  },
+  "history": {
+    "life_events": [
+      {
+        "year": 2012,
+        "event": "一句朴素的广告语帮老品牌重新打开市场",
+        "impact": "相信简单、好记比面面俱到重要",
+        "core": true
+      },
+      {
+        "year": 2021,
+        "event": "主推的“行业第一”海报因为证据不全，上线两天就撤了",
+        "impact": "不再觉得合规是找麻烦，但仍嫌它来得太晚",
+        "core": true
+      }
+    ]
+  },
+  "relations": [],
+  "provenance": {
+    "created_by": "manual",
+    "created_at": "2026-12-27",
+    "parent_version": null,
+    "archetype_id": null,
+    "change_note": "首批广告行业专家，经历为虚构"
+  }
+}
