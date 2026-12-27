@@ -94,7 +94,7 @@ def test_exam_pairs_conditions_and_hides_the_finding(domain, tmp_path):
     backend = Scripted(domain)
     personas = load_personas(DOMAIN / "personas")
     rows = run_exam(domain, personas, Gateway(backend, recording=tmp_path / "r.jsonl"), seed=1)
-    assert len(rows) == len(backend.prompts) == 51
+    assert len(rows) == len(backend.prompts) == 52
     asked = {(r["persona_id"], r["question_id"], r["condition"]): p for r, p in zip(rows, backend.prompts)}
     for (pid, qid, condition), (sys_b, opened) in asked.items():
         if condition == "closed":
@@ -132,14 +132,14 @@ def test_invalid_answer_is_counted_and_not_retried(domain, tmp_path):
 def test_cli_estimate_mock_run_replay_and_cap(tmp_path, capsys):
     out = tmp_path / "run"
     assert main(["expert-exam", "--estimate"]) == 0
-    assert "共 50 次调用" in capsys.readouterr().out
+    assert "共 53 次调用" in capsys.readouterr().out
     assert main(["expert-exam", "--out", str(out), "--backend", "openai"]) == 2
-    assert main(["expert-exam", "--out", str(out), "--max-calls", "49"]) == 2
+    assert main(["expert-exam", "--out", str(out), "--max-calls", "52"]) == 2
     assert not out.exists()
-    assert main(["expert-exam", "--out", str(out), "--max-calls", "50"]) == 0
-    first = (out / "exam_answers.jsonl").read_text(encoding="utf-8")
+    assert main(["expert-exam", "--out", str(out), "--max-calls", "53"]) == 0
+    first = (out / "exam_2" / "exam_answers.jsonl").read_text(encoding="utf-8")
     assert main(["expert-exam", "--out", str(out), "--replay"]) == 0
-    assert (out / "exam_answers.jsonl").read_text(encoding="utf-8") == first
+    assert (out / "exam_2" / "exam_answers.jsonl").read_text(encoding="utf-8") == first
 
 
 def test_mock_rehearsal_does_not_use_up_the_live_budget(tmp_path, monkeypatch):
@@ -158,8 +158,8 @@ def test_mock_rehearsal_does_not_use_up_the_live_budget(tmp_path, monkeypatch):
     monkeypatch.setattr("mirosim.cli.from_tier", lambda cfg, tier, require_key=True: Live(tier))
     out = str(tmp_path / "run")
     assert main(["expert-exam", "--out", out]) == 0
-    assert main(["expert-exam", "--out", out, "--backend", "openai", "--max-calls", "50"]) == 0
-    assert len(calls) == 50
+    assert main(["expert-exam", "--out", out, "--backend", "openai", "--max-calls", "53"]) == 0
+    assert len(calls) == 53
 
 
 @pytest.mark.parametrize("reply, valid", [
@@ -231,3 +231,24 @@ def test_second_exam_is_balanced_and_shares_no_case_with_the_first(domain):
     second = load_domain(DOMAIN)["questions"]
     assert [q["answer"]["verdict"] for q in second].count("problem") == 5 and len(second) == 10
     assert not {q["source"]["url"] for q in second} & {q["source"]["url"] for q in domain["questions"]}
+
+
+def test_each_exam_keeps_its_own_budget_and_results(tmp_path):
+    out = tmp_path / "run"
+    assert main(["expert-exam", "--out", str(out), "--max-calls", "53"]) == 0
+    first = (out / "exam_2" / "exam_answers.jsonl").read_text(encoding="utf-8")
+    assert main(["expert-exam", "--out", str(out), "--exam", "exam", "--max-calls", "53"]) == 0
+    assert (out / "exam" / "exam_report.json").exists()
+    assert (out / "exam_2" / "exam_answers.jsonl").read_text(encoding="utf-8") == first
+
+
+def test_exam_name_must_be_covered_by_the_leak_check():
+    with pytest.raises(ValueError, match="以 exam 开头"):
+        load_domain(DOMAIN, "holdout")
+
+
+def test_vague_question_falls_back_to_the_facts():
+    domain = load_domain(DOMAIN)
+    q = next(q for q in domain["questions"] if q["id"] == "r06")
+    for reader in ("p_adcompliance", "p_adsentiment"):
+        assert "uk_cap_3_9" in [item["id"] for item in retrieve(domain, reader, q)]

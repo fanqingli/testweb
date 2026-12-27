@@ -34,6 +34,8 @@ def _iso(value) -> str:
 def load_domain(directory: Path, exam_name: str = EXAM) -> dict:
     """读一个行业的资料库、一套考题与阅读范围，并检查各套考题都没有泄漏进资料库。"""
     directory = Path(directory)
+    if not exam_name.startswith("exam"):
+        raise ValueError(f"考题文件名须以 exam 开头，否则查不到泄题：{exam_name}")
     knowledge, exam, readers = (yaml.safe_load((directory / f"{name}.yaml").read_text(encoding="utf-8"))
                                 for name in ("knowledge", exam_name, "readers"))
     items, questions = knowledge["items"], exam["questions"]
@@ -83,13 +85,16 @@ def _bigrams(text: str) -> set[str]:
 
 
 def disputes(domain: dict, question: dict) -> dict[str, int]:
-    """这道题在争哪些主题，以及各命中几个线索词。先只看要判断的问题，认不出再看广告和背景。"""
-    for text in (question["focus"], f"{question['ad']}\n{question['facts']}"):
-        hits = {topic: sum(cue in text for cue in cues) for topic, cues in domain["cues"].items()}
-        hits = {topic: n for topic, n in hits.items() if n}
-        if hits:
-            return hits
-    return {}
+    """这道题在争哪些主题，以及各命中几个线索词。
+
+    先只看要判断的问题。“误导”几乎每题都有，只认出 truth 等于没认出具体在争什么，要再看广告和背景。
+    """
+    def hits(text: str) -> dict[str, int]:
+        found = {topic: sum(cue in text for cue in cues) for topic, cues in domain["cues"].items()}
+        return {topic: n for topic, n in found.items() if n}
+
+    asked = hits(question["focus"])
+    return asked if set(asked) - {"truth"} else {**hits(f"{question['ad']}\n{question['facts']}"), **asked}
 
 
 def retrieve(domain: dict, reader: str, question: dict, top_k: int = TOP_K) -> list[dict]:

@@ -430,6 +430,7 @@ def main(argv: list[str] | None = None) -> int:
             ap.error("--concurrency 至少为 1，--rpm 必须大于 0")
         if not args.estimate and args.out is None:
             ap.error("须给 --out，或用 --estimate 只看调用次数")
+        out = args.out / args.exam if args.out else None  # 各套考题分开存，录制和上限互不影响
         try:
             domain, personas = load_domain(args.domain, args.exam), load_personas(args.domain / "personas")
             calls, bare = len(exam_jobs(domain, personas)), len(personas) * len(domain["questions"])
@@ -457,7 +458,7 @@ def main(argv: list[str] | None = None) -> int:
                     backends[member] = MockBackend()
                     backends[member].model_id = f"mock:{member}"
             gateway = Gateway(backends=backends, tiers_by=tiers_by,
-                              recording=args.out / f"recording.{args.backend}.jsonl",  # 离线演练不占真实调用的上限
+                              recording=out / f"recording.{args.backend}.jsonl",  # 离线演练不占真实调用的上限
                               replay=args.replay, max_calls=args.max_calls, requests_per_minute=args.rpm)
         except (ValueError, KeyError, FileNotFoundError) as error:
             print(f"错误：{error}", file=sys.stderr)
@@ -471,10 +472,10 @@ def main(argv: list[str] | None = None) -> int:
             return 1
         report = score_exam(rows, domain)
         report.update(notice=NOTICE, backend=args.backend, live_calls=gateway.live_calls, usage=gateway.usage)
-        args.out.mkdir(parents=True, exist_ok=True)
-        (args.out / "exam_answers.jsonl").write_text(
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "exam_answers.jsonl").write_text(
             "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
-        (args.out / "exam_report.json").write_text(
+        (out / "exam_report.json").write_text(
             json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
         if args.backend == "mock":
             print(MOCK_WARNING)
