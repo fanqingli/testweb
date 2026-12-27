@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 from mirosim import NOTICE, ROOT
 from mirosim.project.provenance import persona_ref
+from mirosim.project.experts import load_experts
 from mirosim.project.runner import _build_session_gateways, load_project_participants
 from mirosim.project.session_engine import (
     _resolve_active_participants,
@@ -61,6 +62,8 @@ def run_stability(ws: ProjectWorkspace, *, variant: str | None = None, without: 
         ids = [p["persona_id"] for p in active]
         if not ids or len(set(ids)) != len(ids):
             raise ValueError("有效参会人为空或重复")
+        absent = load_experts(ws)[1].keys() - set(ids)  # 没到场的专家不影响是否按单一模型运行
+        assignments = {pid: m for pid, m in assignments.items() if pid not in absent}
         if assignments and any(not assignments.get(pid) for pid in ids):
             raise ValueError("模型分配未覆盖全部有效参会人")
         speakers = eligible_speakers(base, active, roles)

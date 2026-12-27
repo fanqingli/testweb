@@ -266,9 +266,7 @@ def load_project_participants(
             raise ValueError("模型分配文件为空或格式无效")
         if isinstance(raw, dict):
             model_assignments = {str(k): str(v) for k, v in raw.items()}
-    # 人物库没分配模型、专家也没参会时保持为空，场次按单一模型运行。
-    if model_assignments or any(pid in expert_people for pid in selected_ids):
-        model_assignments.update(expert_models)
+    model_assignments.update(expert_models)
 
     return participants, roles_by_pid, model_assignments, library_by_pid
 
