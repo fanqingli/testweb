@@ -136,3 +136,23 @@ def test_cli_estimate_mock_run_replay_and_cap(tmp_path, capsys):
     first = (out / "exam_answers.jsonl").read_text(encoding="utf-8")
     assert main(["expert-exam", "--out", str(out), "--replay"]) == 0
     assert (out / "exam_answers.jsonl").read_text(encoding="utf-8") == first
+
+
+def test_mock_rehearsal_does_not_use_up_the_live_budget(tmp_path, monkeypatch):
+    calls = []
+
+    class Live:
+        provider, key_params = "test", {}
+
+        def __init__(self, tier):
+            self.model_id = tier
+
+        def complete(self, system, user, *, seed, spec=None):
+            calls.append(user)
+            return '{"verdict": "unsure", "issue": null, "citations": []}'
+
+    monkeypatch.setattr("mirosim.cli.from_tier", lambda cfg, tier, require_key=True: Live(tier))
+    out = str(tmp_path / "run")
+    assert main(["expert-exam", "--out", out]) == 0
+    assert main(["expert-exam", "--out", out, "--backend", "openai", "--max-calls", "60"]) == 0
+    assert len(calls) == 60

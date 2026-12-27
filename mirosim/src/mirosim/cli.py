@@ -453,7 +453,8 @@ def main(argv: list[str] | None = None) -> int:
                 else:
                     backends[member] = MockBackend()
                     backends[member].model_id = f"mock:{member}"
-            gateway = Gateway(backends=backends, tiers_by=tiers_by, recording=args.out / "recording.jsonl",
+            gateway = Gateway(backends=backends, tiers_by=tiers_by,
+                              recording=args.out / f"recording.{args.backend}.jsonl",  # 离线演练不占真实调用的上限
                               replay=args.replay, max_calls=args.max_calls, requests_per_minute=args.rpm)
         except (ValueError, KeyError, FileNotFoundError) as error:
             print(f"错误：{error}", file=sys.stderr)
