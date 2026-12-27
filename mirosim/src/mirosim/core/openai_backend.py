@@ -62,6 +62,7 @@ class OpenAICompatBackend:
         self.params = dict(params or {})
         self.extra_body = dict(extra_body or {})
         self.supports_json_mode, self.supports_seed = supports_json_mode, supports_seed
+        self.truncated_as_empty = False  # 置 True 时，被截断而没有正文的回答当空回答录下来，不中断整次运行
         self.timeout, self.max_retries, self._transport, self._sleep = timeout, max_retries, transport, sleep or time.sleep
         self.provider = provider or address.hostname or ""  # 写进运行清单
         self._local = threading.local()
@@ -113,7 +114,7 @@ class OpenAICompatBackend:
         except (ValueError, LookupError, TypeError, AttributeError) as e:
             raise BackendError(f"{self.model_id} 的响应不是 chat/completions 格式：{text[:300]}") from e
         self.last_usage = {"input_tokens": usage.get("prompt_tokens"), "output_tokens": usage.get("completion_tokens")}
-        if not (content or "").strip() and finish_reason == "length":
+        if not (content or "").strip() and finish_reason == "length" and not self.truncated_as_empty:
             raise BackendError(f"{self.model_id} 的输出在 max_tokens={self.params.get('max_tokens')} 处被截断，没有正文。"
                                "推理模型的思考也计入 max_tokens：调大 params.max_output_tokens，"
                                "或在 primary.extra_body 里关掉或调低思考")

@@ -14,8 +14,9 @@ import yaml
 
 from mirosim import ROOT
 from mirosim.core.rng import u01
-from mirosim.engines.panel import _first_json_object, in_order
+from mirosim.engines.panel import in_order
 from mirosim.persona.render import load_template, system_prompt
+from mirosim.project.session_engine import _parse_reply
 
 CONDITIONS = ("closed", "open")  # 不给资料、给资料
 VERDICTS = ("problem", "no_problem", "unsure")
@@ -94,10 +95,9 @@ def retrieve(domain: dict, reader: str, question: dict, top_k: int = TOP_K) -> l
 
 def _parse(text: str, issues: dict) -> tuple[dict | None, str | None]:
     text = re.sub(r"^\s*<think>.*?</think>", "", text, count=1, flags=re.S)
-    try:
-        payload = _first_json_object(text)
-    except ValueError as error:
-        return None, f"不是合法的 JSON：{error}"
+    payload = _parse_reply(text)
+    if payload is None:
+        return None, "没有合法的 JSON" if text.strip() else "空回答或输出被截断"
     verdict, issue = payload.get("verdict"), payload.get("issue")
     citations = payload.get("citations")
     citations = [] if citations is None else citations
