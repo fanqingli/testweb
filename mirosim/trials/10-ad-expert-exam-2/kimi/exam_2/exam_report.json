@@ -1,0 +1,44 @@
+{
+  "always_problem_baseline": 5,
+  "backend": "openai",
+  "experts": {
+    "p_adcompliance": {
+      "closed": {
+        "fake_citations": 0,
+        "false_alarm": 4,
+        "full": 6,
+        "invalid": 0,
+        "missed": 0,
+        "n": 10,
+        "unsure": 0,
+        "verdict_right": 6
+      },
+      "improved": [
+        "r02"
+      ],
+      "open": {
+        "fake_citations": 0,
+        "false_alarm": 3,
+        "full": 4,
+        "invalid": 0,
+        "missed": 0,
+        "n": 7,
+        "unsure": 0,
+        "verdict_right": 4
+      },
+      "paired": 7,
+      "worsened": [
+        "r01"
+      ]
+    }
+  },
+  "live_calls": 17,
+  "no_problem": 5,
+  "notice": "SIMULATION_NOTICE_v1",
+  "problem": 5,
+  "questions": 10,
+  "usage": {
+    "input_tokens": 19132,
+    "output_tokens": 2304
+  }
+}
