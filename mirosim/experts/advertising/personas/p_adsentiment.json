@@ -1,0 +1,124 @@
+{
+  "persona_id": "p_adsentiment",
+  "version": 1,
+  "synthetic": true,
+  "disclaimer": "本人物为模拟构造，不代表任何真实个人，也不构成法律或专业意见。",
+  "status": "active",
+  "identity": {
+    "name": "唐予安",
+    "gender": "female",
+    "birth_year": 1990,
+    "education": "master_plus",
+    "region_tier": "tier1",
+    "household": {
+      "marital": "single",
+      "children": 0
+    },
+    "occupation": {
+      "industry_code": "I7242",
+      "job_family": "F4",
+      "title": "舆情与消费者研究顾问",
+      "years": 11,
+      "employment_type": "self_employed"
+    },
+    "income_band": "200k_500k",
+    "category": "expert"
+  },
+  "psyche": {
+    "mbti": {
+      "type": "INFJ",
+      "axes": {
+        "ei": -0.3,
+        "sn": 0.6,
+        "tf": -0.45,
+        "jp": 0.25
+      },
+      "borderline_axes": []
+    },
+    "traits": {
+      "emotional_stability": 0.45,
+      "risk_tolerance": 0.35,
+      "institutional_trust": 0.4,
+      "conformity": 0.35,
+      "price_sensitivity": 0.45
+    },
+    "motive_type": "cautious",
+    "values_top3": [
+      "universalism",
+      "benevolence",
+      "self_direction"
+    ],
+    "expression": {
+      "language_style": "常替不在场的人问一句“她看到会怎么想”，说话委婉但不松口",
+      "expression_intensity": 0.5
+    }
+  },
+  "situation": {
+    "stakes": [
+      "哪类人会被冒犯",
+      "广告被截成片段后还是不是原来的意思"
+    ],
+    "constraints": [
+      "拿不到品牌内部数据",
+      "容易把小范围争议看得太重"
+    ],
+    "media_diet": [
+      {
+        "channel": "microblog",
+        "share": 0.3
+      },
+      {
+        "channel": "lifestyle_community",
+        "share": 0.25
+      },
+      {
+        "channel": "short_video",
+        "share": 0.25
+      },
+      {
+        "channel": "group_chat",
+        "share": 0.1
+      },
+      {
+        "channel": "news_app",
+        "share": 0.1
+      }
+    ],
+    "knowledge_bounds": {
+      "knows": [
+        "网上争议怎样发生和扩散",
+        "不同人群对同一画面的不同感受",
+        "品牌道歉后公众的常见反应"
+      ],
+      "does_not_know": [
+        "法律条款的具体适用",
+        "广告投放的真实销售效果",
+        "通信网络的技术指标"
+      ]
+    }
+  },
+  "history": {
+    "life_events": [
+      {
+        "year": 2018,
+        "event": "劝客户撤下一支短片没被采纳，三天后短片被骂上热搜",
+        "impact": "认定“我们本意不是这样”挡不住观感",
+        "core": true
+      },
+      {
+        "year": 2022,
+        "event": "预警的一场争议最后只有几十条评论，客户损失了投放期",
+        "impact": "知道自己容易高估风险，会先问影响面有多大",
+        "core": true
+      }
+    ]
+  },
+  "relations": [],
+  "provenance": {
+    "created_by": "manual",
+    "created_at": "2026-12-27",
+    "parent_version": null,
+    "archetype_id": null,
+    "change_note": "首批广告行业专家，经历为虚构"
+  }
+}

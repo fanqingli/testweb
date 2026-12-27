@@ -196,6 +196,12 @@ class MockBackend:
         prompt = hashlib.sha256((system + user).encode()).hexdigest()
         if spec.get("probe"):
             return json.dumps({"choice": "AB"[int(u01(seed, prompt, "probe") * 2)], "why": "[mock]"}, ensure_ascii=False)
+        if spec.get("expert_exam"):
+            verdict = ("problem", "no_problem", "unsure")[int(u01(seed, prompt, "verdict") * 3)]
+            issues = spec["expert_exam"]
+            issue = issues[int(u01(seed, prompt, "issue") * len(issues))] if verdict == "problem" else None
+            return json.dumps({"verdict": verdict, "issue": issue,
+                               "reason": "[mock]", "citations": []}, ensure_ascii=False)
         if spec.get("deliberation"):
             att_cfg = spec.get("attitude_spec")
             if att_cfg:

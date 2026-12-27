@@ -1,0 +1,365 @@
+# 广告行业资料库。basis: quote=官方文件原文摘录；summary=自己写的摘要，原文看 url。
+# date 是资料可用的日期（法规为现行版本公布或施行日）；答题时只给广告出现之前已有的资料。
+# 考题用到的案例不得放进这里，加载时会检查。
+version: 1
+items:
+  - id: cn_ad_4
+    title: 广告法 第四条
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [truth]
+    basis: quote
+    url: &ggf https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/fgs/art/2023/art%5F5474cf75173c45d6a0379730fb4e8d97.html
+    text: 广告不得含有虚假或者引人误解的内容，不得欺骗、误导消费者。广告主应当对广告内容的真实性负责。
+  - id: cn_ad_8
+    title: 广告法 第八条
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [terms]
+    basis: quote
+    url: *ggf
+    text: 广告中对商品的性能、功能、产地、用途、质量、成分、价格、生产者、有效期限、允诺等或者对服务的内容、提供者、形式、质量、价格、允诺等有表示的，应当准确、清楚、明白。广告中表明推销的商品或者服务附带赠送的，应当明示所附带赠送商品或者服务的品种、规格、数量、期限和方式。
+  - id: cn_ad_9_best
+    title: 广告法 第九条第三项
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [comparison]
+    basis: quote
+    url: *ggf
+    text: 使用“国家级”、“最高级”、“最佳”等用语；
+  - id: cn_ad_9_morals
+    title: 广告法 第九条第七项、第九项
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [offence]
+    basis: quote
+    url: *ggf
+    text: （七）妨碍社会公共秩序或者违背社会良好风尚；（八）含有淫秽、色情、赌博、迷信、恐怖、暴力的内容；（九）含有民族、种族、宗教、性别歧视的内容；
+  - id: cn_ad_11
+    title: 广告法 第十一条
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [evidence]
+    basis: quote
+    url: *ggf
+    text: 广告使用数据、统计资料、调查结果、文摘、引用语等引证内容的，应当真实、准确，并表明出处。引证内容有适用范围和有效期限的，应当明确表示。
+  - id: cn_ad_13
+    title: 广告法 第十三条
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [comparison]
+    basis: quote
+    url: *ggf
+    text: 广告不得贬低其他生产经营者的商品或者服务。
+  - id: cn_ad_14
+    title: 广告法 第十四条
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [disclosure]
+    basis: quote
+    url: *ggf
+    text: 广告应当具有可识别性，能够使消费者辨明其为广告。
+  - id: cn_ad_28
+    title: 广告法 第二十八条（节选）
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [truth, evidence]
+    basis: quote
+    url: *ggf
+    text: 商品的性能、功能、产地、用途、质量、规格、成分、价格、生产者、有效期限、销售状况、曾获荣誉等信息，或者服务的内容、提供者、形式、质量、价格、销售状况、曾获荣誉等信息，以及与商品或者服务有关的允诺等信息与实际情况不符，对购买行为有实质性影响的；
+  - id: cn_ad_34
+    title: 广告法 第三十四条（节选）
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [procedure]
+    basis: quote
+    url: *ggf
+    text: 对内容不符或者证明文件不全的广告，广告经营者不得提供设计、制作、代理服务，广告发布者不得发布。
+  - id: cn_ad_59
+    title: 广告法 第五十九条（节选）
+    kind: law
+    jurisdiction: cn
+    date: "2021-04-29"
+    topics: [procedure]
+    basis: quote
+    url: *ggf
+    text: 有下列行为之一的，由市场监督管理部门责令停止发布广告，对广告主处十万元以下的罚款：（一）广告内容违反本法第八条规定的；（二）广告引证内容违反本法第十一条规定的；
+  - id: cn_net_9
+    title: 互联网广告管理办法 第九条（节选）
+    kind: law
+    jurisdiction: cn
+    date: "2023-05-01"
+    topics: [disclosure]
+    basis: quote
+    url: &hlw https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/fgs/art/2023/art_d93a579afd45413e8576e4623fab348f.html
+    text: 除法律、行政法规禁止发布或者变相发布广告的情形外，通过知识介绍、体验分享、消费测评等形式推销商品或者服务，并附加购物链接等购买方式的，广告发布者应当显著标明“广告”。
+  - id: cn_net_13
+    title: 互联网广告管理办法 第十三条（节选）
+    kind: law
+    jurisdiction: cn
+    date: "2023-05-01"
+    topics: [evidence, procedure]
+    basis: quote
+    url: *hlw
+    text: 广告主应当对互联网广告内容的真实性负责。广告主发布互联网广告的，主体资格、行政许可、引证内容等应当符合法律法规的要求，相关证明文件应当真实、合法、有效。
+  - id: cn_abs_6
+    title: 广告绝对化用语执法指南 第六条第六项
+    kind: guide
+    jurisdiction: cn
+    date: "2023-03-20"
+    topics: [comparison]
+    basis: quote
+    url: https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/ggjgs/art/2023/art_64279265c896452f8f638f2de12b8003.html
+    text: 在限定具体时间、地域等条件的情况下，表述时空顺序客观情况或者宣传产品销量、销售额、市场占有率等事实信息的。
+  - id: cn_cite_11
+    title: 广告引证内容执法指南 第十一条
+    kind: guide
+    jurisdiction: cn
+    date: "2026-06-12"
+    topics: [terms, evidence]
+    basis: quote
+    url: &yz https://www.samr.gov.cn/zw/zfxxgk/fdzdgknr/ggjgs/art/2026/art_8962fc1e4eb44a87b93d265af43b6940.html
+    text: 引证广告中含有商品的性能、功能、用途、规格、有效期限、优惠条件等内容的，不得利用减小字号、改变字体、使用与背景相近颜色文字等可能使消费者难以辨明的方式，对商品的性能、功能、用途、规格、有效期限、优惠条件等进行限缩，或者作出不符合科学常识、不利于消费者的解释或者说明。
+  - id: cn_cite_14
+    title: 广告引证内容执法指南 第十四条（节选）
+    kind: guide
+    jurisdiction: cn
+    date: "2026-06-12"
+    topics: [evidence, truth]
+    basis: quote
+    url: *yz
+    text: 通过篡改、部分引用、歪曲结论等方式，夸大对广告主有利的内容或者隐瞒对广告主不利的内容的；
+  - id: cn_auc_9
+    title: 反不正当竞争法 第九条（节选）
+    kind: law
+    jurisdiction: cn
+    date: "2025-10-15"
+    topics: [truth]
+    basis: quote
+    url: &fbz http://www.npc.gov.cn/npc/c2/c30834/202506/t20250627_446247.html
+    text: 经营者不得对其商品的性能、功能、质量、销售状况、用户评价、曾获荣誉等作虚假或者引人误解的商业宣传，欺骗、误导消费者和其他经营者。
+  - id: cn_auc_12
+    title: 反不正当竞争法 第十二条
+    kind: law
+    jurisdiction: cn
+    date: "2025-10-15"
+    topics: [comparison]
+    basis: quote
+    url: *fbz
+    text: 经营者不得编造、传播或者指使他人编造、传播虚假信息或者误导性信息，损害其他经营者的商业信誉、商品声誉。
+  - id: cn_consumer_20
+    title: 消费者权益保护法 第二十条（节选）
+    kind: law
+    jurisdiction: cn
+    date: "2014-03-15"
+    topics: [truth]
+    basis: quote
+    url: https://www.samr.gov.cn/zfjcj/tzgg/art/2023/art_615af9ed6bcd4974bf853dd2e02bc663.html
+    text: 经营者向消费者提供有关商品或者服务的质量、性能、用途、有效期限等信息，应当真实、全面，不得作虚假或者引人误解的宣传。
+  - id: cn_miit_2018_6
+    title: 工信部关于进一步规范电信资费营销行为的通知 第六条
+    kind: notice
+    jurisdiction: cn
+    date: "2018-08-23"
+    topics: [terms, truth]
+    basis: quote
+    url: https://shca.miit.gov.cn/zwgk/zcwj/wjfb/art/2022/art_2265bad324484a1fb243f5231c1014a5.html
+    text: 电信业务经营者在宣传推广资费方案时，应当全面、准确、通俗易懂，宣传内容应与其资费公示方案保持一致；对资费方案限制性条件以及有效期限、计费原则等需引起用户注意的事项应当履行提醒义务；对价外馈赠应当如实说明附加条件、馈赠内容、数量、终止时间等处理方式。不得虚假宣传、片面夸大或混淆资费优惠幅度，以及做出其他容易引起用户误解的宣传。
+  - id: cn_miit_2025_2
+    title: 工信部电信业务“明白办、放心用”行动 规范营销推广行为
+    kind: notice
+    jurisdiction: cn
+    date: "2025-04-30"
+    topics: [terms]
+    basis: quote
+    url: https://www.miit.gov.cn/jgsj/xgj/gzdt/art/2025/art_7549175436294b3fb5945c2806e18a50.html
+    text: 介绍营销内容应全面准确，不得夸大宣传、诱导营销或隐瞒关键信息，保障用户知情权。
+  - id: cn_case_unlimited_2018
+    title: 案例：湖南武陵源“流量不限量”
+    kind: case
+    jurisdiction: cn
+    date: "2018-08-06"
+    topics: [terms, truth]
+    basis: summary
+    url: https://scjg.rednet.cn/c/2018/08/06/723347.htm
+    text: 运营商大字宣传“流量不限量”，单页背面用小字写明用满 40GB 降速、100GB 停用。当地工商部门查明绝大多数用户都被设了限制，认定承诺与实际不符，三家运营商均被罚款。
+  - id: cn_case_laixi_2019
+    title: 案例：莱西“签字领手机”
+    kind: case
+    jurisdiction: cn
+    date: "2019-01-17"
+    topics: [terms]
+    basis: summary
+    url: https://www.cqn.com.cn/pp/content/2019-01/17/content_6689932.htm
+    text: 营业厅广告牌写“带上身份证，签字领手机、签字领家电”，实际要购买套餐并充值才能领。监管部门认为表述不清、容易误会，责令停止发布并罚款 2 万元。
+  - id: cn_case_jingdezhen_2025
+    title: 案例：直播间“景德镇瓷器”
+    kind: case
+    jurisdiction: cn
+    date: "2026-01-31"
+    topics: [truth]
+    basis: summary
+    url: https://www.samr.gov.cn/xw/zj/art/2026/art_b7802ad0a4dc407ea1b10a8a53a5792f.html
+    text: 直播间销售的餐具由山西、山东、成都等地厂家生产，宣传却使用“中国景德镇”“景德镇瓷器”字样，被认定欺骗、误导消费者，罚没 28.72 万元。
+  - id: cn_case_ulike_2022
+    title: 案例：“没有蓝宝石 我不脱”
+    kind: case
+    jurisdiction: cn
+    date: "2022-05-16"
+    topics: [offence]
+    basis: summary
+    url: http://www.pwccw.gd.gov.cn/mtjj/rd/dsrd/content/post_1274898.html
+    text: 脱毛仪在住宅和写字楼电梯投放双关广告语。深圳监管部门认定违背社会良好风尚，责令停止发布，罚没 51.5 万元。
+  - id: cn_case_purcotton_2021
+    title: 案例：全棉时代卸妆巾短片
+    kind: case
+    jurisdiction: cn
+    date: "2021-01-11"
+    topics: [offence, spread]
+    basis: summary
+    url: https://www.thepaper.cn/newsDetail_forward_10739030
+    text: 短片让女性遇尾随时靠卸妆“变丑”吓退对方。品牌先解释为突出清洁功能的广告创意，后承认内部审核失误，下架视频并处理责任人。创意意图没有抵消观众感到的冒犯。
+  - id: cn_self_vulgar_2026
+    title: 广告行业抵制低俗广告自律公约
+    kind: self_regulation
+    jurisdiction: cn
+    date: "2026-11-06"
+    topics: [offence]
+    basis: summary
+    url: https://www.china-caa.org/cnaa/newsdetail/1337
+    text: 行业倡议：不物化、贬低特定性别，不用隐喻或调侃贬损人群，不挑动性别对立，不传播扭曲的婚恋、家庭观念。
+  - id: uk_cap_3_1
+    title: 英国 CAP 守则 3.1、3.3
+    kind: self_regulation
+    jurisdiction: uk
+    date: "2025-04-07"
+    topics: [truth, terms]
+    basis: summary
+    url: &cap3 https://www.asa.org.uk/type/non_broadcast/code_section/03.html
+    text: 广告不得实质性误导，也不得遗漏重要信息，或用不清楚、不及时、消费者不容易看到的方式提供这些信息。
+  - id: uk_cap_3_2
+    title: 英国 CAP 守则 3.2
+    kind: self_regulation
+    jurisdiction: uk
+    date: "2025-04-07"
+    topics: [truth, effectiveness]
+    basis: summary
+    url: *cap3
+    text: 普通消费者不会当真的明显夸张可以使用，前提是不造成实质性误导。
+  - id: uk_cap_3_7
+    title: 英国 CAP 守则 3.7
+    kind: self_regulation
+    jurisdiction: uk
+    date: "2025-04-07"
+    topics: [evidence]
+    basis: summary
+    url: *cap3
+    text: 消费者会当成客观事实、又能够验证的说法，广告主须在发布前就持有书面证据；证据不足的说法可能被视为误导。
+  - id: uk_cap_3_9
+    title: 英国 CAP 守则 3.9、3.10
+    kind: self_regulation
+    jurisdiction: uk
+    date: "2025-04-07"
+    topics: [terms]
+    basis: summary
+    url: *cap3
+    text: 重要的限制和条件不能省略。补充说明可以澄清主张，但不能与主张相矛盾，也必须清楚地呈现。
+  - id: uk_cap_3_17
+    title: 英国 CAP 守则 3.17、3.18
+    kind: self_regulation
+    jurisdiction: uk
+    date: "2025-04-07"
+    topics: [terms]
+    basis: summary
+    url: *cap3
+    text: 价格说法不能靠遗漏或突出部分信息来误导；报价须包含多数买家都躲不开的税费和收费。
+  - id: uk_cap_3_32
+    title: 英国 CAP 守则 3.32 至 3.34
+    kind: self_regulation
+    jurisdiction: uk
+    date: "2025-04-07"
+    topics: [comparison]
+    basis: summary
+    url: *cap3
+    text: 与可识别的竞争对手比较时，不能误导消费者对任何一方产品的认识；须比较同类产品，并客观比较一项或多项重要、相关、可验证、有代表性的特征。
+  - id: uk_cap_4_1
+    title: 英国 CAP 守则 4.1、4.9
+    kind: self_regulation
+    jurisdiction: uk
+    date: "2025-04-07"
+    topics: [offence]
+    basis: summary
+    url: https://www.asa.org.uk/type/non_broadcast/code_section/04.html
+    text: 广告不得造成严重或广泛的冒犯，判断时看语境、媒介、受众、产品和当时的社会标准；不得使用可能造成伤害的性别刻板印象。只是有人不喜欢，不必然违规。
+  - id: uk_unlimited_guide
+    title: 英国 CAP 电信“不限量”说法指引
+    kind: guide
+    jurisdiction: uk
+    date: "2025-04-25"
+    topics: [terms]
+    basis: summary
+    url: https://www.asa.org.uk/resource/unlimited-claims-in-telecomms-ads.html
+    text: 正常用户超过合理使用门槛后不会被加收费用或停用，且对速度、用量的限制只是适度的，才可以说“不限量”；这些限制还须在广告里解释清楚。能不能用这个词，和限制有没有说清楚，是两项要求。
+  - id: uk_gender_guide
+    title: 英国 CAP 性别刻板印象指引
+    kind: guide
+    jurisdiction: uk
+    date: "2018-12-14"
+    topics: [offence]
+    basis: summary
+    url: https://www.asa.org.uk/resource/advertising-guidance-on-depicting-gender-stereotypes.html
+    text: 广告可以出现做传统分工的人，也可以借刻板印象来批评它；但不能暗示某种角色或特征只属于一个性别，或是其唯一选择。
+  - id: uk_case_nation_2026
+    title: 案例：Vodafone“The Nation's Network”
+    kind: case
+    jurisdiction: uk
+    date: "2026-01-07"
+    topics: [comparison]
+    basis: summary
+    url: https://www.asa.org.uk/rulings/vodafone-ltd-a25-1300811-vodafone-ltd.html
+    text: 广告主称这只是品牌定位语。裁决认为广告没有交代依据，相当一部分消费者会理解成用户最多或网络更好，构成隐含比较，却没有客观比较具体、可验证的特征，因此违规。
+  - id: uk_case_dsv_2025
+    title: 案例：The One Broadband 信件广告
+    kind: case
+    jurisdiction: uk
+    date: "2025-12-10"
+    topics: [truth, evidence]
+    basis: summary
+    url: https://www.asa.org.uk/rulings/dsv-communications-ltd-g25-1302034-dsv-communications-ltd.html
+    text: 信件称“您家已被识别为网络不佳”，换网可快 70 倍，但收件家庭并未逐户筛选，有人早已用上光纤。对一般家庭成立的说法，写成针对收件人就构成误导。
+  - id: uk_case_onestream_2026
+    title: 案例：OneStream 宽带报价
+    kind: case
+    jurisdiction: uk
+    date: "2026-09-09"
+    topics: [terms]
+    basis: summary
+    url: https://www.asa.org.uk/rulings/onestream-ltd.html
+    text: 页面标价每月 22.99 英镑，结账时自动加入两项免费试用、到期续费的订阅，标价处没有说明，被裁定误导。
+  - id: intl_binet_field_2009
+    title: 研究：880 个 IPA 获奖案例的共性
+    kind: research
+    jurisdiction: intl
+    date: "2009-06-01"
+    topics: [effectiveness]
+    basis: summary
+    url: https://doi.org/10.2501/S0021849909090163
+    text: 获奖案例显示，设定明确的经营目标、扩大用户面、打动情感、制造话题和集中使用少数渠道，与更好的销售和利润表现相关。样本是参赛获奖案例，不代表所有广告。
+  - id: intl_long_short_2013
+    title: 研究：品牌建设与短期促销的平衡
+    kind: research
+    jurisdiction: intl
+    date: "2013-09-11"
+    topics: [effectiveness]
+    basis: summary
+    url: https://ipa.co.uk/knowledge/documents/the-long-and-the-short-of-it-presentation
+    text: IPA 案例库分析认为，品牌建设与促销投入平均约为六四开时效果较好，具体比例因品类而异；只看短期指标会误判长期效果。

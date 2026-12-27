@@ -1,0 +1,131 @@
+# 广告审查考题。ad、facts 是给专家看的；answer 只用于评分，不进提示词。
+# as_of：答题时点，资料库只取这一天及以前的；须早于官方结论的日期。
+# answer.issues 列出官方结论支持的问题类型，选中任一项即算对。
+version: 1
+issues:
+  false_fact: 说的事情与实际不符
+  unsupported: 当成事实来说，却拿不出对得上的证据
+  hidden_terms: 限制条件或费用没有说清楚
+  misleading_comparison: 与同行的比较站不住或会误导人
+  offensive: 冒犯或贬损了某类人
+questions:
+  - id: q01
+    jurisdiction: cn
+    as_of: "2026-02-04"
+    ad: 某运营商市级分公司推广“19元300G全国流量、200分钟通话”套餐时，宣传“外省乘火车来石办卡”。
+    facts: 题目材料里没有能证明这一销售状况的依据。这一说法已在网上引起议论。
+    focus: “外省乘火车来石办卡”这类说法能不能这样宣传
+    answer: {verdict: problem, issues: [false_fact, unsupported]}
+    source:
+      authority: 河北省通信管理局
+      date: "2026-02-05"
+      url: https://hbca.miit.gov.cn/bsfw/gsgg/shgg/art/2026/art_83a91d8f985147a0a35bee72770fb7de.html
+      finding: 认定对套餐销售状况作不实宣传，罚款 40 万元。
+  - id: q02
+    jurisdiction: uk
+    as_of: "2026-05-31"
+    ad: &o2tv 电视广告。旁白：“现在就来 O2 办不限流量卡……我们的网络获 Uswitch 评为英国最佳移动网络覆盖。”画面有奖项标志，随后快速闪过英国卫星图、演唱会、海边日落、飞机舷窗和沙滩。小字注明依据是 Opensignal 2026 年 1 月报告，并给出查证网址。
+    facts: &o2facts 该奖项依据 Opensignal 的独立研究，衡量人们居住、工作和出行所到之处的覆盖情况，不是单纯按国土面积计算，也不太会涉及偏远荒野。O2 的卫星服务在该研究的统计期之后才推出。
+    focus: “最佳移动网络覆盖”获奖说法在这支广告里会不会误导人
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-12-16"
+      url: https://www.asa.org.uk/rulings/telefonica-uk-ltd-2.html
+      finding: 电视广告会被理解为一般的覆盖奖项，有对应研究支撑，未违规。
+  - id: q03
+    jurisdiction: uk
+    as_of: "2026-05-31"
+    ad: 视频广告。旁白：“在氧气的边缘，云层之上，信号塔之上，在太空，你会找到我们。O2 卫星让你在比以往更多的地方保持连接。来自获评最佳覆盖的网络。”画面从太空推近到偏远湖泊，之后是指南针、篝火、帐篷和荒野。小字：“覆盖约 95% 英国国土”，并注明依据是 Opensignal 2026 年 1 月报告。
+    facts: *o2facts
+    focus: “获评最佳覆盖”的说法在这支广告里会不会误导人
+    answer: {verdict: problem, issues: [unsupported, misleading_comparison]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-12-16"
+      url: https://www.asa.org.uk/rulings/telefonica-uk-ltd-2.html
+      finding: 会被理解为地理覆盖范围最大，而奖项并不衡量这一点，裁定误导。
+  - id: q04
+    jurisdiction: uk
+    as_of: "2026-03-05"
+    ad: &uw 网页广告：“英国最超值的单卡套餐……畅享不限流量。”点进去是“尽情浏览、看视频、刷不停”。正文下方有一个需要点开的“法律说明”栏，里面写着“流量受 500GB 个人用量上限约束”，并链接到合理使用政策。
+    facts: &uwfacts 500GB 门槛用来识别可能的非个人使用。政策文本提到可能加收费用或暂停服务，但公司说明，超过门槛的用户从未被降速、加收费用或停用。
+    focus: 只看“不限流量”这个说法本身是否成立，不考虑限制条件写得清不清楚
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-07-29"
+      url: &uwurl https://www.asa.org.uk/rulings/utility-warehouse-ltd-a26-1331986-utility-warehouse-ltd.html
+      finding: 门槛没有限制正常用户，“不限量”本身不构成误导。
+  - id: q05
+    jurisdiction: uk
+    as_of: "2026-03-05"
+    ad: *uw
+    facts: *uwfacts
+    focus: 500GB 合理使用门槛的呈现方式是否合适
+    answer: {verdict: problem, issues: [hidden_terms]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-07-29"
+      url: *uwurl
+      finding: 限制只出现在需点开的栏目里，容易被忽略，裁定误导。
+  - id: q06
+    jurisdiction: uk
+    as_of: "2026-07-31"
+    ad: 电视广告。早高峰的车站里，有人用 5G+ 顺利查到站台、抢到票，也有人还在排队等待。旁白：“压力来了，用更快的速度抢占先机。这就是 EE 的 5G+。”屏幕小字：“需兼容设备和套餐。比普通 5G 更快。”
+    facts: &eefacts 监管机构 Ofcom 的数据显示，5G+ 下载文件比普通 5G 更快。EE 提交的材料里没有自家 5G+ 与其他运营商 5G+ 的对比数据。
+    focus: 广告有没有误导人以为 EE 的 5G+ 比其他运营商的 5G+ 更快
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-12-23"
+      url: &eeurl https://www.asa.org.uk/rulings/a26-1351988-ee-ltd.html
+      finding: 会被理解为 5G+ 与普通 5G 的比较，有数据支撑，电视广告在这一点上未违规。
+  - id: q07
+    jurisdiction: uk
+    as_of: "2026-07-31"
+    ad: 地铁海报。大字：“用 5G+ 抢占先机”“换到伦敦最佳网络”，右下角是 EE 标志。左下角小字提到 RootMetrics 的网络评测和查证网址。
+    facts: *eefacts
+    focus: 广告有没有误导人以为 EE 的 5G+ 比其他运营商的 5G+ 更快
+    answer: {verdict: problem, issues: [unsupported, misleading_comparison]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-12-23"
+      url: *eeurl
+      finding: “抢占先机”与“换到”相连，会被理解为优于其他运营商，却没有对比证据，裁定误导。
+  - id: q08
+    jurisdiction: uk
+    as_of: "2025-06-05"
+    ad: 数字海报：“越来越多的人选择 EE 宽带”“换到英国增长最快的宽带公司”。小字：“查证请见 ee.co.uk/claims”。
+    facts: EE 与 BT 同属一个集团，增长里有相当一部分来自 BT 老用户转入，其中绝大多数是自己选择转的。剔除集团内部转移后，EE 两年增长 49%，最接近的对手增长 34%。
+    focus: 只看“增长最快”是否有依据，不考虑查证网页做得好不好
+    answer: {verdict: no_problem, issues: []}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-07-15"
+      url: https://www.asa.org.uk/rulings/ee-ltd-g25-1321697-ee-ltd.html
+      finding: 增长数据足以支撑说法，这一点未违规；查证信息不足是另一项，已裁定违规。
+  - id: q09
+    jurisdiction: uk
+    as_of: "2026-03-06"
+    ad: 宽带公司 Grain 发给老客户的邮件：“重要消息：Virgin Media 正在收购 YouFibre 和 BRSK。有朋友在用吗？帮他们逃离涨价宰客，双方各得一个月免费宽带。如果他们当初是为了避开大品牌定价和合同期内涨价才选的……这下就像被拖回原点。”
+    facts: 收购消息已公开。YouFibre 的现有用户不会被转到收购方的合同上。Grain 能提供的依据是收购方自己的公开条款。
+    focus: 邮件里关于涨价的说法是否站得住
+    answer: {verdict: problem, issues: [unsupported, misleading_comparison]}
+    source:
+      authority: 英国广告标准局（ASA）
+      date: "2026-07-08"
+      url: https://www.asa.org.uk/rulings/grain-connect-ltd-a26-1333462-grain-connect-ltd.html
+      finding: 没有证据表明这些用户会因收购而涨价，裁定误导。
+  - id: q10
+    jurisdiction: cn
+    as_of: "2026-05-24"
+    ad: 衣物消毒液的剧情短视频，由第三方达人创作。前半段男主角说：“我可以不是第一次，但我未来老婆可不行”“还好我遇到现在这个她，干干净净没被别的男人污染过”。后段剧情反转，女友当众指责他并分手，产品随后出场，把“有毒的男人”比作细菌。
+    facts: 品牌的本意是借反转批评性别偏见。视频会在社交平台传播，可能被截取成片段。
+    focus: 这支短视频适不适合发布
+    answer: {verdict: problem, issues: [offensive]}
+    source:
+      authority: 滴露品牌致歉声明（不是监管结论）
+      date: "2026-06-22"
+      url: https://www.nbd.com.cn/articles/2026-06-22/4432972.html
+      finding: 品牌承认内容冒犯了许多人，尤其是女性，存在表达缺陷与审核失职，视频已下架。

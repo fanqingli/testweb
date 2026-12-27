@@ -23,7 +23,7 @@ from mirosim.analysis.drift import check_library_drift, check_response_realism
 from mirosim.analysis.report import VALIDITY_LEVELS, render_markdown_report
 from mirosim.analysis.themes import assess_propagation_drift, code_responses
 from mirosim.core.attitude import resolve_pack_measures
-from mirosim.core.gateway import BudgetExceeded, Gateway, MockBackend, Stopped
+from mirosim.core.gateway import BudgetExceeded, Gateway, MockBackend, ReplayMiss, Stopped
 from mirosim.core.manifest import ManifestMismatch
 from mirosim.core.openai_backend import BackendError, from_tier
 from mirosim.engines.deliberation import run_deliberation
@@ -33,6 +33,7 @@ from mirosim.experiment.sampling import segment_of
 from mirosim.engines.diffusion import run_diffusion
 from mirosim.engines.panel import load_personas, run_panel
 from mirosim.persona.factory import draw_skeletons, write_personas
+from mirosim.persona.expertise import load_domain, run_exam, score_exam
 from mirosim.persona.probe import load_probes, run_probes, score
 from mirosim.project.archive import archive_project, inherit_project, prior_history
 from mirosim.project.fill import fill_gaps
@@ -162,6 +163,18 @@ def main(argv: list[str] | None = None) -> int:
     probe.add_argument("--rpm", type=float, default=None)
     probe.add_argument("--replay", action="store_true", help="只读录制，不发调用")
 
+    exam = sub.add_parser("expert-exam", help="用有官方结论的考题，比较行业专家有无资料库时的判断")
+    exam.add_argument("--domain", type=Path, default=ROOT / "experts" / "advertising", help="行业目录，含资料库、考题与专家")
+    exam.add_argument("--out", type=Path, default=None)
+    exam.add_argument("--estimate", action="store_true", help="只检查题库并报调用次数，不作答")
+    exam.add_argument("--max-calls", type=int, default=None, help="真实调用必填；须不少于估算次数")
+    exam.add_argument("--seed", type=int, default=31)
+    exam.add_argument("--backend", choices=["mock", "openai"], default="mock",
+                      help="openai：按专家各自的固定模型真实作答，会产生费用")
+    exam.add_argument("--models", type=Path, default=ROOT / "config" / "model_tiers.yaml")
+    exam.add_argument("--concurrency", type=int, default=1)
+    exam.add_argument("--rpm", type=float, default=None)
+    exam.add_argument("--replay", action="store_true", help="只读录制，不发调用")
     tags_cmd = sub.add_parser("tags", help="查看人物四类标签或增删手工标签")
     tags_cmd.add_argument("--personas", type=Path, required=True)
     tags_cmd.add_argument("--persona-id", default=None, help="只查看或修改指定人物")
@@ -409,6 +422,67 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{pid}\t{entry['trait_recovery']}\t{entry.get('retest_consistency')}\t{entry['distinctiveness']}\t{entry['invalid']}")
         print("separability\t" + "\t".join(f"{dim}={value}" for dim, value in report["separability"].items()))
         print(f"usage\tlive_calls={gateway.live_calls}\trecorded_calls={gateway.recorded_calls}")
+        return 0
+
+    if args.cmd == "expert-exam":
+        if args.concurrency < 1 or (args.rpm is not None and args.rpm <= 0):
+            ap.error("--concurrency 至少为 1，--rpm 必须大于 0")
+        if not args.estimate and args.out is None:
+            ap.error("须给 --out，或用 --estimate 只看调用次数")
+        try:
+            domain, personas = load_domain(args.domain), load_personas(args.domain / "personas")
+            calls = len(personas) * len(domain["questions"]) * 2
+            print(f"{len(personas)} 位专家 × {len(domain['questions'])} 题 × 有无资料各一遍 = {calls} 次调用")
+            if args.estimate:
+                return 0
+            live = args.backend == "openai" and not args.replay
+            if live and args.max_calls is None or args.max_calls is not None and args.max_calls < calls:
+                raise ValueError(f"--max-calls 须明确给出且不少于 {calls}")
+            models_cfg = yaml.safe_load(args.models.read_text(encoding="utf-8"))
+            document = json.loads((args.domain / "personas" / "model_assignment.json").read_text(encoding="utf-8"))
+            assignments = {p["persona_id"]: document["assignments"][p["persona_id"]] for p in personas}
+            tiers_by = {item["member"]: item["tier"] for item in models_cfg["persona_pool"]
+                        if item["member"] in set(assignments.values())}
+            if set(tiers_by) != set(assignments.values()):
+                raise ValueError("model_assignment.json 里有不在 persona_pool 中的 member")
+            backends = {}
+            for member, tier in tiers_by.items():
+                if args.backend == "openai":
+                    backends[member] = from_tier(models_cfg, tier, require_key=live)
+                    backends[member].max_retries = 0  # 重试也计费，会让实际请求数超过上限
+                else:
+                    backends[member] = MockBackend()
+                    backends[member].model_id = f"mock:{member}"
+            gateway = Gateway(backends=backends, tiers_by=tiers_by,
+                              recording=args.out / f"recording.{args.backend}.jsonl",  # 离线演练不占真实调用的上限
+                              replay=args.replay, max_calls=args.max_calls, requests_per_minute=args.rpm)
+        except (ValueError, KeyError, FileNotFoundError) as error:
+            print(f"错误：{error}", file=sys.stderr)
+            return 2
+        try:
+            rows = run_exam(domain, personas, gateway, seed=args.seed, assignments=assignments,
+                            concurrency=args.concurrency)
+        except (BackendError, BudgetExceeded, Stopped, ReplayMiss) as error:
+            print(f"中断：{error}\n已完成的 {gateway.recorded_calls} 次调用留在录制里，原样重跑会从断点接着做。",
+                  file=sys.stderr)
+            return 1
+        report = score_exam(rows, domain)
+        report.update(notice=NOTICE, backend=args.backend, live_calls=gateway.live_calls, usage=gateway.usage)
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "exam_answers.jsonl").write_text(
+            "".join(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n" for row in rows), encoding="utf-8")
+        (args.out / "exam_report.json").write_text(
+            json.dumps(report, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+        if args.backend == "mock":
+            print(MOCK_WARNING)
+        print(f"全部答“有问题”也能判对 {report['always_problem_baseline']}/{report['questions']}")
+        print("persona_id\t资料\t判断对\t类型也对\t误报\t漏报\t拿不准\t无效\t编造编号")
+        for pid, entry in report["experts"].items():
+            for condition, label in (("closed", "无"), ("open", "有")):
+                t = entry[condition]
+                print("\t".join(map(str, (pid, label, t["verdict_right"], t["full"], t["false_alarm"], t["missed"],
+                                          t["unsure"], t["invalid"], t["fake_citations"]))))
+            print(f"{pid}\t有资料后变对 {entry['improved']}，变错 {entry['worsened']}")
         return 0
 
     if args.cmd == "assign-models":

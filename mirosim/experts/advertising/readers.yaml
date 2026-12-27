@@ -1,0 +1,16 @@
+# 每位专家平时读哪些主题。没列出的主题，考试时也不会给他。
+version: 1
+topics:
+  truth: 真实与误导
+  evidence: 证据与引证
+  terms: 价格与限制条件
+  comparison: 比较与绝对化用语
+  offence: 冒犯与社会风尚
+  disclosure: 广告标识
+  spread: 争议传播
+  procedure: 审查流程与处罚
+  effectiveness: 广告效果
+readers:
+  p_adstrategy: [effectiveness, comparison, truth]
+  p_adcompliance: [truth, evidence, terms, comparison, disclosure, procedure]
+  p_adsentiment: [offence, spread, disclosure, terms]

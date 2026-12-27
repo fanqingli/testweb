@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "assignments": {
+    "p_adcompliance": "ds_flash",
+    "p_adsentiment": "minimax",
+    "p_adstrategy": "kimi"
+  }
+}
