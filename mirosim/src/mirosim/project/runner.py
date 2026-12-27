@@ -247,7 +247,7 @@ def load_project_participants(
                 roles_by_pid[pid] = str(m["role"])
         if with_experts:
             selected_ids += [pid for pid in expert_people if pid not in selected_ids]
-    roles_by_pid.update({pid: experts.ROLE for pid in selected_ids if pid in expert_people})
+    roles_by_pid.update({pid: experts.ROLE for pid in expert_people})  # 中途加入的专家也不表决
 
     missing = [pid for pid in selected_ids if pid not in library_by_pid]
     if missing:
@@ -266,7 +266,7 @@ def load_project_participants(
             raise ValueError("模型分配文件为空或格式无效")
         if isinstance(raw, dict):
             model_assignments = {str(k): str(v) for k, v in raw.items()}
-    model_assignments.update({pid: m for pid, m in expert_models.items() if pid in selected_ids})
+    model_assignments.update(expert_models)
 
     return participants, roles_by_pid, model_assignments, library_by_pid
 
@@ -494,8 +494,8 @@ def execute_project_session(
     )
     names = {pid: (p.get("identity") or {}).get("name") or pid for pid, p in library_by_pid.items()}
     if reps:
-        roles_by_pid = {m["persona_id"]: m["role"] for m in (ws.load_roster() or {}).get("members", [])
-                        if m.get("role") and m["persona_id"] in participant_ids}
+        roles_by_pid |= {m["persona_id"]: m["role"] for m in (ws.load_roster() or {}).get("members", [])
+                         if m.get("role") and m["persona_id"] in participant_ids}
         library_by_pid = {pid: library_by_pid[pid] for pid in participant_ids}
 
     # 点名参会的场次只处理离场，不把临时加入项目的人拉进来；同场讨论沿用逐轮加人。

@@ -86,3 +86,9 @@ def test_materials_follow_the_region_and_reading_scope(ws):
     assert experts.materials_for(ws, "p_someone", text, []) is None
 
 
+
+
+def test_expert_added_midway_keeps_role_and_model(ws):
+    people, roles, models, library = load_project_participants(ws, participant_ids=["p_7c20de"])
+    assert [p["persona_id"] for p in people] == ["p_7c20de"] and "p_adcompliance" in library
+    assert roles["p_adcompliance"] == "expert" and models["p_adcompliance"] == "ds_flash"
