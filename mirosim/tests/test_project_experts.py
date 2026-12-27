@@ -92,3 +92,9 @@ def test_expert_added_midway_keeps_role_and_model(ws):
     people, roles, models, library = load_project_participants(ws, participant_ids=["p_7c20de"])
     assert [p["persona_id"] for p in people] == ["p_7c20de"] and "p_adcompliance" in library
     assert roles["p_adcompliance"] == "expert" and models["p_adcompliance"] == "ds_flash"
+
+
+def test_expert_cannot_chair(ws):
+    with pytest.raises(ValueError, match="不能担任主持"):
+        execute_project_session(ws, moderator_mode="stakeholder_chair", chair_persona_id="p_adcompliance")
+    execute_project_session(ws, moderator_mode="stakeholder_chair", rounds=1)

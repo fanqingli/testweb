@@ -507,6 +507,9 @@ def execute_project_session(
     )
     if not participants:
         raise ValueError("参会人数至少为 1（名单为空或已全部离场）")
+    chair = chair_persona_id or participants[0]["persona_id"]
+    if moderator_mode == "stakeholder_chair" and roles_by_pid.get(chair) == experts.ROLE and chair in experts.load_experts(ws)[0]:
+        raise ValueError("行业专家不参与表决，不能担任主持；请用 --chair-id 另选一位参会人")
     if answerer_id:
         if stage_type != "discussion":
             raise ValueError("方案方答疑只用于同场讨论")
