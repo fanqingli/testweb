@@ -48,6 +48,13 @@ def test_prompt_shows_only_the_ad(ws: ProjectWorkspace) -> None:
             assert hint not in prompt
 
 
+def test_past_reviews_are_not_recalled(ws: ProjectWorkspace) -> None:
+    _run(ws, sid="e0")
+    execute_project_session(ws, session_id="p1", stage_type="panel", personas_dir=PERSONAS, backend="mock")
+    _run(ws)
+    assert _prompts(ws) == _prompts(ws, "e0")
+
+
 def test_results_stay_out_of_attitudes(ws: ProjectWorkspace) -> None:
     summary = _run(ws)["summary"]
     assert summary["valid_responses"] == sum(summary["reaction_distribution"].values()) == 3

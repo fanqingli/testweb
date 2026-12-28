@@ -9,9 +9,7 @@ import yaml
 from mirosim import NOTICE, ROOT
 from mirosim.core.gateway import Gateway
 from mirosim.persona.render import load_template, system_prompt
-from mirosim.project.archive import prior_context
 from mirosim.project.bridge_sessions import _present, _public_news
-from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.provenance import origin
 from mirosim.project.session_engine import _parse_reply, _resolve_member
 from mirosim.project.workspace import ProjectWorkspace
@@ -50,7 +48,10 @@ def run_encounter_session(
     model_assignments: dict[str, str] | None = None,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """每人各自刷到当前方案一次，互不可见。没有态度，不计入三层结果。"""
+    """每人各自刷到当前方案一次，互不可见。没有态度，不计入三层结果。
+
+    不附往事：那些记录会提到方案评审和模拟项目，看了就不是偶然刷到。
+    """
     ws.branch_meta(branch_id)
     participants = _present(ws, branch_id, session_id, participants)
     proposal = ws.latest_proposal(branch_id)
@@ -65,7 +66,6 @@ def run_encounter_session(
             if e["session_id"] == session_id and e["event_type"] in (EVENT, "invalid_turn")}
     if any(e["proposal_version"] != proposal["version"] for e in done.values()):
         raise ValueError(f"场次 {session_id} 已有其他方案版本的记录，请使用新的 --session-id。")
-    recall = session_recall(ws, branch_id, session_id)
 
     for p in participants:
         pid = str(p["persona_id"])
@@ -73,13 +73,12 @@ def run_encounter_session(
             continue
         role = (roles_by_pid or {}).get(pid, "stakeholder")
         member = _resolve_member(pid, gateway, model_assignments)
-        res, recalled_ids = call_participant(
-            gateway, recall.get(pid, []),
+        res = gateway.call(
             system=system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date),
             user=template.render(
                 as_of_date=as_of_date, content=proposal["content"], reactions=list(REACTIONS),
                 known="\n".join(filter(None, (news, ws.material_for(role)))),
-            ) + prior_context(ws, pid),
+            ),
             purpose="session_encounter",
             run_id=f"{ws.project_id}:{branch_id}:{session_id}:{pid}",
             ordinal=0,
@@ -100,7 +99,6 @@ def run_encounter_session(
             private_payload={
                 "moment": parsed["moment"], "private_note": parsed["first_thought"],
                 "reaction": parsed["reaction"], "understanding": parsed["understanding"],
-                "recalled_event_ids": recalled_ids,
             },
         )
 
