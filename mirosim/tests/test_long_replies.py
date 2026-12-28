@@ -46,7 +46,9 @@ def test_cut_off_is_recorded_and_replayed(tmp_path):
     ('{"a": "x", "speech": "没说', {"a": "x"}),
     ('{"speech": "他说"不行", 然后走了", "b": "没', {"speech": '他说"不行", 然后走了'}),
     ('{"speech": "说完了", "b', {"speech": "说完了"}),
-    ('{"speech": "说完了"', {"speech": "说完了"}),
+    ('{"speech": "说完了。"', {"speech": "说完了。"}),
+    ('{"speech": "说完了", "public_attitude": "oppose"', {"speech": "说完了", "public_attitude": "oppose"}),
+    ('{"a": "x", "speech": "他当时说"', {"a": "x"}),
     ('{"speech": "说完了", "emotion_tension": 0', {"speech": "说完了"}),
     ("没有内容", {}),
 ])
@@ -119,6 +121,7 @@ def test_moderator_picks_sentences_and_session_replays(ws, monkeypatch):  # noqa
 
 @pytest.mark.parametrize("speech,parts", [
     ("I object. The price is 39.5 yuan. Fix it.", ["I object.", "The price is 39.5 yuan.", "Fix it."]),
+    ("限速说明.pdf 没写清.我反对.", ["限速说明.pdf 没写清.", "我反对."]),
     ("我反对.价格没写全.", ["我反对.", "价格没写全."]),
     ("1. 限速没写清。2. 我说...不行！", ["1. 限速没写清。", "2. 我说...不行！"]),
 ])

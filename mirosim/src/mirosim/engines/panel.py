@@ -201,6 +201,10 @@ def _parse_reply(raw: str) -> dict | None:
     return None
 
 
+# 正好断在引号后时，分不清是收尾引号还是正文里的引号：句末有标点或是选项代号才算写完
+_LOOKS_DONE = re.compile(r"[。！？!?.…”’」』）)]\s*$|^[A-Za-z_]+$")
+
+
 def _finished_fields(raw: str) -> dict:
     """回答写到输出上限被切断时，取出已经写完的字段；没写完的那个丢弃，不猜。"""
     decoder, done = json.JSONDecoder(), {}
@@ -211,7 +215,7 @@ def _finished_fields(raw: str) -> dict:
         except json.JSONDecodeError:
             break
         after = re.compile(r'\s*,(?=\s*(?:"[A-Za-z_]*(?:"\s*(?::|$)|$)|$))').match(raw, end)
-        if not after and not raw[end:].strip() and isinstance(value, str):  # 正好断在收尾引号后；数字可能没写全，不取
+        if not after and not raw[end:].strip() and isinstance(value, str) and _LOOKS_DONE.search(value):
             done[m[1]] = value
         if not after:  # 后面不是下一个字段，多半停在没转义的引号上
             break
