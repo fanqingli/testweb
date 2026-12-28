@@ -13,7 +13,7 @@ from mirosim.core.attitude import AttitudeSpec
 from mirosim.core.gateway import Gateway, ReplayMiss
 from mirosim.core.rng import u01
 from mirosim.engines.deliberation import DEFAULT_MODERATOR_PROMPTS
-from mirosim.engines.panel import _parse_reply
+from mirosim.engines.panel import _parse_reply, parse_cut_reply
 from mirosim.persona.behavior import hard_params
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
@@ -160,8 +160,10 @@ def _validate_participant_payload(
     max_chars: int | None = None,
     independent_layers: bool = False,
     answers_for_proposal: bool = False,
+    finished: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any] | None, str | None]:
-    obj = _parse_reply(raw_text)
+    """finished 为被切断的回答里已写完的字段；没写到公开表态时留空，不用内心态度代替。"""
+    obj = finished if finished is not None else _parse_reply(raw_text)
     if obj is None:
         return None, "输出不是合法 JSON 对象"
 
@@ -193,7 +195,7 @@ def _validate_participant_payload(
 
     pub_raw = obj.get("public_attitude", obj.get("public_stance", None if independent_layers else priv_val))
     pub_val, err = spec.validate(pub_raw)
-    if answers_for_proposal:
+    if answers_for_proposal or finished is not None and not {"public_attitude", "public_stance"} & finished.keys():
         pub_val = None
     elif err and not independent_layers:
         return None, f"public_attitude 校验失败：{err}"
@@ -522,6 +524,8 @@ def run_discussion_round(
             loop="；".join("与".join(name_by_pid.get(pid, pid) for pid in pair) for pair in state["loop"]),
             answerer=name_by_pid.get(answerer_id),
             questions=facilitation.open_questions(visible, name_by_pid, answerer_id) if answerer_id else [],
+            long_dissent=any(facilitation.is_long(e["public_payload"]["speech"]) for e in dissent.values()),
+            numbered=[f"{name_by_pid[pid]}（针对方案 {e['proposal_version']}）：{facilitation.numbered(e['public_payload']['speech'])}" for pid, e in dissent.items()],
             dissent=[f"{name_by_pid[pid]}（针对方案 {e['proposal_version']}）：{e['public_payload']['speech']}" for pid, e in dissent.items()],
         )
         m_gw = moderator_gateway or gateway
@@ -536,7 +540,7 @@ def run_discussion_round(
             member=m_member,
         )
         # 回放旧录制时依次退回早先的提示词；0 为没有控场信息、单人点名的最早版本。
-        for facilitated, system in ((3, charter), (2, charter), (2, _OLD_MODERATOR_SYSTEM), (1, _OLD_MODERATOR_SYSTEM), (0, _OLD_MODERATOR_SYSTEM)):
+        for facilitated, system in ((4, charter), (3, charter), (2, charter), (2, _OLD_MODERATOR_SYSTEM), (1, _OLD_MODERATOR_SYSTEM), (0, _OLD_MODERATOR_SYSTEM)):
             try:
                 res = m_gw.call(system=system, user=mod_tpl.render(**mod_vars, facilitate=facilitated), **call)
                 break
@@ -563,6 +567,8 @@ def run_discussion_round(
             mod_payload["prompt"] = facilitation.announce(
                 mod_payload["prompt"], called, asked, resting, name_by_pid, call_on_ids, invite_dissent=facilitated >= 2,
                 dissent=dissent,
+                points=(_parse_reply(res.text) or {}).get("dissent_points") if facilitated >= 4 else None,
+                full_quote=facilitated < 4,
             )
             mod_payload |= {"call_on": called, "resting": resting, **({"dissent": list(dissent)} if dissent else {})}
         else:
@@ -721,6 +727,11 @@ def run_discussion_round(
             except ReplayMiss:
                 if not gateway.replay or (own_pace, hint, own) == variants[-1]:
                     raise
+        reply, finished = _parse_reply(res.text), None
+        if reply is None and res.cut_off and spoke:
+            fields = parse_cut_reply(res.text)
+            if isinstance(fields.get("speech"), str) and fields["speech"].strip():
+                reply = finished = fields
         parsed, err = _validate_participant_payload(
             res.text,
             spec=spec,
@@ -729,6 +740,7 @@ def run_discussion_round(
             max_chars=None if own_pace else max_chars,
             independent_layers=speaker_order is not None,
             answers_for_proposal=pid == answerer_id,
+            finished=finished,
         )
         if parsed is None:
             ev = workspace.append_event(
@@ -748,10 +760,10 @@ def run_discussion_round(
             )
             round_events.append(ev)
             continue
-        will = participation.answer(workspace, _parse_reply(res.text)) if speaker_order is None else {}
+        will = participation.answer(workspace, reply) if speaker_order is None else {}
 
         if spoke:
-            cited, material_log = experts.answer(materials, _parse_reply(res.text), parsed["speech"],
+            cited, material_log = experts.answer(materials, reply, parsed["speech"],
                                                  by_title=own_pace)
             ev = workspace.append_event(
                 branch_id=branch_id,
@@ -775,6 +787,7 @@ def run_discussion_round(
                     "condition": parsed["condition"],
                     "proposed_amendment": parsed["proposed_amendment"],
                     **({"answers_for_proposal": True} if pid == answerer_id else {}),
+                    **({"reply_cut_off": True} if finished is not None else {}),
                     **cited,
                 },
                 private_payload={

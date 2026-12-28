@@ -10,6 +10,8 @@ from mirosim.core.rng import u01
 MAX_CALLED = 3
 MIN_QUIET = 2  # 每轮至少请两位尚未发言的人
 LOOP = 3       # 最近两轮内，同两人互相反驳或施压达到此次数，视为循环
+QUOTE_CHARS = 150  # 反对意见超过这个长度就只摘原句
+MAX_QUOTED = 3
 _CONFRONT = {"challenge", "pressure"}
 
 
@@ -93,8 +95,37 @@ def open_questions(events: list[dict[str, Any]], names: dict[str, str], answerer
     return found
 
 
+def _sentences(speech: str) -> list[str]:
+    return [s.strip() for s in re.findall(r"[^。！？!?\n]+[。！？!?]*[”’」』\"']*", speech) if s.strip()]
+
+
+def is_long(speech: str) -> bool:
+    return len(speech) > QUOTE_CHARS and len(_sentences(speech)) > 1
+
+
+def numbered(speech: str) -> str:
+    """长发言逐句编号，供主持人只报句号、不改写。"""
+    return "".join(f"[{i}]{s}" for i, s in enumerate(_sentences(speech), 1)) if is_long(speech) else speech
+
+
+def excerpt(speech: str, picks: Any) -> str:
+    """按主持人报的句号摘原句；没报或报错时取首尾两句。"""
+    parts = _sentences(speech)
+    chosen: list[int] = []
+    for n in picks if isinstance(picks, list) else []:
+        if type(n) is int and 1 <= n <= len(parts) and n not in chosen and len(chosen) < MAX_QUOTED and (
+                not chosen or sum(len(parts[i - 1]) for i in [*chosen, n]) <= QUOTE_CHARS):
+            chosen.append(n)
+    chosen = sorted(chosen or {1, len(parts)})
+    text = parts[chosen[0] - 1]
+    for prev, n in zip(chosen, chosen[1:]):
+        text += ("" if n == prev + 1 else "……") + parts[n - 1]
+    return text
+
+
 def announce(prompt: str, called: list[str], asked: list[str], resting: list[str], names: dict[str, str],
-             keep: set[str] = frozenset(), *, invite_dissent: bool = True, dissent: dict[str, dict[str, Any]] | None = None) -> str:
+             keep: set[str] = frozenset(), *, invite_dissent: bool = True, dissent: dict[str, dict[str, Any]] | None = None,
+             points: Any = None, full_quote: bool = False) -> str:
     """把程序补点、暂停的人和当众反对的原话写进主持词，所有人看到的就是实际安排。"""
     dissent = dissent or {}
     extra = [names[pid] for pid in called if pid not in asked and names[pid] not in asked and pid not in dissent]
@@ -107,7 +138,11 @@ def announce(prompt: str, called: list[str], asked: list[str], resting: list[str
         prompt += f"\n{'、'.join(names[pid] for pid in resting)}的分歧已经记录，本轮先听其他人说，下一轮可以再补充。"
     if invite_dissent and "不同意" not in prompt:
         prompt += "\n有不同意的，也请直说理由。"
+    points = points if isinstance(points, dict) else {}
     for pid in dissent:
-        prompt += (f"\n{names[pid]}当众对方案 {dissent[pid]['proposal_version']} 表示反对，原话是：「{dissent[pid]['public_payload']['speech']}」"
+        speech = dissent[pid]["public_payload"]["speech"]
+        cut = is_long(speech) and not full_quote
+        quote = excerpt(speech, points.get(names[pid], points.get(pid))) if cut else speech
+        prompt += (f"\n{names[pid]}当众对方案 {dissent[pid]['proposal_version']} 表示反对，原话{'节选' if cut else ''}是：「{quote}」"
                    f"\n请{names[pid]}说说，什么情况下会改变看法；仍然反对也可以直说。")
     return prompt

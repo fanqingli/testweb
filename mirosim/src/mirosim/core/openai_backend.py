@@ -77,6 +77,11 @@ class OpenAICompatBackend:
         self._local.usage = value
 
     @property
+    def last_cut_off(self) -> bool:
+        """本线程最近一次调用是否写到输出上限被切断。"""
+        return getattr(self._local, "cut_off", False)
+
+    @property
     def key_params(self) -> dict:
         """进 call_key 的内容：凡是会改变请求的配置都在里面，改了其中任何一项都不沿用旧答案。"""
         params = {**self.params, "url": self.url, "json_mode": self.supports_json_mode, "seed_sent": self.supports_seed}
@@ -93,7 +98,7 @@ class OpenAICompatBackend:
             body["seed"] = seed
         headers = {"Content-Type": "application/json", "Authorization": f"Bearer {self._api_key}"}
         data = json.dumps(body, ensure_ascii=False).encode("utf-8")
-        self.last_usage = None
+        self.last_usage, self._local.cut_off = None, False
         for attempt in range(self.max_retries + 1):
             status, response_headers, text = self._transport(self.url, headers, data, self.timeout)
             if status == 200:
@@ -114,6 +119,7 @@ class OpenAICompatBackend:
         except (ValueError, LookupError, TypeError, AttributeError) as e:
             raise BackendError(f"{self.model_id} 的响应不是 chat/completions 格式：{text[:300]}") from e
         self.last_usage = {"input_tokens": usage.get("prompt_tokens"), "output_tokens": usage.get("completion_tokens")}
+        self._local.cut_off = finish_reason == "length"
         if not (content or "").strip() and finish_reason == "length" and not self.truncated_as_empty:
             raise BackendError(f"{self.model_id} 的输出在 max_tokens={self.params.get('max_tokens')} 处被截断，没有正文。"
                                "推理模型的思考也计入 max_tokens：调大 params.max_output_tokens，"
