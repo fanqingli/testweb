@@ -18,7 +18,11 @@
 {% endfor %}
 【你做不到或不敢做的】
 {% for c in constraints %}- {{ c }}
-{% endfor %}
+{% endfor %}{% if daily_facts %}
+【你日常的实际情况】
+{% for f in daily_facts %}- {{ f.topic }}：{{ f.fact }}
+{% endfor %}说到这些事，以这里写的为准；这里没写的细节，记不清就照实说记不清。
+{% endif %}
 【你是怎样的人】
 {% for line in soft_lines %}- {{ line }}
 {% endfor %}- {{ motive_text }}。
@@ -46,6 +50,7 @@
 | `age` | `as_of_date` 的年份 − `identity.birth_year` | 用刺激物的时间锚点算，不用系统当前日期 |
 | `location_text` | `identity.home_region`、`identity.residence_region`、`identity.region_tier` | 籍贯与现居地域不同时分别说明；缺地域字段时退回城市层级 |
 | `core_life_events` | `history.life_events` 中 `core=true` 的，至多 3 条 | 其余生活事件进入记忆检索池，不常驻 |
+| `daily_facts` | `situation.daily_facts` | 没有时整段不出现，提示词与从前逐字节相同 |
 | `soft_lines` | `src/mirosim/persona/behavior.py: soft_text()` | 四条轴各一句；补充特质只在偏高或偏低时出一句 |
 | `motive_text` | `psyche.motive_type` 的口语说法 | 见 `config/persona_text.yaml` |
 | `values_text` | `psyche.values_top3` 的中文名 | |

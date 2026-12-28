@@ -120,6 +120,17 @@
       "properties": {
         "stakes": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "利益关切"},
         "constraints": {"type": "array", "items": {"type": "string"}, "description": "现实约束：钱、时间、身份、健康"},
+        "daily_facts": {
+          "type": "array", "minItems": 1,
+          "description": "日常生活里固定不变的事实（现用套餐、常买的牌子等），每次必注入提示词，免得每场现编",
+          "items": {
+            "type": "object", "required": ["topic", "fact"], "additionalProperties": false,
+            "properties": {
+              "topic": {"type": "string", "minLength": 1, "description": "主题，同一人物内不重复，如「手机套餐」"},
+              "fact": {"type": "string", "minLength": 1}
+            }
+          }
+        },
         "media_diet": {
           "type": "array", "minItems": 1,
           "items": {

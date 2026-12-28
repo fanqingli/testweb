@@ -32,6 +32,7 @@ from mirosim.experiment.model_pool import assign_models, paused_personas
 from mirosim.experiment.sampling import segment_of
 from mirosim.engines.diffusion import run_diffusion
 from mirosim.engines.panel import load_personas, run_panel
+from mirosim.persona.daily_facts import plan_daily_facts, write_daily_facts
 from mirosim.persona.factory import draw_skeletons, write_personas
 from mirosim.persona.expertise import EXAM, exam_jobs, load_domain, run_exam, score_exam
 from mirosim.persona.probe import load_probes, run_probes, score
@@ -183,6 +184,11 @@ def main(argv: list[str] | None = None) -> int:
     tags_cmd.add_argument("--remove", action="append", default=[], help="移除手工标签（可重复传入）")
     tags_cmd.add_argument("--history", type=Path, action="append", default=[], help="可选：过往 transcript.jsonl/events.jsonl 路径")
     tags_cmd.add_argument("--out", type=Path, default=None)
+
+    facts_cmd = sub.add_parser("daily-facts", help="核对日常事实草稿；加 --write 才写入人物库（先整库留底）")
+    facts_cmd.add_argument("--personas", type=Path, required=True)
+    facts_cmd.add_argument("--facts", type=Path, required=True, help="草稿 YAML，见 README")
+    facts_cmd.add_argument("--write", action="store_true", help="写入人物库")
 
     invite_cmd = sub.add_parser("invite", help="按点名/标签条件/推荐补位/人群框架生成邀请名单与体检报告")
     invite_cmd.add_argument("--models", type=Path, default=ROOT / "config/model_tiers.yaml")
@@ -584,6 +590,20 @@ def main(argv: list[str] | None = None) -> int:
             args.out.write_text(text + "\n", encoding="utf-8")
         else:
             print(text)
+        return 0
+
+    if args.cmd == "daily-facts":
+        try:
+            cards = plan_daily_facts(args.personas, args.facts)
+        except (OSError, ValueError, yaml.YAMLError) as e:
+            print(f"错误：{e}", file=sys.stderr)
+            return 2
+        for card in cards:
+            print(f"{card['identity']['name']} v{card['provenance']['parent_version']} → v{card['version']}")
+        if not args.write or not cards:
+            print(f"共 {len(cards)} 人有改动，未写入。")
+            return 0
+        print(f"已写入 {len(cards)} 人；写入前的人物库留底在 {write_daily_facts(args.personas, cards)}")
         return 0
 
     if args.cmd == "invite":
