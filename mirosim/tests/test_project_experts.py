@@ -109,6 +109,11 @@ def test_private_remarks_are_not_counted_as_public(ws):
     assert rows and all(r[3].strip() == "0" and r[5].strip() == "0" for r in rows)
 
 
-def test_absent_experts_do_not_force_pool_mode(ws, tmp_path):
+def test_experts_do_not_force_pool_mode(ws, tmp_path):
     result = run_stability(ws, variant="广告写明达量限速", out=tmp_path / "out", dry_run=True)
     assert set(result["members"].values()) == {"single"}
+    ws.append_event(branch_id="main", session_id="s", stage_type="discussion", round_num=1, proposal_version="v0",
+                    actor_id="moderator", actor_role="moderator", source="user", event_type="intervention",
+                    visibility="public", public_payload={"kind": "add_participant", "persona_id": "p_adcompliance"})
+    result = run_stability(ws, variant="广告写明达量限速", out=tmp_path / "out", dry_run=True)
+    assert result["members"]["p_adcompliance"] == "single"
