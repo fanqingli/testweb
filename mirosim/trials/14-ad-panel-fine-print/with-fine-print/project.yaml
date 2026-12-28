@@ -1,0 +1,39 @@
+notice: SIMULATION_NOTICE_v1
+project_id: ad_panel_with
+title: “畅享卡”不限流量套餐宣传方案讨论会
+background: 虚构运营商“启明通信”准备在外卖骑手、小店店主和年轻上班族中推广新套餐，投放前请广告行业专家和潜在用户一起讨论宣传方案。
+as_of_date: '2026-12-20'
+roles:
+  stakeholder:
+    can_speak: true
+    can_vote: true
+    can_decide: false
+  decision_maker:
+    can_speak: true
+    can_vote: true
+    can_decide: true
+  expert:
+    can_speak: true
+    can_vote: false
+    can_decide: false
+  observer:
+    can_speak: false
+    can_vote: false
+    can_decide: false
+visibility_default: public
+resolution: collect_only
+attitude_spec: null
+action_options:
+- adopt
+- watch
+- voice
+- workaround
+- exit
+participation: true
+personas_dir: lib
+experts:
+  dir: experts/advertising
+  jurisdiction: cn
+role_materials:
+  expert: 产品实情：月费 39 元；每月用满 100GB 后，网速降到 1Mbps，当月不断网也不另收费；39 元是前 6 个月的价格，之后每月 59 元；合约期
+    12 个月，提前退订需补交已享受的优惠。
