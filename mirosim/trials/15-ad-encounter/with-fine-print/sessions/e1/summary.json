@@ -1,0 +1,31 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "session_id": "e1",
+  "stage_type": "encounter",
+  "branch_id": "main",
+  "proposal_version": "v0",
+  "participant_count": 15,
+  "valid_responses": 11,
+  "errors": [
+    {
+      "persona_id": "p_e4928778",
+      "error": "不是合法 JSON 对象"
+    },
+    {
+      "persona_id": "p_b1bb3ded",
+      "error": "不是合法 JSON 对象"
+    },
+    {
+      "persona_id": "p_e58b02",
+      "error": "不是合法 JSON 对象"
+    },
+    {
+      "persona_id": "p_1086cab8",
+      "error": "不是合法 JSON 对象"
+    }
+  ],
+  "reaction_distribution": {
+    "look_closer": 3,
+    "scroll_past": 8
+  }
+}
