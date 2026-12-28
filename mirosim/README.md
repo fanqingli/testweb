@@ -60,6 +60,26 @@ python -m mirosim.cli project run-session --dir runs/brand --stage-type encounte
 - 没有态度，不计入三层结果，也不带入后续场次的回忆和结项履历。报告按场次列出反应人数和每人的理解，是否误会要对照实情人工判断。
 - 人物不会想起之前的场次和结项履历，因为那些记录会提到方案评审和模拟项目。已发布的公开消息仍会看到。
 
+## 让人物记住日常事实
+
+人物卡没写现用套餐、常买的牌子时，模型会每场现编，同一个人前后说法不一。把这些事实写进人物卡，以后每场都会带上：
+
+```yaml
+personas:
+  p_xxxxxx:
+    name: 某某          # 须与人物库一致，防止写错人
+    facts:
+      手机套餐: "每月 59 元，30GB 流量，够用。要换得先问家里人。"
+```
+
+```bash
+python -m mirosim.cli daily-facts --personas runs/lib --facts facts.yaml          # 只核对，不写入
+python -m mirosim.cli daily-facts --personas runs/lib --facts facts.yaml --write  # 确认后写入
+```
+
+- 写入时人物卡版本加一；同主题的旧事实被替换，其他主题保留。没写日常事实的人物，提示词不变。
+- 写入前的整个人物库留底在 `runs/lib/versions/<日期>-<序号>/`。写入后提示词会变，回放写入前的录制须用 `--personas` 指向留底。
+
 ## 换发言顺序，结论还成立吗？
 
 沿用上面的品牌项目。A 取 `--branch`（默认 main）当前方案；B 传入完整正文，建议只改一个条件，如退货条款。先加 `--dry-run` 查看配对名单、顺序和调用量：

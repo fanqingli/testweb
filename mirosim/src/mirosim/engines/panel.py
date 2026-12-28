@@ -192,8 +192,34 @@ def _escape_inner_quotes(raw: str) -> str:
     return _TEXT_FIELD.sub(fix, raw)
 
 
+_OPEN_LINE = re.compile(r'^(\s*"[A-Za-z_]+"\s*:\s*")(.*?)(,?)\s*$')
+_NEXT_FIELD = re.compile(r'^\s*"[A-Za-z_]+"\s*:')
+
+
+def _close_quotes(raw: str) -> str:
+    """补上漏写或写成别的符号的收尾引号。每个字段独占一行，且后面确有下一个字段或收尾的 }，才算写完；否则不动。"""
+    lines = raw.rstrip().removesuffix("```").rstrip().split("\n")
+    if lines[-1].strip() != "}":
+        return raw
+    for i, line in enumerate(lines[:-1]):
+        m, last = _OPEN_LINE.match(line), i == len(lines) - 2
+        if not m or not m[2] or re.search(r'(?<!\\)"$', m[2]) or re.search(r'"[A-Za-z_]+"\s*:', m[2]):
+            continue
+        if bool(m[3]) == last or not (last or _NEXT_FIELD.match(lines[i + 1])):
+            continue
+        text = m[2]
+        for left, right in ("“”", "‘’", "''"):
+            unpaired = text.count(right) % 2 if left == right else text.count(right) > text.count(left)
+            if text.endswith(right) and unpaired:
+                text = text[:-1]
+                break
+        lines[i] = f'{m[1]}{text}"{m[3]}'
+    return "\n".join(lines)
+
+
 def _parse_reply(raw: str) -> dict | None:
-    for text in (raw, _escape_inner_quotes(raw)):
+    closed = _close_quotes(raw)
+    for text in (raw, _escape_inner_quotes(raw), closed, _escape_inner_quotes(closed)):
         try:
             return _first_json_object(text)
         except json.JSONDecodeError:
