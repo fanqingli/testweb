@@ -480,7 +480,7 @@ class _MiroSimHandler(BaseHTTPRequestHandler):
                 ]
                 if stage_type == "diffusion":
                     cli_args.extend(["--steps", str(steps), "--fanout", str(fanout)])
-                elif stage_type != "panel":
+                elif stage_type not in ("panel", "encounter"):
                     cli_args.extend(["--rounds", str(rounds), "--moderator-mode", moderator_mode])
                 if stage_type == "breakout":
                     cli_args.extend(["--groups", str(groups)])

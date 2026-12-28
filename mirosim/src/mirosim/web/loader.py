@@ -273,6 +273,8 @@ def _load_project_detail(
             "emotion_tension": priv.get("emotion_tension"),
             "surface_compliance": priv.get("surface_compliance"),
             "action_intent": priv.get("action_intent"),
+            "reaction": priv.get("reaction"),
+            "understanding": priv.get("understanding"),
             "participation": priv.get("participation"),
             "addressed_to": ev.get("addressed_to"),
         })
