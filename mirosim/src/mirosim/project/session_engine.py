@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -14,11 +13,11 @@ from mirosim.core.attitude import AttitudeSpec
 from mirosim.core.gateway import Gateway, ReplayMiss
 from mirosim.core.rng import u01
 from mirosim.engines.deliberation import DEFAULT_MODERATOR_PROMPTS
-from mirosim.engines.panel import _first_json_object
+from mirosim.engines.panel import _parse_reply
 from mirosim.persona.behavior import hard_params
 from mirosim.persona.render import load_template, system_prompt
 from mirosim.persona.tags import estimate_power
-from mirosim.project import facilitation, participation
+from mirosim.project import experts, facilitation, participation
 from mirosim.project.archive import prior_context
 from mirosim.project.continuity import call_participant, session_recall
 from mirosim.project.provenance import origin, provenance
@@ -126,7 +125,7 @@ def _format_visible_transcript(
             act = "代表方案方答疑" if pub.get("answers_for_proposal") else pub.get("speech_act") or "statement"
             addr = f"（对{ev['addressed_to']}）" if ev.get("addressed_to") else ""
             lines.append(
-                f"[{ev['event_id']} 第{ev['round']}轮 {actor}{addr} · {act}] {speech}"
+                f"[{ev['event_id']} 第{ev['round']}轮 {actor}{addr} · {act}] {speech}{experts.source_note(pub.get('citations'))}"
             )
         elif et == "moderator":
             prompt = str(pub.get("prompt") or "").strip()
@@ -150,30 +149,6 @@ def _format_visible_transcript(
 
 def _attitude_format_json(spec: AttitudeSpec) -> str:
     return json.dumps(spec.prompt_format(), ensure_ascii=False)
-
-
-_TEXT_FIELD = re.compile(
-    r'("[A-Za-z_]+"\s*:\s*")(.*?)("(?=\s*(?:,\s*"[A-Za-z_]+"\s*:|\}\s*(?:`|$))))', re.S
-)
-
-
-def _escape_inner_quotes(raw: str) -> str:
-    """给文字内容里没转义的英文引号补上转义。"""
-    def fix(m: re.Match) -> str:
-        if re.search(r'"[A-Za-z_]+"\s*:', m[2]):  # 吞进了下一个字段，不能猜
-            return m[0]
-        return m[1] + re.sub(r'(?<!\\)"', r'\\"', m[2]) + m[3]
-
-    return _TEXT_FIELD.sub(fix, raw)
-
-
-def _parse_reply(raw: str) -> dict | None:
-    for text in (raw, _escape_inner_quotes(raw)):
-        try:
-            return _first_json_object(text)
-        except json.JSONDecodeError:
-            continue
-    return None
 
 
 def _validate_participant_payload(
@@ -722,6 +697,9 @@ def run_discussion_round(
             questions=facilitation.open_questions(visible, name_by_pid, pid) if pid == answerer_id else [],
         )
         suffix = (participation.ask(workspace) if speaker_order is None else "") + prior_context(workspace, pid)
+        materials = (experts.materials_for(workspace, pid, cur_prop.get("content", ""), visible)
+                     if spoke and pid != answerer_id else None)
+        suffix += experts.ask(materials)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
         # 旧录制的提示词只说“多数人”，也不提醒本人立场，仅在回放时退回。
@@ -771,6 +749,7 @@ def run_discussion_round(
         will = participation.answer(workspace, _parse_reply(res.text)) if speaker_order is None else {}
 
         if spoke:
+            cited, material_log = experts.answer(materials, _parse_reply(res.text), parsed["speech"])
             ev = workspace.append_event(
                 branch_id=branch_id,
                 session_id=session_id,
@@ -793,6 +772,7 @@ def run_discussion_round(
                     "condition": parsed["condition"],
                     "proposed_amendment": parsed["proposed_amendment"],
                     **({"answers_for_proposal": True} if pid == answerer_id else {}),
+                    **cited,
                 },
                 private_payload={
                     "private_attitude": parsed["private_attitude"],
@@ -802,6 +782,7 @@ def run_discussion_round(
                     "surface_compliance": parsed["surface_compliance"],
                     "action_intent": parsed["action_intent"],
                     **will,
+                    **material_log,
                 },
             )
             round_events.append(ev)

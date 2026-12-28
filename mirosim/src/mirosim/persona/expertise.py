@@ -16,7 +16,7 @@ from mirosim import ROOT
 from mirosim.core.rng import u01
 from mirosim.engines.panel import in_order
 from mirosim.persona.render import load_template, system_prompt
-from mirosim.project.session_engine import _parse_reply
+from mirosim.engines.panel import _parse_reply
 
 CONDITIONS = ("closed", "open")  # 不给资料、给资料
 VERDICTS = ("problem", "no_problem", "unsure")

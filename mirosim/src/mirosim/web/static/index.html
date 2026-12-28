@@ -539,7 +539,8 @@ function renderTimeline(d) {
         </div>
         ${et === "speech"
           ? `<div>${esc(pub.speech || "（无公开发言正文）")}</div>
-             <div class="muted" style="margin-top:6px">公开态度：<b>${esc(pub.public_attitude ?? "—")}</b>${pub.condition ? ` · 条件：${esc(pub.condition)}` : ""}</div>`
+             <div class="muted" style="margin-top:6px">公开态度：<b>${esc(pub.public_attitude ?? "—")}</b>${pub.condition ? ` · 条件：${esc(pub.condition)}` : ""}</div>
+             ${(pub.citations || []).length ? `<div class="muted" style="margin-top:6px">出处：${pub.citations.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}（${esc(c.date)}）</a>`).join("；")}</div>` : ""}`
           : `<div class="muted">（本轮旁听未公开发言）</div>`}
       </div>
       <div class="timeline-priv">

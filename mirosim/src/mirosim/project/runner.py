@@ -13,7 +13,7 @@ from mirosim.core.gateway import Gateway
 from mirosim.core.openai_backend import from_tier
 from mirosim.core.rng import u01
 from mirosim.engines.panel import load_personas
-from mirosim.project import participation
+from mirosim.project import experts, participation
 from mirosim.project.bridge_sessions import (
     VALID_ACTIVE_STAGES,
     run_diffusion_session,
@@ -215,8 +215,9 @@ def load_project_participants(
     personas_dir: Path | None = None,
     participant_ids: list[str] | None = None,
     strict_assignments: bool = False,
+    with_experts: bool = False,
 ) -> tuple[list[dict[str, Any]], dict[str, str], dict[str, str], dict[str, dict[str, Any]]]:
-    """解析项目参会人列表、角色映射、模型池分配及完整人物库索引。"""
+    """解析项目参会人列表、角色映射、模型池分配及完整人物库索引。with_experts 时名单之外再请上项目配置的专家。"""
     pdir = personas_dir
     if pdir is None and ws.config.get("personas_dir"):
         pdir = Path(str(ws.config["personas_dir"]))
@@ -225,6 +226,11 @@ def load_project_participants(
 
     all_personas = load_personas(pdir)
     library_by_pid = {str(p["persona_id"]): p for p in all_personas}
+    expert_people, expert_models = experts.load_experts(ws)
+    clash = sorted(set(library_by_pid) & set(expert_people))
+    if clash:
+        raise ValueError(f"专家与人物库的 persona_id 重复：{', '.join(clash)}")
+    library_by_pid.update(expert_people)
 
     roles_by_pid: dict[str, str] = {}
     selected_ids: list[str] = []
@@ -239,6 +245,9 @@ def load_project_participants(
             selected_ids.append(pid)
             if m.get("role"):
                 roles_by_pid[pid] = str(m["role"])
+        if with_experts:
+            selected_ids += [pid for pid in expert_people if pid not in selected_ids]
+    roles_by_pid.update({pid: experts.ROLE for pid in expert_people})  # 中途加入的专家也不表决
 
     missing = [pid for pid in selected_ids if pid not in library_by_pid]
     if missing:
@@ -257,6 +266,7 @@ def load_project_participants(
             raise ValueError("模型分配文件为空或格式无效")
         if isinstance(raw, dict):
             model_assignments = {str(k): str(v) for k, v in raw.items()}
+    model_assignments.update(expert_models)
 
     return participants, roles_by_pid, model_assignments, library_by_pid
 
@@ -479,12 +489,13 @@ def execute_project_session(
         if not participant_ids:
             raise ValueError("各小组都无人愿意代表，未开代表会")
     participants, roles_by_pid, model_assignments, library_by_pid = load_project_participants(
-        ws, personas_dir=personas_dir, participant_ids=participant_ids
+        ws, personas_dir=personas_dir, participant_ids=participant_ids,
+        with_experts=stage_type == "discussion",
     )
     names = {pid: (p.get("identity") or {}).get("name") or pid for pid, p in library_by_pid.items()}
     if reps:
-        roles_by_pid = {m["persona_id"]: m["role"] for m in (ws.load_roster() or {}).get("members", [])
-                        if m.get("role") and m["persona_id"] in participant_ids}
+        roles_by_pid |= {m["persona_id"]: m["role"] for m in (ws.load_roster() or {}).get("members", [])
+                         if m.get("role") and m["persona_id"] in participant_ids}
         library_by_pid = {pid: library_by_pid[pid] for pid in participant_ids}
 
     # 点名参会的场次只处理离场，不把临时加入项目的人拉进来；同场讨论沿用逐轮加人。
@@ -496,6 +507,9 @@ def execute_project_session(
     )
     if not participants:
         raise ValueError("参会人数至少为 1（名单为空或已全部离场）")
+    chair = chair_persona_id or participants[0]["persona_id"]
+    if moderator_mode == "stakeholder_chair" and roles_by_pid.get(chair) == experts.ROLE and chair in experts.load_experts(ws)[0]:
+        raise ValueError("行业专家不参与表决，不能担任主持；请用 --chair-id 另选一位参会人")
     if answerer_id:
         if stage_type != "discussion":
             raise ValueError("方案方答疑只用于同场讨论")

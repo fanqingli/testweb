@@ -220,6 +220,8 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--actions", nargs="+", help="覆盖模板行动选项")
     p_init.add_argument("--attitude-spec", default=None, help="JSON 字符串，如 '{\"kind\":\"choice_among_options\",\"options\":[\"A\",\"B\"]}'")
     p_init.add_argument("--personas", type=Path, default=None)
+    p_init.add_argument("--experts", default=None, help="行业专家目录，如 experts/advertising；专家会参加同场讨论，不表决")
+    p_init.add_argument("--experts-region", choices=["cn", "uk"], default="cn", help="专家查哪个地区的资料")
 
     p_inv = proj_sub.add_parser("invite", help="为项目生成并保存 roster.json")
     p_inv.add_argument("--dir", required=True, type=Path)
@@ -640,6 +642,7 @@ def main(argv: list[str] | None = None) -> int:
                     resolution=args.resolution,
                     attitude_spec=att_spec,
                     personas_dir=str(args.personas) if args.personas else None,
+                    experts={"dir": args.experts, "jurisdiction": args.experts_region} if args.experts else None,
                 )
                 print(json.dumps({
                     "notice": NOTICE,

@@ -177,6 +177,30 @@ def _first_json_object(text: str) -> dict:
     raise json.JSONDecodeError("Expecting value", text, text.find("{"))
 
 
+_TEXT_FIELD = re.compile(
+    r'("[A-Za-z_]+"\s*:\s*")(.*?)("(?=\s*(?:,\s*"[A-Za-z_]+"\s*:|\}\s*(?:`|$))))', re.S
+)
+
+
+def _escape_inner_quotes(raw: str) -> str:
+    """给文字内容里没转义的英文引号补上转义。"""
+    def fix(m: re.Match) -> str:
+        if re.search(r'"[A-Za-z_]+"\s*:', m[2]):  # 吞进了下一个字段，不能猜
+            return m[0]
+        return m[1] + re.sub(r'(?<!\\)"', r'\\"', m[2]) + m[3]
+
+    return _TEXT_FIELD.sub(fix, raw)
+
+
+def _parse_reply(raw: str) -> dict | None:
+    for text in (raw, _escape_inner_quotes(raw)):
+        try:
+            return _first_json_object(text)
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
 def validate_payload(text: str, spec: dict, payload_schema: dict, max_chars: int | None = None) -> tuple[dict | None, str | None, bool]:
     """合格则返回 (payload, None, 引语是否被截断)，否则 (None, 原因, False)。
 

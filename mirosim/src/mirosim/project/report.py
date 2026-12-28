@@ -6,6 +6,7 @@ import re
 from collections import Counter, defaultdict
 
 from mirosim import NOTICE
+from mirosim.project.experts import load_experts, source_note
 from mirosim.project.participation import left
 from mirosim.project.provenance import SOURCE_LABELS, event_source
 from mirosim.project.roles import role_summary
@@ -101,6 +102,40 @@ def _moderation(events, names) -> list[str]:
     return lines
 
 
+def _behaviour(events, names) -> list[str]:
+    """同场讨论里每个人与其模型的实际表现，只数记录里有的，不打分。"""
+    stats: dict[tuple, Counter] = defaultdict(Counter)
+    asked = set()
+    for e in events:
+        if e["event_type"] not in ("speech", "observer_update") or not e.get("model_id"):
+            continue
+        pub, priv, key = e["public_payload"], e.get("private_payload") or {}, (e["actor_id"], e["model_id"])
+        count = stats[key]
+        count["asked"] += priv.get("participation") is not None
+        count["eager"] += priv.get("participation") == "speak"
+        if not is_open_speech(e):  # 私下沟通和旁听只计参与意愿
+            continue
+        count["spoke"] += bool(pub.get("speech")) and not pub.get("answers_for_proposal")
+        count["proposed"] += bool(pub.get("condition") or pub.get("proposed_amendment"))
+        if "citations" in pub:
+            asked.add(key)
+            count["cited"] += len(pub["citations"])
+            count["unknown"] += len(priv.get("unknown_citations") or [])
+    if not stats:
+        return []
+    lines = ["", "## 各人表现（按人物和模型）", "",
+             "只数记录里有的行为，不是评分，也不能据此断定是模型造成的。说法有没有新意、是否编造，要对照原话人工核对。"]
+    if asked:
+        lines.append("专家不参与表决，但他们的态度计入上面的三层结果。")
+    lines += ["", "| 人物 | 模型 | 公开发言 | 想主动发言 / 回答意愿 | 提出条件或修改 | 引用资料 | 编号对不上 |",
+              "|---|---|---:|---:|---:|---:|---:|"]
+    for key, c in sorted(stats.items()):
+        cited = f"{c['cited']} | {c['unknown']}" if key in asked else "— | —"
+        lines.append(f"| {_text(names.get(key[0]) or key[0])} | {_text(key[1])} | {c['spoke']} | "
+                     f"{c['eager']} / {c['asked']} | {c['proposed']} | {cited} |")
+    return lines
+
+
 def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
     events = ws.branch_events(branch)
     result = compute_three_layer_outcome(ws, branch_id=branch)
@@ -112,6 +147,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
     roster = ws.load_roster() or {}
     audit = roster.get("audit") or {}
     names = {m["persona_id"]: m.get("name") for m in roster.get("members", [])}
+    names.update({pid: p["identity"]["name"] for pid, p in load_experts(ws)[0].items()})
     groups = defaultdict(Counter)
     evidence = []
     decisions = []
@@ -128,7 +164,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         evidence.append(
             f"- {_text(e['event_id'])} · {_text(e['session_id'])} 第 {e['round']} 轮 · "
             f"{_text(e['proposal_version'])} · {_text(names.get(pid) or pid)}（{_text(pid)}）"
-            f" · {SOURCE_LABELS[event_source(e)]}：{_text(payload['speech'])}{flag}"
+            f" · {SOURCE_LABELS[event_source(e)]}：{_text(payload['speech'])}{_text(source_note(payload.get('citations')))}{flag}"
         )
 
     lines = [
@@ -163,6 +199,7 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
         "## 已记录的决定（按原场次口径）", "", *(decisions or ["尚未形成决定。"]),
         *_roles(ws, branch, names),
         *_moderation(events, names),
+        *_behaviour(events, names),
         "", "## 公开冲突演化", "", "| 场次 | 轮 | 版本 | 反驳或施压 / 发言 |",
         "|---|---:|---|---:|",
     ]
