@@ -244,6 +244,7 @@
 <div class="toast" id="toast"></div>
 
 <script>
+const REACTION_LABELS = {scroll_past: "直接划走", look_closer: "点开多看几眼", ask_around: "去问人或问清楚", go_for_it: "当时就去办或去买"};
 const state = {
   targets: [],
   currentPath: null,
@@ -659,8 +660,9 @@ function renderPersonas(d) {
             <td>${esc(s.proposal_version || s.variant_id || "—")}</td>
             <td><b>${esc(s.public_attitude ?? "—")}</b><div>${esc(s.speech || "")}</div></td>
             <td><b>${esc(s.private_attitude ?? s.to_stage ?? "—")}</b> ${s.surface_compliance ? `<span class="badge danger">表面服从</span>` : ""}<div>${esc(s.private_note || (s.from_stage ? `${s.from_stage} → ${s.to_stage}` : ""))}</div>
+              ${s.understanding ? `<div class="muted">以为自己会得到什么、付出什么：${esc(s.understanding)}</div>` : ""}
               ${s.recalled_event_ids?.length ? `<div class="muted">场前回忆：${s.recalled_event_ids.map(id => `<a href="#step-${esc(id)}">${esc(id)}</a>`).join("、")}</div>` : ""}</td>
-            <td>${esc(s.action_intent || "—")}</td>
+            <td>${esc(s.action_intent || REACTION_LABELS[s.reaction] || "—")}</td>
           </tr>`).join("")}
         </tbody></table>
       </div>
@@ -738,6 +740,7 @@ function renderConsole(d) {
         <div class="form-inline" style="margin-bottom:8px">
           <select id="runStageType">
             <option value="panel" ${state.runStageType === "panel" ? "selected" : ""}>panel（匿名独立摸底）</option>
+            <option value="encounter" ${state.runStageType === "encounter" ? "selected" : ""}>encounter（日常刷到广告）</option>
             <option value="discussion" ${state.runStageType === "discussion" ? "selected" : ""}>discussion（同场轮流讨论）</option>
             <option value="breakout" ${state.runStageType === "breakout" ? "selected" : ""}>breakout（分组并行讨论）</option>
             <option value="caucus" ${state.runStageType === "caucus" ? "selected" : ""}>caucus（私下串联沟通）</option>

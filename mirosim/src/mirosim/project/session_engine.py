@@ -267,10 +267,10 @@ def _validate_moderator_payload(raw_text: str) -> tuple[dict[str, Any] | None, s
 
 
 def events_before_run(ws: ProjectWorkspace, branch_id: str, session_id: str) -> list[dict[str, Any]]:
-    """摸底或传播开始作答前的事件。"""
+    """摸底、刷到广告或传播开始作答前的事件。"""
     events = ws.branch_events(branch_id)
     end = next((i for i, e in enumerate(events) if e["session_id"] == session_id
-                and e["event_type"] in ("panel_response", "diffusion_step", "invalid_turn")), len(events))
+                and e["event_type"] in ("panel_response", "diffusion_step", "encounter_response", "invalid_turn")), len(events))
     return events[:end]
 
 

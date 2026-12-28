@@ -8,7 +8,7 @@ from typing import Any
 
 from mirosim.core.gateway import Gateway
 
-_ANSWERS = ("speech", "observer_update", "panel_response", "diffusion_step", "invalid_turn")
+_ANSWERS = ("speech", "observer_update", "panel_response", "diffusion_step", "encounter_response", "invalid_turn")
 SOURCE_LABELS = {"mock": "Mock", "real": "真实模型", "unknown": "未标明来源"}
 
 

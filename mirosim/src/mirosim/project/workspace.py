@@ -14,6 +14,7 @@ from mirosim.project.templates import TEMPLATES
 
 VALID_STAGE_TYPES = (
     "panel",
+    "encounter",
     "discussion",
     "breakout",
     "caucus",

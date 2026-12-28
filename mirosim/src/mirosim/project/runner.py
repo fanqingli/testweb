@@ -19,6 +19,7 @@ from mirosim.project.bridge_sessions import (
     run_diffusion_session,
     run_panel_session,
 )
+from mirosim.project.encounter import REACTIONS, run_encounter_session
 from mirosim.project.roles import pick_representatives, recorded_representatives, representatives_note
 from mirosim.project.provenance import event_source
 from mirosim.project.session_engine import (
@@ -32,7 +33,7 @@ from mirosim.project.session_engine import (
 from mirosim.project.workspace import ProjectWorkspace
 
 ROOT = Path(__file__).resolve().parents[3]
-VALID_RUNNABLE_STAGES = ("panel", "discussion", "breakout", "caucus", "diffusion")
+VALID_RUNNABLE_STAGES = ("panel", "encounter", "discussion", "breakout", "caucus", "diffusion")
 
 
 def estimate_session_calls(
@@ -64,7 +65,7 @@ def estimate_session_calls(
         effective_groups = max(1, min(int(groups_count), participant_count))
 
     moderator_calls = 0
-    if stage_type == "panel":
+    if stage_type in ("panel", "encounter"):
         participant_calls = participant_count
     elif stage_type == "diffusion":
         # 传播按触达队列调用：给出上限估算（全员每步触达）
@@ -92,7 +93,7 @@ def estimate_session_calls(
     return {
         "stage_type": stage_type,
         "participant_count": participant_count,
-        "rounds": 1 if stage_type == "panel" else (steps if stage_type == "diffusion" else rounds),
+        "rounds": 1 if stage_type in ("panel", "encounter") else (steps if stage_type == "diffusion" else rounds),
         "moderator_mode": moderator_mode,
         "groups_count": effective_groups,
         "participant_calls": participant_calls,
@@ -162,6 +163,14 @@ class SessionMockBackend:
                 "share": do_share,
                 "share_text": f"（离线占位转述）听说这个新方案要调整细则，大家最好关注下兜底条款。" if do_share else "",
                 "action_intent": action_intent,
+            }, ensure_ascii=False)
+
+        if "【你刷到的广告】" in user:
+            return json.dumps({
+                "moment": "（离线占位）休息时看手机",
+                "first_thought": f"（离线占位内心）{who}看到了这条广告。",
+                "reaction": list(REACTIONS)[int(u01("mock_reaction", key, seed) * len(REACTIONS))],
+                "understanding": "（离线占位）没细看，说不上来。",
             }, ensure_ascii=False)
 
         # 3. 独立摸底提示词
@@ -508,7 +517,7 @@ def execute_project_session(
     participants, _, _ = _resolve_active_participants(
         ws, branch_id, participants,
         {p["persona_id"]: p for p in participants} if named_only else library_by_pid,
-        before_session=sid if stage_type in ("panel", "diffusion") else None,
+        before_session=sid if stage_type in ("panel", "encounter", "diffusion") else None,
     )
     if not participants:
         raise ValueError("参会人数至少为 1（名单为空或已全部离场）")
@@ -526,6 +535,8 @@ def execute_project_session(
         # 后续轮次沿用本场已指定的答疑人。
         answerer_id = next((e["actor_id"] for e in reversed(ws.branch_events(branch_id)) if e["session_id"] == sid
                             and (e.get("public_payload") or {}).get("answers_for_proposal")), None)
+    if stage_type == "encounter" and briefing_session_id:
+        raise ValueError("刷到广告的场次不带前序纪要，否则人物会事先知道会上的讨论")
     estimate = estimate_session_calls(
         stage_type=stage_type,
         participant_count=len(participants),
@@ -565,10 +576,11 @@ def execute_project_session(
         "observer_update",
         "invalid_turn",
         "panel_response",
+        "encounter_response",
         "diffusion_step",
         "share_edge",
     }
-    if stage_type in ("panel", "diffusion"):
+    if stage_type in ("panel", "encounter", "diffusion"):
         if (ws.sessions_dir / sid / f"summary.{branch_id}.json").is_file():
             raise ValueError(
                 f"分支 {branch_id} 上场次 {sid} 已完整执行；"
@@ -578,7 +590,7 @@ def execute_project_session(
             str(ev.get("branch_id") or "")
             for ev in ws.branch_events(branch_id)
             if ev.get("session_id") == sid
-            and ev.get("event_type") in ("panel_response", "diffusion_step", "share_edge", "invalid_turn")
+            and ev.get("event_type") in ("panel_response", "encounter_response", "diffusion_step", "share_edge", "invalid_turn")
             and str(ev.get("branch_id") or "") not in ("", branch_id)
         })
         if inherited_from:
@@ -655,6 +667,17 @@ def execute_project_session(
             roles_by_pid=roles_by_pid,
             model_assignments=effective_assignments,
             briefing_summary=briefing_summary,
+            seed=seed,
+        )
+    elif stage_type == "encounter":
+        summary = run_encounter_session(
+            ws,
+            session_id=sid,
+            participants=participants,
+            gateway=gw,
+            branch_id=branch_id,
+            roles_by_pid=roles_by_pid,
+            model_assignments=effective_assignments,
             seed=seed,
         )
     elif stage_type == "diffusion":
