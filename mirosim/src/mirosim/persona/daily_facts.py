@@ -16,12 +16,13 @@ from mirosim import ROOT
 class _UniqueKeys(yaml.SafeLoader):
     """YAML 里重复的键默认只留最后一个，会悄悄丢掉事实，这里改为报错。"""
 
-    def construct_mapping(self, node, deep=False):
-        keys = [self.construct_object(k, deep=True) for k, _ in node.value]
+    def compose_mapping_node(self, anchor):
+        node = super().compose_mapping_node(anchor)
+        keys = [k.value for k, _ in node.value]
         for key in keys:
             if keys.count(key) > 1:
                 raise ValueError(f"草稿里「{key}」重复出现（第 {node.start_mark.line + 1} 行起）")
-        return super().construct_mapping(node, deep)
+        return node
 
 
 def plan_daily_facts(library: Path, facts_path: Path) -> list[dict]:

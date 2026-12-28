@@ -91,6 +91,18 @@ def test_repeated_keys_are_rejected(library: Path, tmp_path: Path, repeat: str) 
     assert _card(library) == card
 
 
+def test_shared_facts_can_be_merged_and_overridden(library: Path, tmp_path: Path) -> None:
+    card, facts = _card(library), tmp_path / "facts.yaml"
+    facts.write_text(f"""shared: &s {{甲: 一, 乙: 二}}
+personas:
+  {card['persona_id']}:
+    name: {card['identity']['name']}
+    facts: {{<<: *s, 乙: 三}}
+""", encoding="utf-8")
+    assert _write(library, facts, "--write") == 0
+    assert {f["topic"]: f["fact"] for f in _card(library)["situation"]["daily_facts"]} == {"甲": "一", "乙": "三"}
+
+
 @pytest.mark.parametrize("a,b,want", [
     ('刷手机",', '懒得多想”', ("刷手机", "懒得多想")),
     ("刷手机',", '差不多"', ("刷手机", "差不多")),
