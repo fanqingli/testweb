@@ -201,6 +201,33 @@ def _parse_reply(raw: str) -> dict | None:
     return None
 
 
+# 正好断在引号后时，分不清是收尾引号还是正文里的引号：句末有标点或是选项代号才算写完
+_LOOKS_DONE = re.compile(r"[。！？!?.…”’」』）)]\s*$|^[A-Za-z_]+$")
+
+
+def _finished_fields(raw: str) -> dict:
+    """回答写到输出上限被切断时，取出已经写完的字段；没写完的那个丢弃，不猜。"""
+    decoder, done = json.JSONDecoder(), {}
+    pos = raw.find("{") + 1
+    while pos and (m := re.compile(r'\s*"([A-Za-z_]+)"\s*:\s*').match(raw, pos)):
+        try:
+            value, end = decoder.raw_decode(raw, m.end())
+        except json.JSONDecodeError:
+            break
+        after = re.compile(r'\s*,(?=\s*(?:"[A-Za-z_]*(?:"\s*(?::|$)|$)|$))').match(raw, end)
+        if not after and not raw[end:].strip() and isinstance(value, str) and _LOOKS_DONE.search(value):
+            done[m[1]] = value
+        if not after:  # 后面不是下一个字段，多半停在没转义的引号上
+            break
+        done[m[1]] = value
+        pos = after.end()
+    return done
+
+
+def parse_cut_reply(raw: str) -> dict:
+    return max((_finished_fields(text) for text in (raw, _escape_inner_quotes(raw))), key=len)
+
+
 def validate_payload(text: str, spec: dict, payload_schema: dict, max_chars: int | None = None) -> tuple[dict | None, str | None, bool]:
     """合格则返回 (payload, None, 引语是否被截断)，否则 (None, 原因, False)。
 

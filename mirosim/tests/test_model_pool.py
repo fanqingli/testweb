@@ -182,10 +182,10 @@ def test_assign_models_atomic_replace_preserves_previous_file(tmp_path, monkeypa
 def test_model_pool_tiers_work_without_fallback():
     config = yaml.safe_load((ROOT / "config" / "model_tiers.yaml").read_text(encoding="utf-8"))
     expected = {
-        "ds_flash": ("deepseek-flash", 4000, {}, "DS_API_KEY"),
-        "kimi": ("kimi-k2.5", 2000, {}, "OPENAI_API_KEY"),
-        "minimax": ("MiniMax-M2.5", 2000, {}, "OPENAI_API_KEY"),
-        "minimax_m31": ("MiniMax-M3.1-Flash", 4000, {"reasoning_effort": "low"}, "minimax_API_KEY"),
+        "ds_flash": ("deepseek-flash", 8000, {}, "DS_API_KEY"),
+        "kimi": ("kimi-k2.5", 8000, {}, "OPENAI_API_KEY"),
+        "minimax": ("MiniMax-M2.5", 8000, {}, "OPENAI_API_KEY"),
+        "minimax_m31": ("MiniMax-M3.1-Flash", 8000, {"reasoning_effort": "low"}, "minimax_API_KEY"),
     }
     assert {item["member"] for item in config["persona_pool"]} == set(expected)
     for item in config["persona_pool"]:

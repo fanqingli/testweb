@@ -1,6 +1,7 @@
 """模型网关（骨架）：录制与回放、调用数与 token 预算、限速；可以被多个线程同时调用。尚无降级。"""
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
@@ -38,6 +39,7 @@ class CallResult:
     call_key: str
     text: str
     from_recording: bool
+    cut_off: bool = False  # 写到输出上限被切断；旧录制没有这项记录，一律为 False
 
 
 def call_key(*, run_id: str, purpose: str, model_id: str, params: dict, system: str, user: str,
@@ -95,10 +97,17 @@ class Gateway:
         self._next_send, self._clock, self._sleep = 0.0, clock, sleep
         self._stopped = False
         self._recorded: dict[str, str] = {}
+        self._cut_off: set[str] = set()
+        self._old_limits: list[int] = []  # 录制时用过的输出上限
         if self.recording.exists():
             for line in self.recording.read_text(encoding="utf-8").splitlines():
                 rec = json.loads(line)
                 self._recorded[rec["call_key"]] = rec["response"]
+                if rec.get("cut_off"):
+                    self._cut_off.add(rec["call_key"])
+                limit = (rec.get("params") or {}).get("max_tokens")
+                if limit is not None and limit not in self._old_limits:
+                    self._old_limits.append(limit)
                 self._count(rec.get("usage"))
         elif replay:
             raise FileNotFoundError(self.recording)
@@ -136,11 +145,16 @@ class Gateway:
             if member not in self.backends:
                 raise ValueError(f"未知或缺失的 model member：{member!r}")
             backend, params, selected_member = self.backends[member], self.params_by[member], member
-        key = call_key(run_id=run_id, purpose=purpose, model_id=backend.model_id, params=params,
-                       system=system, user=user, ordinal=ordinal, seed=seed, member=selected_member)
+        key_with = functools.partial(call_key, run_id=run_id, purpose=purpose, model_id=backend.model_id,
+                                     system=system, user=user, ordinal=ordinal, seed=seed, member=selected_member)
+        key = key_with(params=params)
+        if self.replay and key not in self._recorded and "max_tokens" in params:
+            # 输出上限后来调整过，旧录制仍可回放；真实运行不沿用，改了上限就是新的调用。
+            key = next((k for limit in self._old_limits
+                        if (k := key_with(params={**params, "max_tokens": limit})) in self._recorded), key)
         with self._lock:
             if key in self._recorded:
-                return CallResult(key, self._recorded[key], True)
+                return CallResult(key, self._recorded[key], True, key in self._cut_off)
             if self._stopped:
                 raise Stopped("运行已因别处失败而停止，不再发新调用")
             if self.replay:
@@ -168,6 +182,9 @@ class Gateway:
                 rec["model_member"] = selected_member
             if usage:
                 rec["usage"] = usage
+            cut_off = getattr(backend, "last_cut_off", False)
+            if cut_off:
+                rec["cut_off"] = True
             with self._lock:
                 self.recording.parent.mkdir(parents=True, exist_ok=True)
                 with self.recording.open("a", encoding="utf-8") as f:  # 写入成功后才把结果交给调用方
@@ -175,12 +192,14 @@ class Gateway:
                     f.flush()
                     os.fsync(f.fileno())
                 self._recorded[key] = text
+                if cut_off:
+                    self._cut_off.add(key)
                 self._count(usage)
                 self.live_calls += 1
         finally:
             with self._lock:
                 self._in_flight -= 1
-        return CallResult(key, text, False)
+        return CallResult(key, text, False, cut_off)
 
 
 class MockBackend:

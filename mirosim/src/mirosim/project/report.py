@@ -162,7 +162,8 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
             continue
         pid = e["actor_id"]
         groups[e["session_id"], e["round"], e["proposal_version"]][payload.get("speech_act")] += 1
-        flag = "（录制已截断）" if payload.get("speech_truncated") else ""
+        flag = "（录制已截断）" if payload.get("speech_truncated") else (
+            "（回答写到上限断掉，发言完整，后面的内容缺失）" if payload.get("reply_cut_off") else "")
         evidence.append(
             f"- {_text(e['event_id'])} · {_text(e['session_id'])} 第 {e['round']} 轮 · "
             f"{_text(e['proposal_version'])} · {_text(names.get(pid) or pid)}（{_text(pid)}）"
