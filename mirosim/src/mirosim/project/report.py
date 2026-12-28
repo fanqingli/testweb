@@ -116,6 +116,7 @@ def _behaviour(events, names) -> list[str]:
         if not is_open_speech(e):  # 私下沟通和旁听只计参与意愿
             continue
         count["spoke"] += bool(pub.get("speech")) and not pub.get("answers_for_proposal")
+        count["chars"] += 0 if pub.get("answers_for_proposal") else len(pub.get("speech") or "")
         count["proposed"] += bool(pub.get("condition") or pub.get("proposed_amendment"))
         if "citations" in pub:
             asked.add(key)
@@ -127,11 +128,12 @@ def _behaviour(events, names) -> list[str]:
              "只数记录里有的行为，不是评分，也不能据此断定是模型造成的。说法有没有新意、是否编造，要对照原话人工核对。"]
     if asked:
         lines.append("专家不参与表决，但他们的态度计入上面的三层结果。")
-    lines += ["", "| 人物 | 模型 | 公开发言 | 想主动发言 / 回答意愿 | 提出条件或修改 | 引用资料 | 编号对不上 |",
-              "|---|---|---:|---:|---:|---:|---:|"]
+    lines += ["", "| 人物 | 模型 | 公开发言 | 平均字数 | 想主动发言 / 回答意愿 | 提出条件或修改 | 引用资料 | 出处对不上 |",
+              "|---|---|---:|---:|---:|---:|---:|---:|"]
     for key, c in sorted(stats.items()):
         cited = f"{c['cited']} | {c['unknown']}" if key in asked else "— | —"
         lines.append(f"| {_text(names.get(key[0]) or key[0])} | {_text(key[1])} | {c['spoke']} | "
+                     f"{round(c['chars'] / c['spoke']) if c['spoke'] else '—'} | "
                      f"{c['eager']} / {c['asked']} | {c['proposed']} | {cited} |")
     return lines
 
@@ -184,6 +186,8 @@ def project_report(ws: ProjectWorkspace, branch: str = "main") -> str:
           if prov["changed_personas"] else []),
         "", "## 方案版本", "",
         *[f"- {_text(p['version'])}：{_text(p['content'])}" for p in ws.proposals_for_branch(branch)],
+        *(["", "只给部分角色看的材料：", *[f"- {_text(r)}：{_text(t)}" for r, t in ws.config["role_materials"].items()]]
+          if ws.config.get("role_materials") else []),
         "", "## 三层结果", "",
         f"仅统计 {_text(version)}，每人取本版末次记录，未加权。无效回合 {coverage['invalid_turns']} 条，"
         f"缺失或无效行动 {coverage['invalid_actions']} 条（不推定为任何选项）。",

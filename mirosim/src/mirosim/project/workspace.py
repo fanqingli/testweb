@@ -97,6 +97,7 @@ class ProjectWorkspace:
         roles: dict[str, dict[str, Any]] | None = None,
         personas_dir: str | None = None,
         experts: dict[str, str] | None = None,
+        role_materials: dict[str, str] | None = None,
         visibility_default: str = "public",
     ) -> "ProjectWorkspace":
         if template and template not in TEMPLATES:
@@ -124,6 +125,9 @@ class ProjectWorkspace:
             "expert": {"can_speak": True, "can_vote": False, "can_decide": False},
             "observer": {"can_speak": False, "can_vote": False, "can_decide": False},
         }
+        unknown = set(role_materials or {}) - set(default_roles) - {"participant", "chair"}
+        if unknown:
+            raise ValueError(f"材料指定了不存在的角色：{'、'.join(sorted(unknown))}")
         cfg: dict[str, Any] = {
             "notice": NOTICE,
             "project_id": project_id,
@@ -141,6 +145,8 @@ class ProjectWorkspace:
             cfg["personas_dir"] = str(personas_dir)
         if experts:
             cfg["experts"] = dict(experts)
+        if role_materials:
+            cfg["role_materials"] = dict(role_materials)
         if template:
             cfg.update(template=template, suggested_stages=preset["stages"])
 
@@ -431,6 +437,11 @@ class ProjectWorkspace:
                 continue
             out.append(p)
         return out
+
+    def material_for(self, *roles: str) -> str:
+        """只有这些角色能看到的材料；没有时为空。"""
+        texts = self.config.get("role_materials") or {}
+        return "\n".join(str(texts[r]).strip() for r in dict.fromkeys(roles) if texts.get(r))
 
     def latest_proposal(self, branch_id: str = "main") -> dict[str, Any]:
         props = self.proposals_for_branch(branch_id)

@@ -32,7 +32,7 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
         raise ValueError("每个模型至少重复 2 次，否则分不清模型差异和随机波动")
     if ws.root.resolve() in (out.resolve(), *out.resolve().parents):
         raise ValueError("请使用原项目之外的输出目录")
-    people, _, assignments, library = load_project_participants(ws, personas_dir=personas_dir)
+    people, roles, assignments, library = load_project_participants(ws, personas_dir=personas_dir)
     with TemporaryDirectory() as tmp:
         base = _snapshot(ws, branch, Path(tmp) / "base")
         active, _, _ = _resolve_active_participants(base, "main", people, library)
@@ -91,7 +91,8 @@ def run_model_swap(ws: ProjectWorkspace, *, out: Path, branch: str = "main", per
                 trial = ProjectWorkspace.open(shutil.copytree(base.root, Path(tmp) / label))
                 trial.fork_branch(label)  # 分支名仅区分录制键，不进提示词
                 run_panel_session(trial, branch_id=label, session_id=session_id, participants=active,
-                                  gateway=gateway, model_assignments=dict.fromkeys(ids, member), seed=seed + repeat)
+                                  gateway=gateway, roles_by_pid=roles,
+                                  model_assignments=dict.fromkeys(ids, member), seed=seed + repeat)
                 events = [e for e in trial.branch_events(label) if e["session_id"] == session_id]
                 _write_rows(out / f"{label}.jsonl", events)
                 for e in events:

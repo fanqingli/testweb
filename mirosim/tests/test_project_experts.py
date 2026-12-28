@@ -106,7 +106,7 @@ def test_private_remarks_are_not_counted_as_public(ws):
     events = ws.branch_events("main")
     assert any(e["event_type"] == "speech" for e in events)
     rows = [line.split("|") for line in _behaviour(events, {}) if "mock" in line]
-    assert rows and all(r[3].strip() == "0" and r[5].strip() == "0" for r in rows)
+    assert rows and all(r[3].strip() == "0" and r[6].strip() == "0" for r in rows)
 
 
 def test_experts_do_not_force_pool_mode(ws, tmp_path):
@@ -117,3 +117,96 @@ def test_experts_do_not_force_pool_mode(ws, tmp_path):
                     visibility="public", public_payload={"kind": "add_participant", "persona_id": "p_adcompliance"})
     result = run_stability(ws, variant="广告写明达量限速", out=tmp_path / "out", dry_run=True)
     assert result["members"]["p_adcompliance"] == "single"
+
+
+def test_role_material_reaches_only_that_role(tmp_path, prompts):
+    secret = "用满100GB后降到1Mbps"
+    w = ProjectWorkspace.init(
+        tmp_path / "m", project_id="ad", title="新套餐宣传", initial_proposal="不限流量，随便刷",
+        personas_dir=str(ROOT / "examples" / "personas"),
+        experts={"dir": "experts/advertising", "jurisdiction": "cn"}, role_materials={"expert": secret})
+    w.save_roster({"members": [{"persona_id": p.stem, "name": p.stem, "role": "stakeholder"}
+                               for p in sorted((ROOT / "examples" / "personas").glob("p_*.json"))]})
+    execute_project_session(w, session_id="s", rounds=1, moderator_mode="ai_moderator")
+    turns = [p for p in prompts if "你的角色：" in p]
+    assert {"你的角色：expert" in p for p in turns} == {True, False}
+    assert all((secret in p) == ("你的角色：expert" in p) for p in turns)
+    assert not any(secret in p for p in prompts if p not in turns)
+    assert secret in project_report(w)
+    prompts.clear()
+    execute_project_session(w, stage_type="panel", session_id="p")
+    assert prompts and not any(secret in p for p in prompts)
+    with pytest.raises(ValueError, match="不存在的角色"):
+        ProjectWorkspace.init(tmp_path / "x", project_id="x", title="x", role_materials={"exprt": secret})
+
+
+def test_long_speech_is_heard_in_full_and_replays(ws, monkeypatch):
+    real, seen = SessionMockBackend.complete, []
+
+    def complete(self, system, user, *, seed, spec=None):
+        seen.append(user)
+        reply = json.loads(real(self, system, user, seed=seed, spec=spec))
+        return json.dumps(reply | ({"speech": "长" * 900 + "关键结论"} if "speech" in reply else {}), ensure_ascii=False)
+
+    monkeypatch.setattr(SessionMockBackend, "complete", complete)
+    before = ws.events_path.read_bytes()
+    for replay in (False, True):
+        ws.events_path.write_bytes(before)
+        execute_project_session(ws, session_id="s", rounds=1, replay=replay)
+        said = [e["public_payload"] for e in ws.branch_events("main") if e["event_type"] == "speech"]
+        assert said and all(p["speech"].endswith("关键结论") and not p["speech_truncated"] for p in said)
+    assert any("关键结论" in p for p in seen) and "| 904 |" in project_report(ws)
+
+
+def test_citation_written_as_title_is_recognised():
+    materials = [{"id": i, "title": t, "date": d, "url": "http://x"} for i, t, d in [
+        ("ad_13", "广告法 第十三条", "2021-04-29"), ("case", "案例：湖南“流量不限量”", "2018-08-06"),
+        ("v1", "同名通知", "2018-01-01"), ("v2", "同名通知", "2020-01-01")]]
+    raw = ["广告法 第十三条，2021-04-29", "ad_13", "[case] 案例：湖南“流量不限量”（2018-08-06）",
+           "同名通知", "同名通知（2020-01-01）", "广告法 第十四条"]
+    public, private = experts.answer(materials, {"citations": raw}, "话")
+    assert [c["id"] for c in public["citations"]] == ["ad_13", "case", "v2"]
+    assert private["unknown_citations"] == ["同名通知", "广告法 第十四条"]
+
+
+def test_named_attendees_and_model_swap_use_roster_role_materials(tmp_path, prompts):
+    from mirosim.project.model_swap import run_model_swap
+
+    w = ProjectWorkspace.init(
+        tmp_path / "m", project_id="ad", title="新套餐宣传", initial_proposal="不限流量，随便刷",
+        personas_dir=str(ROOT / "examples" / "personas"),
+        role_materials={"stakeholder": "普通材料", "observer": "旁听材料"})
+    pids = [p.stem for p in sorted((ROOT / "examples" / "personas").glob("p_*.json"))][:2]
+    w.save_roster({"members": [{"persona_id": pids[0], "role": "stakeholder"}, {"persona_id": pids[1], "role": "observer"}]})
+    execute_project_session(w, session_id="s", rounds=1, participant_ids=pids)
+    execute_project_session(w, stage_type="panel", session_id="p", participant_ids=pids)
+    assert sum("旁听材料" in p for p in prompts) == 2 and sum("普通材料" in p for p in prompts) == 2
+    prompts.clear()
+    run_model_swap(w, out=tmp_path / "swap", members=["ds_flash", "kimi"])
+    assert sum("旁听材料" in p for p in prompts) == sum("普通材料" in p for p in prompts) == len(prompts) / 2 > 0
+
+
+def test_continuing_a_capped_session_still_replays(ws, monkeypatch):
+    from mirosim.project import runner
+
+    real = SessionMockBackend.complete
+
+    def complete(self, system, user, *, seed, spec=None):
+        reply = json.loads(real(self, system, user, seed=seed, spec=spec))
+        return json.dumps(reply | ({"speech": "长" * 900} if "speech" in reply else {}), ensure_ascii=False)
+
+    monkeypatch.setattr(SessionMockBackend, "complete", complete)
+    before = ws.events_path.read_bytes()
+    with monkeypatch.context() as patch:
+        patch.setattr(runner, "_resolve_session_max_chars", lambda *a, **kw: 400)
+        execute_project_session(ws, session_id="s", rounds=1)
+    execute_project_session(ws, session_id="s", rounds=1, start_round=2)
+
+    def said():
+        return [(e["actor_id"], e["public_payload"]) for e in ws.branch_events("main") if e["event_type"] == "speech"]
+
+    live = said()
+    assert {len(p["speech"]) for _, p in live} == {400, 900}
+    ws.events_path.write_bytes(before)
+    execute_project_session(ws, session_id="s", rounds=2, replay=True)
+    assert said() == live

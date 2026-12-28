@@ -8,6 +8,10 @@
 {% if background %}
 【背景】
 {{ background }}
+{% endif %}{% if role_material %}
+【只发给你这类角色的材料】
+{{ role_material }}
+（没拿到这份材料的人不知道这些内容，要不要在会上说出来由你决定。）
 {% endif %}
 【当前讨论方案（版本 {{ proposal_version }}）】
 {{ proposal_content }}
@@ -33,7 +37,7 @@
 本场由你代表方案方答疑。speech 只回答大家提出的问题，不表达你个人的立场。只能依据上面的方案和背景回答；其中没写的，直接说“方案里没写，尚未确定”，不得自己补充数字、日期或承诺，也不能当场修改方案。private_attitude 和 private_note 仍写你本人的真实想法。
 待回答的问题：{{ questions | join("；") or "暂时没有，可以简要说明方案里已经写明的内容" }}
 {% endif %}{% if spoke_this_round %}
-这一轮轮到你公开发言。请只输出一个 JSON 对象：
+这一轮轮到你公开发言。{% if own_pace %}说多说少、直说还是绕着说，都按你平时的说话习惯来，没有字数要求。{% endif %}请只输出一个 JSON 对象：
 {
   "private_attitude": {{ attitude_format_json }},
   "private_note": "",

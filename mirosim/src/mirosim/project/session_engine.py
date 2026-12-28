@@ -157,7 +157,7 @@ def _validate_participant_payload(
     spec: AttitudeSpec,
     spoke_this_round: bool,
     action_options: list[str],
-    max_chars: int = 400,
+    max_chars: int | None = None,
     independent_layers: bool = False,
     answers_for_proposal: bool = False,
 ) -> tuple[dict[str, Any] | None, str | None]:
@@ -206,7 +206,7 @@ def _validate_participant_payload(
     if independent_layers and not isinstance(obj.get("speech"), str):
         speech = ""
     truncated = False
-    if len(speech) > max_chars:
+    if max_chars and len(speech) > max_chars:  # 只有旧录制或调用方指定时才切
         speech = speech[:max_chars]
         truncated = True
     if not speech and speech_act != "pass":
@@ -415,7 +415,7 @@ def run_discussion_round(
     auto_adopt_amendments: bool = False,
     seed: int = 42,
     call_seed: int | None = None,
-    max_chars: int = 400,
+    max_chars: int | None = None,
     behavior_cfg: dict[str, Any] | None = None,
     speaker_order: list[str] | None = None,
     must_speak: set[str] = frozenset(),
@@ -685,6 +685,7 @@ def run_discussion_round(
             actor_role=role,
             attendee_list=attendee_list,
             background=workspace.config.get("background", ""),
+            role_material=workspace.material_for((roles_by_pid or {}).get(pid, "stakeholder"), role),
             proposal_version=cur_prop["version"],
             proposal_content=cur_prop.get("content", ""),
             briefing_summary=briefing_summary,
@@ -702,13 +703,14 @@ def run_discussion_round(
         suffix += experts.ask(materials)
         sys_prompt = system_prompt(sys_tpl, p, behavior_cfg, text_cfg, as_of_date)
         member_id = _resolve_member(pid, gateway, model_assignments)
-        # 旧录制的提示词只说“多数人”，也不提醒本人立场，仅在回放时退回。
-        for legacy, hint, own in ((False, room_hint, own_stance), (True, old_hint, None)):
+        # 仅在回放时依次退回旧录制的提示词：先是没提说话习惯、发言会切断的，再是只说“多数人”、也不提醒本人立场的。
+        variants = [(True, room_hint, own_stance), (False, room_hint, own_stance), (False, old_hint, None)]
+        for own_pace, hint, own in variants[bool(max_chars) and not gateway.replay:]:
             try:
                 res, recalled_ids = call_participant(
                     gateway, recall.get(pid, []),
                     system=sys_prompt,
-                    user=turn_tpl.render(**turn_vars, majority_hint=hint, own_stance=own) + suffix,
+                    user=turn_tpl.render(**turn_vars, majority_hint=hint, own_stance=own, own_pace=own_pace) + suffix,
                     purpose=f"session_{stage_type}",
                     run_id=f"{workspace.project_id}:{branch_id}:{session_id}:r{round_num}:{pid}",
                     ordinal=0,
@@ -717,14 +719,14 @@ def run_discussion_round(
                 )
                 break
             except ReplayMiss:
-                if not gateway.replay or legacy:
+                if not gateway.replay or (own_pace, hint, own) == variants[-1]:
                     raise
         parsed, err = _validate_participant_payload(
             res.text,
             spec=spec,
             spoke_this_round=spoke,
             action_options=action_options,
-            max_chars=max_chars,
+            max_chars=None if own_pace else max_chars,
             independent_layers=speaker_order is not None,
             answers_for_proposal=pid == answerer_id,
         )
@@ -749,7 +751,8 @@ def run_discussion_round(
         will = participation.answer(workspace, _parse_reply(res.text)) if speaker_order is None else {}
 
         if spoke:
-            cited, material_log = experts.answer(materials, _parse_reply(res.text), parsed["speech"])
+            cited, material_log = experts.answer(materials, _parse_reply(res.text), parsed["speech"],
+                                                 by_title=own_pace)
             ev = workspace.append_event(
                 branch_id=branch_id,
                 session_id=session_id,
@@ -1045,7 +1048,7 @@ def run_discussion_session(
     briefing_summary: str = "",
     auto_adopt_amendments: bool = False,
     seed: int = 42,
-    max_chars: int = 400,
+    max_chars: int | None = None,
     behavior_cfg: dict[str, Any] | None = None,
     first_round_speakers: set[str] = frozenset(),
     answerer_id: str | None = None,
@@ -1122,7 +1125,7 @@ def run_breakout_session(
     roles_by_pid: dict[str, str] | None = None,
     model_assignments: dict[str, str] | None = None,
     seed: int = 42,
-    max_chars: int = 400,
+    max_chars: int | None = None,
     behavior_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """分组讨论：各组使用独立 channel `group:<gid>`，组间发言严格不可见。"""
@@ -1181,7 +1184,7 @@ def run_caucus_session(
     roles_by_pid: dict[str, str] | None = None,
     model_assignments: dict[str, str] | None = None,
     seed: int = 42,
-    max_chars: int = 400,
+    max_chars: int | None = None,
     behavior_cfg: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """私下沟通：小范围 `private:<sorted_pids>` 通道，组外人物不可见。"""

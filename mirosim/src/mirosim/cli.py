@@ -222,6 +222,8 @@ def main(argv: list[str] | None = None) -> int:
     p_init.add_argument("--personas", type=Path, default=None)
     p_init.add_argument("--experts", default=None, help="行业专家目录，如 experts/advertising；专家会参加同场讨论，不表决")
     p_init.add_argument("--experts-region", choices=["cn", "uk"], default="cn", help="专家查哪个地区的资料")
+    p_init.add_argument("--role-material", action="append", default=[], metavar="角色=内容",
+                        help="只给某类角色看的材料，可重复，如 expert=用满100GB后限速；其他人看不到")
 
     p_inv = proj_sub.add_parser("invite", help="为项目生成并保存 roster.json")
     p_inv.add_argument("--dir", required=True, type=Path)
@@ -630,6 +632,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if args.proj_cmd == "init":
                 att_spec = json.loads(args.attitude_spec) if args.attitude_spec else None
+                role_materials = dict(item.partition("=")[::2] for item in args.role_material)
+                if len(role_materials) < len(args.role_material) or not all(v.strip() for v in role_materials.values()):
+                    raise ValueError("--role-material 须写成 角色=内容，每个角色只写一次")
                 ws = ProjectWorkspace.init(
                     args.dir,
                     project_id=args.project_id,
@@ -643,6 +648,7 @@ def main(argv: list[str] | None = None) -> int:
                     attitude_spec=att_spec,
                     personas_dir=str(args.personas) if args.personas else None,
                     experts={"dir": args.experts, "jurisdiction": args.experts_region} if args.experts else None,
+                    role_materials=role_materials,
                 )
                 print(json.dumps({
                     "notice": NOTICE,
