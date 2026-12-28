@@ -1,0 +1,14 @@
+{
+  "notice": "SIMULATION_NOTICE_v1",
+  "session_id": "e1",
+  "stage_type": "encounter",
+  "branch_id": "main",
+  "proposal_version": "v0",
+  "participant_count": 15,
+  "valid_responses": 15,
+  "errors": [],
+  "reaction_distribution": {
+    "look_closer": 6,
+    "scroll_past": 9
+  }
+}
