@@ -82,6 +82,15 @@ def test_bad_draft_writes_nothing(library: Path, tmp_path: Path, facts, name) ->
     assert _card(library) == card and not (library / "versions").exists()
 
 
+@pytest.mark.parametrize("repeat", ["person", "topic"])
+def test_repeated_keys_are_rejected(library: Path, tmp_path: Path, repeat: str) -> None:
+    card, facts = _card(library), tmp_path / "facts.yaml"
+    person = f"  {card['persona_id']}: {{name: {card['identity']['name']}, facts: {{甲: 一%s}}}}\n"
+    facts.write_text("personas:\n" + (person % "" * 2 if repeat == "person" else person % ", 甲: 二"), encoding="utf-8")
+    assert _write(library, facts, "--write") == 2
+    assert _card(library) == card
+
+
 @pytest.mark.parametrize("a,b,want", [
     ('刷手机",', '懒得多想”', ("刷手机", "懒得多想")),
     ("刷手机',", '差不多"', ("刷手机", "差不多")),

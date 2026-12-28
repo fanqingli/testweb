@@ -13,9 +13,20 @@ from jsonschema import Draft202012Validator
 from mirosim import ROOT
 
 
+class _UniqueKeys(yaml.SafeLoader):
+    """YAML 里重复的键默认只留最后一个，会悄悄丢掉事实，这里改为报错。"""
+
+    def construct_mapping(self, node, deep=False):
+        keys = [self.construct_object(k, deep=True) for k, _ in node.value]
+        for key in keys:
+            if keys.count(key) > 1:
+                raise ValueError(f"草稿里「{key}」重复出现（第 {node.start_mark.line + 1} 行起）")
+        return super().construct_mapping(node, deep)
+
+
 def plan_daily_facts(library: Path, facts_path: Path) -> list[dict]:
     """核对草稿并返回要写的新版人物卡，不落盘。同主题的旧事实被替换，其余保留；内容没变的人物跳过。"""
-    draft = yaml.safe_load(facts_path.read_text(encoding="utf-8"))
+    draft = yaml.load(facts_path.read_text(encoding="utf-8"), _UniqueKeys)
     people = draft.get("personas") if isinstance(draft, dict) else None
     if not isinstance(people, dict) or not people:
         raise ValueError(f"{facts_path} 里没有 personas")
