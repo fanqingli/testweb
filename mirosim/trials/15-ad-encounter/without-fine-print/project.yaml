@@ -1,0 +1,33 @@
+notice: SIMULATION_NOTICE_v1
+project_id: ad_encounter_without
+title: 39 元不限量套餐广告（刷到时的反应）
+background: ''
+as_of_date: '2026-12-20'
+roles:
+  stakeholder:
+    can_speak: true
+    can_vote: true
+    can_decide: false
+  decision_maker:
+    can_speak: true
+    can_vote: true
+    can_decide: true
+  expert:
+    can_speak: true
+    can_vote: false
+    can_decide: false
+  observer:
+    can_speak: false
+    can_vote: false
+    can_decide: false
+visibility_default: public
+resolution: collect_only
+attitude_spec: null
+action_options:
+- adopt
+- watch
+- voice
+- workaround
+- exit
+participation: true
+personas_dir: lib
