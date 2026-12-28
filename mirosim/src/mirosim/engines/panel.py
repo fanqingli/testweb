@@ -211,6 +211,8 @@ def _finished_fields(raw: str) -> dict:
         except json.JSONDecodeError:
             break
         after = re.compile(r'\s*,(?=\s*(?:"[A-Za-z_]*(?:"\s*(?::|$)|$)|$))').match(raw, end)
+        if not after and not raw[end:].strip() and isinstance(value, str):  # 正好断在收尾引号后；数字可能没写全，不取
+            done[m[1]] = value
         if not after:  # 后面不是下一个字段，多半停在没转义的引号上
             break
         done[m[1]] = value
