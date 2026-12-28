@@ -6,7 +6,7 @@ import re
 from collections import Counter, defaultdict
 
 from mirosim import NOTICE
-from mirosim.project.encounter import EVENT as ENCOUNTER, REACTIONS
+from mirosim.project.encounter import EVENT as ENCOUNTER, REACTIONS, STAGE as ENCOUNTER_STAGE
 from mirosim.project.experts import load_experts, source_note
 from mirosim.project.participation import left
 from mirosim.project.provenance import SOURCE_LABELS, event_source
@@ -141,17 +141,21 @@ def _behaviour(events, names) -> list[str]:
 
 def _encounters(events, names) -> list[str]:
     """人物以为自己会得到什么，逐条列出供对照实情；当时的念头不导出。"""
-    seen = [e for e in events if e["event_type"] == ENCOUNTER]
-    if not seen:
+    turns = [e for e in events if e["stage_type"] == ENCOUNTER_STAGE and e["event_type"] in (ENCOUNTER, "invalid_turn")]
+    if not turns:
         return []
     groups = defaultdict(Counter)
-    for e in seen:
-        groups[e["session_id"], e["proposal_version"]][e["private_payload"]["reaction"]] += 1
+    for e in turns:
+        groups[e["session_id"], e["proposal_version"]][(e["private_payload"] or {}).get("reaction", "invalid")] += 1
+    seen = [e for e in turns if e["event_type"] == ENCOUNTER]
     lines = ["", "## 刷到广告的反应", "",
              "人物不知道这是评审，每人只刷到一次。不计入三层结果。有没有误会，请拿他的理解对照实情人工判断。", "",
-             "| 场次 | 版本 | " + " | ".join(REACTIONS.values()) + " |", "|---|---|" + "---:|" * len(REACTIONS)]
-    lines += [f"| {_text(sid)} | {_text(ver)} | " + " | ".join(str(c[r]) for r in REACTIONS) + " |"
+             "| 场次 | 版本 | " + " | ".join(REACTIONS.values()) + " | 无效回答 |",
+             "|---|---|" + "---:|" * (len(REACTIONS) + 1)]
+    lines += [f"| {_text(sid)} | {_text(ver)} | " + " | ".join(str(c[r]) for r in (*REACTIONS, "invalid")) + " |"
               for (sid, ver), c in groups.items()]
+    if not seen:
+        return lines
     lines += ["", "| 事件 | 场次 | 人物 | 模型 | 反应 | 以为自己会得到什么、付出什么 |", "|---|---|---|---|---|---|"]
     for e in seen:
         pid, priv = e["actor_id"], e["private_payload"]

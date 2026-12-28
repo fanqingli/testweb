@@ -72,6 +72,14 @@ def test_results_stay_out_of_attitudes(ws: ProjectWorkspace) -> None:
     assert {s["reaction"] for s in steps if s["event_type"] == "encounter_response"} <= set(REACTIONS)
 
 
+def test_report_counts_invalid_answers(ws: ProjectWorkspace, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("mirosim.project.encounter._parse", lambda _: (None, "不是合法 JSON 对象"))
+    assert _run(ws)["summary"]["valid_responses"] == 0
+    report = project_report(ws)
+    assert "| e1 | v0 | 0 | 0 | 0 | 0 | 3 |" in report
+    assert "以为自己会得到什么、付出什么 |" not in report
+
+
 def test_no_section_without_encounter(ws: ProjectWorkspace) -> None:
     execute_project_session(ws, session_id="p1", stage_type="panel", personas_dir=PERSONAS, backend="mock")
     assert "## 刷到广告的反应" not in project_report(ws)
