@@ -95,8 +95,14 @@ def open_questions(events: list[dict[str, Any]], names: dict[str, str], answerer
     return found
 
 
+# 英文句点只在中文之后、或后面是空白时才算句末；“39.5”“1. 价格”不断开
+_SENTENCE = re.compile(
+    r"""[^\n]+?(?:[。！？!?]+|(?<=[^\x00-\x7f])\.(?!\.)|(?<!\d)\.(?=[”’」』"']*(?:\s|$)))[”’」』"']*|[^\n]+"""
+)
+
+
 def _sentences(speech: str) -> list[str]:
-    return [s.strip() for s in re.findall(r"[^。！？!?\n]+[。！？!?]*[”’」』\"']*", speech) if s.strip()]
+    return [s.strip() for s in _SENTENCE.findall(speech) if s.strip()]
 
 
 def is_long(speech: str) -> bool:
@@ -119,7 +125,7 @@ def excerpt(speech: str, picks: Any) -> str:
     chosen = sorted(chosen or {1, len(parts)})
     text = parts[chosen[0] - 1]
     for prev, n in zip(chosen, chosen[1:]):
-        text += ("" if n == prev + 1 else "……") + parts[n - 1]
+        text += ("……" if n != prev + 1 else " " if text.endswith(".") else "") + parts[n - 1]
     return text
 
 

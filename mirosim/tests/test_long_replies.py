@@ -46,6 +46,8 @@ def test_cut_off_is_recorded_and_replayed(tmp_path):
     ('{"a": "x", "speech": "没说', {"a": "x"}),
     ('{"speech": "他说"不行", 然后走了", "b": "没', {"speech": '他说"不行", 然后走了'}),
     ('{"speech": "说完了", "b', {"speech": "说完了"}),
+    ('{"speech": "说完了"', {"speech": "说完了"}),
+    ('{"speech": "说完了", "emotion_tension": 0', {"speech": "说完了"}),
     ("没有内容", {}),
 ])
 def test_only_finished_fields_are_kept(raw, kept):
@@ -113,3 +115,12 @@ def test_moderator_picks_sentences_and_session_replays(ws, monkeypatch):  # noqa
         seen.append([e["public_payload"] for e in ws.branch_events("main") if e["event_type"] == "moderator"])
     assert seen[0] == seen[1] and asked and "[1]我反对。" in asked[0]
     assert "原话节选是：「价格没写全！」" in seen[0][1]["prompt"] and "背景背景" not in seen[0][1]["prompt"]
+
+
+@pytest.mark.parametrize("speech,parts", [
+    ("I object. The price is 39.5 yuan. Fix it.", ["I object.", "The price is 39.5 yuan.", "Fix it."]),
+    ("我反对.价格没写全.", ["我反对.", "价格没写全."]),
+    ("1. 限速没写清。2. 我说...不行！", ["1. 限速没写清。", "2. 我说...不行！"]),
+])
+def test_sentences_end_at_ascii_full_stops_too(speech, parts):
+    assert facilitation._sentences(speech) == parts
