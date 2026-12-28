@@ -236,6 +236,9 @@ def load_project_participants(
     selected_ids: list[str] = []
     if participant_ids:
         selected_ids = [pid.strip() for pid in participant_ids if pid.strip()]
+        if ws.config.get("role_materials"):  # 点名时也按名单角色发材料；没设材料的项目不变，旧录制仍可回放
+            roles_by_pid = {str(m["persona_id"]): str(m["role"]) for m in (ws.load_roster() or {}).get("members", [])
+                            if m.get("role") and str(m["persona_id"]) in selected_ids}
     else:
         roster = ws.load_roster()
         if not roster or not roster.get("members"):
@@ -431,6 +434,8 @@ def _resolve_session_max_chars(session_dir: Path, *, branch_id: str, replay: boo
         except Exception:
             continue
         if isinstance(data, dict):
+            if data.get("max_chars", 0) is None:
+                return None
             if isinstance(data.get("max_chars"), int) and data["max_chars"] > 0:
                 return int(data["max_chars"])
             return 200
@@ -636,6 +641,9 @@ def execute_project_session(
     effective_max_chars = _resolve_session_max_chars(
         ws.sessions_dir / sid, branch_id=branch_id, replay=replay
     )
+    # 续开旧场次时，新一轮不限字数，但要保留前几轮的旧上限，否则整场无法回放。
+    continued = not replay and (ws.sessions_dir / sid / f"summary.{branch_id}.json").is_file()
+    recorded_cap = _resolve_session_max_chars(ws.sessions_dir / sid, branch_id=branch_id, replay=True) if continued else None
 
     if stage_type == "panel":
         summary = run_panel_session(
@@ -724,6 +732,10 @@ def execute_project_session(
         )
     else:
         raise ValueError(f"不支持的场次类型：{stage_type}")
+
+    if recorded_cap and "max_chars" in summary:
+        summary["max_chars"] = recorded_cap
+        ws.save_session_summary(sid, summary)
 
     return {
         "dry_run": False,
