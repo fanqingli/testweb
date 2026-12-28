@@ -108,7 +108,7 @@ def test_old_recordings_still_replay(ws, tmp_path, monkeypatch, version, charter
         def old_template(root, name):
             template = real(root, name)
             if name == "session_discussion_turn":
-                return SimpleNamespace(render=lambda own_stance, **kw: template.render(**kw, own_stance=None))
+                return SimpleNamespace(render=lambda own_stance, own_pace, **kw: template.render(**kw, own_stance=None, own_pace=False))
             if name == "moderator_system" and not charter:
                 return SimpleNamespace(render=lambda: session_engine._OLD_MODERATOR_SYSTEM)
             if name != "session_moderator":

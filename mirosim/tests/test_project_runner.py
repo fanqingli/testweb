@@ -317,8 +317,8 @@ def test_web_estimate_and_run_session_api(tmp_path: Path) -> None:
         t.join(timeout=2)
 
 
-def test_dry_run_returns_identity_name_and_speech_limit_400(tmp_path):
-    """P0-3 扫雷回归：dry-run 返回人物 identity.name，且 260 字发言默认不截断。"""
+def test_dry_run_returns_identity_name_and_speech_is_not_cut(tmp_path):
+    """P0-3 扫雷回归：dry-run 返回人物 identity.name，且长发言默认不截断，只有指定上限（旧录制）时才切。"""
     from mirosim.engines.panel import load_personas
     from mirosim.project.session_engine import _validate_participant_payload
 
@@ -357,19 +357,20 @@ def test_dry_run_returns_identity_name_and_speech_limit_400(tmp_path):
     assert parsed["speech_truncated"] is False
     assert len(parsed["speech"]) == 260
 
-    raw_450 = json.dumps({
+    raw_1500 = json.dumps({
         "private_attitude": "conditional",
         "private_note": "先看细则",
         "emotion_tension": 0.4,
         "speech_act": "statement",
-        "speech": "我" * 450,
+        "speech": "我" * 1500,
         "public_attitude": "conditional",
         "action_intent": "watch",
     }, ensure_ascii=False)
-    parsed2, err2 = _validate_participant_payload(raw_450, spec=spec, spoke_this_round=True, action_options=["watch"])
+    parsed2, err2 = _validate_participant_payload(raw_1500, spec=spec, spoke_this_round=True, action_options=["watch"])
     assert err2 is None and parsed2 is not None
-    assert parsed2["speech_truncated"] is True
-    assert len(parsed2["speech"]) == 400
+    assert parsed2["speech_truncated"] is False and len(parsed2["speech"]) == 1500
+    cut, _ = _validate_participant_payload(raw_1500, spec=spec, spoke_this_round=True, action_options=["watch"], max_chars=400)
+    assert cut["speech_truncated"] is True and len(cut["speech"]) == 400
 
 
 def test_legacy_200_char_recording_replays_cleanly_after_default_raise(tmp_path):

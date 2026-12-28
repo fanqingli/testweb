@@ -415,10 +415,10 @@ def _load_briefing_text(ws: ProjectWorkspace, briefing_session_id: str | None, b
     raise ValueError(f"找不到纪要场次 {briefing_session_id} 的 summary 文件")
 
 
-def _resolve_session_max_chars(session_dir: Path, *, branch_id: str, replay: bool) -> int:
-    """新运行默认 400 字；replay 时沿用对应分支 summary 记录的 max_chars，旧版缺失时回退 200 保持录制哈希兼容。"""
+def _resolve_session_max_chars(session_dir: Path, *, branch_id: str, replay: bool) -> int | None:
+    """新运行不限字数；replay 旧录制时沿用对应分支 summary 记录的 max_chars，旧版缺失时回退 200 保持录制哈希兼容。"""
     if not replay:
-        return 400
+        return None
     candidates = [session_dir / f"summary.{branch_id}.json"] + [
         p for p in sorted(session_dir.glob("summary*.json"))
         if p.name != f"summary.{branch_id}.json"

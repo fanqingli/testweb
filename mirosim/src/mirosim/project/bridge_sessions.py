@@ -237,7 +237,7 @@ def run_panel_session(
         user_prompt = _panel_user_prompt(
             as_of_date=as_of_date,
             title=title,
-            background=background,
+            background="\n".join(filter(None, (background, workspace.material_for(role)))),
             proposal_version=proposal["version"],
             proposal_content=proposal["content"],
             briefing_summary=briefing_summary,
