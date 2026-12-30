@@ -13,6 +13,7 @@ from mirosim.persona.tags import build_tag_index
 from mirosim.project import experts
 from mirosim.project.session_engine import compute_three_layer_outcome
 from mirosim.project.workspace import ProjectWorkspace
+from mirosim.web.chamber import build_chamber
 
 SIMULATION_NOTICE = "模拟结果仅用于定性探索与方案对照，未经真实数据校准前不代表现实民意或市场预测。"
 
@@ -73,42 +74,44 @@ def _target_label(directory: Path, kind: str) -> str:
     return directory.name
 
 
+_SCAN_DEPTH = 3
+_INNER_DIRS = {"sessions", "branches", "sandbox_memory"}
+
+
 def discover_targets(root_dir: Path) -> list[dict[str, Any]]:
-    """扫描根目录，列出根目录自身（若为有效目标）及一层子目录中的项目与运行产物。"""
+    """列出根目录自身（若为有效目标）及其下最多三层的项目与运行产物；目标内部不再往下找。"""
     root = root_dir.resolve()
     found: list[dict[str, Any]] = []
 
-    root_kind = detect_dir_kind(root)
-    if root_kind:
-        found.append({
-            "rel_path": ".",
-            "name": root.name,
-            "label": _target_label(root, root_kind),
-            "kind": root_kind,
-        })
+    def add(directory: Path, rel: str, kind: str) -> None:
+        label = _target_label(directory, kind)
+        if "/" in rel:
+            label = rel if label == directory.name else f"{label.removesuffix(f' ({directory.name})')} ({rel})"
+        found.append({"rel_path": rel, "name": directory.name, "label": label, "kind": kind})
 
-    if root.is_dir():
-        for child in sorted(root.iterdir(), key=lambda p: p.name):
-            if not child.is_dir() or child.name.startswith("."):
+    def scan(directory: Path, prefix: str, depth: int) -> None:
+        try:
+            children = sorted(directory.iterdir(), key=lambda p: p.name)
+        except OSError:
+            return
+        for child in children:
+            if not child.is_dir() or child.name.startswith(".") or child.name in _INNER_DIRS:
                 continue
+            if depth > 1 and child.is_symlink():
+                continue
+            rel = f"{prefix}{child.name}"
             kind = detect_dir_kind(child)
             if kind:
-                found.append({
-                    "rel_path": child.name,
-                    "name": child.name,
-                    "label": _target_label(child, kind),
-                    "kind": kind,
-                })
-            elif child.name == "projects":
-                for sub in sorted(child.iterdir(), key=lambda p: p.name):
-                    sub_kind = detect_dir_kind(sub)
-                    if sub_kind:
-                        found.append({
-                            "rel_path": f"projects/{sub.name}",
-                            "name": sub.name,
-                            "label": _target_label(sub, sub_kind),
-                            "kind": sub_kind,
-                        })
+                add(child, rel, kind)
+            elif depth < max_depth and not child.is_symlink():
+                scan(child, f"{rel}/", depth + 1)
+
+    root_kind = detect_dir_kind(root)
+    max_depth = 2 if root_kind else _SCAN_DEPTH
+    if root_kind:
+        add(root, ".", root_kind)
+    if root.is_dir():
+        scan(root, "", 1)
     return found
 
 
@@ -239,6 +242,9 @@ def _load_project_detail(
     # 构建个人轨迹
     expert_dir = experts.directory(ws)
     pidx = {**(personas_index or {}), **load_personas_index(expert_dir / "personas" if expert_dir else None)}
+    for m in (roster or {}).get("members") or []:
+        pidx.setdefault(m["persona_id"], {"name": m.get("name"), "occupation_title": m.get("occupation"),
+                                          "model_member": m.get("model_member")})
     trajectories: dict[str, dict[str, Any]] = {}
     for ev in events:
         aid = ev.get("actor_id")
@@ -358,7 +364,10 @@ def _load_deliberation_detail(
 ) -> dict[str, Any]:
     summary = _read_json(target_dir / "deliberation_summary.json") or {}
     rows = _read_jsonl(target_dir / "transcript.jsonl")
-    pidx = personas_index or {}
+    pidx = dict(personas_index or {})
+    for m in summary.get("participants") or []:
+        if isinstance(m, dict) and m.get("persona_id"):
+            pidx.setdefault(m["persona_id"], {"name": m.get("name"), "occupation_title": m.get("occupation")})
 
     events: list[dict[str, Any]] = []
     trajectories: dict[str, dict[str, Any]] = {}
@@ -628,11 +637,38 @@ def load_target_detail(
     personas_index: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     if kind == "project":
-        return _load_project_detail(target_dir, branch_id=branch_id, personas_index=personas_index)
-    if kind == "deliberation":
-        return _load_deliberation_detail(target_dir, personas_index=personas_index)
-    if kind == "diffusion":
-        return _load_diffusion_detail(target_dir, personas_index=personas_index)
-    if kind == "panel":
-        return _load_panel_detail(target_dir, personas_index=personas_index)
-    raise ValueError(f"不支持的目录类型: {kind}")
+        detail = _load_project_detail(target_dir, branch_id=branch_id, personas_index=personas_index)
+    elif kind == "deliberation":
+        detail = _load_deliberation_detail(target_dir, personas_index=personas_index)
+    elif kind == "diffusion":
+        detail = _load_diffusion_detail(target_dir, personas_index=personas_index)
+    elif kind == "panel":
+        detail = _load_panel_detail(target_dir, personas_index=personas_index)
+    else:
+        raise ValueError(f"不支持的目录类型: {kind}")
+    responses = None
+    if kind in ("panel", "diffusion"):
+        responses = [(r, _extract_response_stance(r.get("payload") or {})) for r in _read_jsonl(target_dir / "responses.jsonl")]
+        for r, _ in responses:
+            pid = str(r.get("persona_id") or "")
+            if pid and not any(t["actor_id"] == pid for t in detail["trajectories"]):
+                prof = (personas_index or {}).get(pid, {})
+                detail["trajectories"].append({"actor_id": pid, "name": prof.get("name") or pid, "role": "audience",
+                                               "model_member": r.get("model_member"), "profile": prof, "steps": []})
+    detail["chamber"] = build_chamber(detail, responses)
+    detail["reports"] = _saved_reports(target_dir)
+    return detail
+
+
+def _saved_reports(target_dir: Path) -> list[dict[str, str]]:
+    """目录里已存的 Markdown 报告，原样返回。"""
+    root = target_dir.resolve()
+    reports = []
+    for fp in sorted(target_dir.glob("*.md")):
+        if not (fp.name == "report.md" or fp.name.startswith("审计报告")) or fp.resolve().parent != root:
+            continue
+        try:
+            reports.append({"name": fp.name, "markdown": fp.read_text(encoding="utf-8")})
+        except (OSError, UnicodeDecodeError):
+            continue
+    return reports

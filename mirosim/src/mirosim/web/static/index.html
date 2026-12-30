@@ -3,25 +3,28 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MiroSim 平行推演观察台</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%232563eb'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='white'%3EM%3C/text%3E%3C/svg%3E" />
+<title>MiroSim 议事厅</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23173a30'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-size='18' fill='white'%3EM%3C/text%3E%3C/svg%3E" />
 <style>
   :root {
-    --bg: #f6f8fb;
-    --panel: #ffffff;
-    --border: #e2e8f0;
-    --text: #1e293b;
-    --muted: #64748b;
-    --accent: #2563eb;
-    --accent-soft: #eff6ff;
-    --warn: #d97706;
-    --warn-soft: #fef3c7;
-    --danger: #dc2626;
-    --danger-soft: #fee2e2;
-    --ok: #059669;
-    --ok-soft: #ecfdf5;
-    --priv-bg: #faf5ff;
-    --priv-border: #e9d5ff;
+    --bg: #f3efe6;
+    --panel: #fdfbf6;
+    --border: #ddd5c4;
+    --text: #22291f;
+    --muted: #6d6f63;
+    --accent: #1f4a3d;
+    --accent-soft: #e6ece4;
+    --brass: #a07c3b;
+    --hall: #173a30;
+    --warn: #8a5a12;
+    --warn-soft: #f5e9cf;
+    --danger: #8f3527;
+    --danger-soft: #f4e1da;
+    --ok: #2f6b4f;
+    --ok-soft: #e2ece2;
+    --priv-bg: #f4eee1;
+    --priv-border: #ddcfb2;
+    --serif: "Songti SC", "Noto Serif CJK SC", "Noto Serif SC", "Source Han Serif SC", STSong, SimSun, serif;
   }
   * { box-sizing: border-box; }
   body {
@@ -33,9 +36,10 @@
     line-height: 1.55;
   }
   header {
-    background: #0f172a;
-    color: #fff;
-    padding: 12px 20px;
+    background: var(--hall);
+    color: #f6f1e4;
+    border-bottom: 2px solid var(--brass);
+    padding: 14px 24px;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -44,7 +48,7 @@
     top: 0;
     z-index: 20;
   }
-  header h1 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: 0.3px; }
+  header h1 { margin: 0; font-family: var(--serif); font-size: 20px; font-weight: 700; letter-spacing: 3px; }
   .header-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
   select, input, textarea, button {
     font: inherit;
@@ -52,7 +56,9 @@
     border: 1px solid var(--border);
     padding: 6px 10px;
   }
-  header select { background: #1e293b; color: #fff; border-color: #334155; }
+  header select { background: #21493d; color: #f6f1e4; border-color: #47695d; max-width: min(460px, 80vw); }
+  header button, header button.primary { background: transparent; color: #f6f1e4; border-color: #6f8a7f; }
+  header button.secondary:hover, header button.primary:hover { background: #21493d; }
   button {
     cursor: pointer;
     background: var(--panel);
@@ -60,14 +66,14 @@
     transition: background .15s;
   }
   button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  button.primary:hover { background: #1d4ed8; }
-  button.secondary:hover { background: #f1f5f9; }
+  button.primary:hover { background: #17382e; }
+  button.secondary:hover { background: var(--accent-soft); }
   .notice-bar {
     background: var(--warn-soft);
-    color: #92400e;
-    padding: 7px 20px;
+    color: var(--warn);
+    padding: 6px 24px;
     font-size: 12px;
-    border-bottom: 1px solid #fde68a;
+    border-bottom: 1px solid #e5d3a8;
   }
   nav.tabs {
     display: flex;
@@ -80,8 +86,10 @@
   nav.tabs button {
     border: none;
     border-bottom: 2px solid transparent;
-    border-radius: 6px 6px 0 0;
-    padding: 8px 14px;
+    border-radius: 0;
+    padding: 10px 14px;
+    font-family: var(--serif);
+    font-size: 15px;
     background: transparent;
     color: var(--muted);
     font-weight: 500;
@@ -89,8 +97,8 @@
   }
   nav.tabs button.active {
     color: var(--accent);
-    border-bottom-color: var(--accent);
-    background: var(--accent-soft);
+    border-bottom-color: var(--brass);
+    font-weight: 700;
   }
   main { padding: 18px 20px 48px; max-width: 1360px; margin: 0 auto; }
   .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
@@ -98,11 +106,11 @@
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 14px 16px;
+    border-radius: 4px;
+    padding: 16px 18px;
     margin-bottom: 14px;
   }
-  .card h3 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px; }
+  .card h3 { margin: 0 0 10px; font-family: var(--serif); font-size: 17px; display: flex; align-items: center; gap: 8px; }
   .muted { color: var(--muted); font-size: 12px; }
   .badge {
     display: inline-block;
@@ -110,14 +118,14 @@
     border-radius: 999px;
     font-size: 11px;
     font-weight: 500;
-    background: #e2e8f0;
-    color: #334155;
+    background: #e9e3d5;
+    color: #4a4d42;
   }
   .badge.accent { background: var(--accent-soft); color: var(--accent); }
   .badge.ok { background: var(--ok-soft); color: var(--ok); }
   .badge.warn { background: var(--warn-soft); color: var(--warn); }
   .badge.danger { background: var(--danger-soft); color: var(--danger); }
-  .badge.priv { background: var(--priv-bg); color: #7e22ce; border: 1px solid var(--priv-border); }
+  .badge.priv { background: var(--priv-bg); color: #7a5c22; border: 1px solid var(--priv-border); }
   .kv-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
   .kv-list dt { color: var(--muted); }
   .kv-list dd { margin: 0; }
@@ -138,16 +146,16 @@
     padding: 10px 14px;
     margin-bottom: 10px;
     border-radius: 8px;
-    background: #f1f5f9;
-    border-left: 4px solid var(--accent);
+    background: #efe9dc;
+    border-left: 3px solid var(--accent);
   }
   .timeline-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
   .bar-row { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 12px; }
-  .bar-track { flex: 1; height: 10px; background: #e2e8f0; border-radius: 99px; overflow: hidden; }
+  .bar-track { flex: 1; height: 10px; background: #e6dfcf; border-radius: 99px; overflow: hidden; }
   .bar-fill { height: 100%; background: var(--accent); }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
   th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); vertical-align: top; }
-  th { color: var(--muted); font-weight: 500; background: #f8fafc; }
+  th { color: var(--muted); font-weight: 500; background: #f5f0e4; }
   .split-layout { display: grid; grid-template-columns: 300px 1fr; gap: 14px; }
   @media (max-width: 860px) { .split-layout { grid-template-columns: 1fr; } }
   .persona-item {
@@ -168,7 +176,7 @@
     bottom: 20px;
     padding: 10px 16px;
     border-radius: 8px;
-    background: #0f172a;
+    background: var(--hall);
     color: #fff;
     font-size: 13px;
     display: none;
@@ -178,7 +186,7 @@
   pre.md-box {
     white-space: pre-wrap;
     font-family: inherit;
-    background: #f8fafc;
+    background: #f8f4ea;
     padding: 12px;
     border-radius: 8px;
     border: 1px solid var(--border);
@@ -189,12 +197,92 @@
     position: fixed; inset: 0; background: rgba(15, 23, 42, .45);
     display: none; align-items: center; justify-content: center; z-index: 40;
   }
-  .modal { background: #fff; border-radius: 12px; padding: 18px 20px; width: min(520px, 92vw); max-height: 90vh; overflow: auto; }
+  .modal { background: var(--panel); border-radius: 12px; padding: 18px 20px; width: min(520px, 92vw); max-height: 90vh; overflow: auto; }
+  button:focus-visible, select:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+  .docket { padding: 4px 0 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+  .docket h2 { font-family: var(--serif); font-size: 26px; line-height: 1.35; margin: 0 0 6px; }
+  .docket details { max-width: 900px; margin-top: 6px; }
+  .docket summary { cursor: pointer; color: var(--accent); }
+  .rounds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .rounds button { border-radius: 2px; background: transparent; }
+  .rounds button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .hall-layout > * { min-width: 0; }
+  .hall-layout { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 18px; align-items: start; }
+  .hall { background: var(--hall); color: #f3ecda; border-radius: 4px; padding: 16px 18px; margin-bottom: 18px; }
+  .hall-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; align-items: baseline; }
+  .hall-head b { font-family: var(--serif); font-size: 18px; }
+  .hall-head span, .legend { color: #c9cfbf; font-size: 12px; }
+  .hall svg { display: block; width: 100%; height: auto; }
+  .desk { fill: none; stroke: #456a5c; stroke-width: 1.5; }
+  .seat { cursor: pointer; }
+  .seat text { text-anchor: middle; fill: #f3ecda; font-size: 14px; }
+  .seat .sub { font-size: 12px; fill: #c9cfbf; }
+  .seat .initial { font-family: var(--serif); font-size: 18px; font-weight: 700; fill: #fff; }
+  .seat circle { transition: fill .35s, stroke .35s; }
+  .seat.selected .halo, .seat:hover .halo { stroke: #dcbc7c; }
+  .seat { outline: none; }
+  .seat:focus-visible .halo { stroke: #fff; stroke-width: 3; }
+  .halo { fill: none; stroke: transparent; stroke-width: 2; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding-top: 10px; border-top: 1px solid #3b5f52; }
+  .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+  .booths { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 12px 8px; margin: 18px 0; }
+  .booth { background: transparent; border: 1px solid #3b5f52; border-radius: 3px; color: #f3ecda; padding: 12px 4px 9px; line-height: 1.4; }
+  .booth .face { display: flex; width: 42px; height: 42px; margin: 0 auto 7px; border-radius: 50%; align-items: center; justify-content: center; font: 700 18px var(--serif); color: #fff; }
+  .booth small { display: block; color: #c9cfbf; font-size: 12px; }
+  .booth.selected, .booth:hover { border-color: #dcbc7c; background: #21493d; }
+  .narrow { display: none; }
+  .host { border-left: 2px solid var(--brass); padding: 2px 0 2px 14px; margin: 0 0 18px; }
+  .host p { margin: 4px 0; white-space: pre-line; }
+  .figure { position: sticky; top: 76px; max-height: calc(100vh - 96px); overflow: auto; }
+  .figure h2 { font-family: var(--serif); font-size: 25px; margin: 0; }
+  .figure .who { margin: 2px 0 8px; }
+  .figure .stakes { font-family: var(--serif); color: #4a4d42; margin: 0 0 14px; }
+  .voice { border-top: 1px solid var(--border); padding: 12px 0; }
+  .voice h4 { margin: 0 0 5px; font-size: 13px; color: var(--brass); }
+  .voice p { margin: 0 0 6px; white-space: pre-line; overflow-wrap: anywhere; }
+  .voice.said p { font-size: 15px; line-height: 1.75; }
+  .voice.inner { background: var(--priv-bg); margin: 0 -18px; padding: 12px 18px; }
+  .stance { display: inline-block; white-space: nowrap; border-left: 3px solid var(--tone); padding-left: 6px; line-height: 1.3; }
+  .minutes { overflow-x: auto; }
+  .minutes table { table-layout: fixed; }
+  .minutes th:first-child { width: 128px; }
+  .minutes th:not(:first-child) { width: 210px; }
+  .minutes td { padding: 0; height: 1px; }
+  .minutes tbody th { background: transparent; color: var(--text); font-weight: 400; }
+  .minutes tbody th b { font-family: var(--serif); font-size: 15px; }
+  .cell { display: block; width: 100%; height: 100%; min-height: 74px; border: 0; border-radius: 0; background: transparent; text-align: left; padding: 8px 10px; font-size: 13px; }
+  .cell:hover { background: var(--accent-soft); }
+  .cell.selected { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+  .cell .line { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; }
+  .turned { color: var(--danger); }
+  .paper { max-width: 900px; margin: 0 auto 18px; padding: 34px 44px; overflow-wrap: anywhere; }
+  .paper h1, .paper h2, .paper h3, .paper h4 { font-family: var(--serif); display: block; line-height: 1.4; }
+  .paper h1 { font-size: 25px; margin: 0 0 14px; padding-bottom: 12px; border-bottom: 2px solid var(--brass); }
+  .paper h2 { font-size: 19px; margin: 28px 0 10px; }
+  .paper blockquote { margin: 12px 0; padding: 8px 14px; background: var(--warn-soft); color: var(--warn); }
+  .paper .table { overflow-x: auto; }
+  .paper li { margin: 5px 0; }
+  .report-bar { max-width: 900px; margin: 0 auto 12px; }
+  @media (max-width: 1050px) {
+    .hall-layout { grid-template-columns: minmax(0, 1fr); }
+    .figure { position: static; max-height: none; }
+  }
+  @media (max-width: 640px) {
+    main { padding: 14px 12px 36px; }
+    .docket h2 { font-size: 21px; }
+    .paper { padding: 20px 16px; }
+    .narrow { display: block; }
+    .hall svg, .legend .wide { display: none; }
+    .hall .booths { grid-template-columns: repeat(3, 1fr); }
+    .header-controls { margin-left: 0; width: 100%; }
+    header { position: static; }
+  }
+  @media (prefers-reduced-motion: reduce) { .seat circle { transition: none; } }
 </style>
 </head>
 <body>
 <header>
-  <h1>MiroSim 平行推演观察台</h1>
+  <h1>MiroSim 议事厅</h1>
   <div class="header-controls">
     <select id="targetSelect" title="选择项目或历史运行目录"></select>
     <select id="branchSelect" style="display:none" title="选择分支"></select>
@@ -204,11 +292,13 @@
 </header>
 <div class="notice-bar" id="noticeBar">模拟结果仅用于定性探索与方案对照，未经真实数据校准前不代表现实民意或市场预测。</div>
 <nav class="tabs" id="tabNav">
-  <button data-tab="overview" class="active">1. 总览与三层结果</button>
-  <button data-tab="timeline">2. 会议实况（公开 / 内心对照）</button>
-  <button data-tab="diffusion">3. 传播归因与心智漏斗</button>
-  <button data-tab="personas">4. 人物档案与个人轨迹</button>
-  <button data-tab="console">5. 项目控制台（离线操作）</button>
+  <button data-tab="chamber" class="active">议事厅</button>
+  <button data-tab="timeline">议事实录</button>
+  <button data-tab="overview">结果总览</button>
+  <button data-tab="report">审计报告</button>
+  <button data-tab="diffusion">传播归因</button>
+  <button data-tab="personas">人物档案</button>
+  <button data-tab="console">项目控制台</button>
 </nav>
 <main id="app"><div class="card">正在加载数据…</div></main>
 
@@ -244,13 +334,43 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const REACTION_LABELS = {scroll_past: "直接划走", look_closer: "点开多看几眼", ask_around: "去问人或问清楚", go_for_it: "当时就去办或去买"};
+const LABELS = {
+  support: "支持", conditional: "有条件支持", oppose: "反对", indifferent: "无所谓",
+  adopt: "会采纳", watch: "先观望", voice: "会提意见", workaround: "想办法变通", exit: "退出或换掉",
+  comply: "照规定办", wait: "先等等看", pass_on: "把成本转给别人", none: "什么都不做",
+  buy_now: "这几天就买", learn_more: "再了解一下", wait_deal: "等活动或降价", keep_current: "继续用现在的",
+  try_or_keep: "愿意试试或继续买", recommend: "会跟人推荐", switch_away: "换别家", badmouth: "会跟人吐槽",
+  support_action: "会出力支持",
+  scroll_past: "直接划走", look_closer: "点开多看几眼", ask_around: "去问人或问清楚", go_for_it: "当时就去办或去买",
+  speak: "主动说", if_asked: "被问再说", listen: "只听", leave: "离开",
+  statement: "陈述", agree: "附和", challenge: "反驳", question: "提问", propose_condition: "提条件",
+  propose_amendment: "提修订", pressure: "施压", pass: "未发言",
+  unaware: "不知道", exposed: "看到了", understanding: "看懂了", awareness: "知道了", aware: "知道了",
+  consideration: "在考虑", preference: "有偏好", adoption: "已采纳", rejection: "已拒绝", resistance: "抵触",
+  resistant: "抵触", advocacy: "主动传播", mindshare: "记住了", converted: "已被说服", advocate: "主动推荐",
+  stakeholder: "利益相关者", participant: "参会者", expert: "行业专家", panelist: "受访者", audience: "受众",
+  human: "项目方", moderator: "主持人", system: "系统", proposer: "方案方", chair: "主席",
+  collect_only: "仅收集意见", vote: "公开表决", consensus: "全体共识", authority_decides: "决策者拍板",
+  individual_choice: "各自选择",
+  proposal_revision: "方案版本", intervention: "中途事件", briefing: "会前简报", decision: "记录决定",
+  branch_fork: "新建分支", representatives: "推选代表", share_edge: "告诉别人", invalid_turn: "回答无效",
+  invalid: "回答无效", project: "项目", deliberation: "讨论", diffusion: "传播", panel: "摸底",
+};
+const TONES = {
+  support: "#3f8262", conditional: "#b08a3e", oppose: "#a84a38", indifferent: "#858b82",
+  go_for_it: "#3f8262", look_closer: "#b08a3e", ask_around: "#4b7f8c", scroll_past: "#858b82",
+};
+const CHOICE_TONES = ["#4b7f8c", "#9a6b47", "#6c7a45", "#7d6684"];
+const label = v => v === null || v === undefined || v === "" ? "—" : (LABELS[v] || String(v));
 const state = {
   targets: [],
   currentPath: null,
   currentBranch: null,
   detail: null,
-  activeTab: "overview",
+  activeTab: "chamber",
+  column: null,
+  report: null,
+  filterActor: "",
   selectedActor: null,
   filterRound: "",
   filterSession: "",
@@ -275,7 +395,7 @@ function esc(v) {
 function toast(msg, isError = false) {
   const el = document.getElementById("toast");
   el.textContent = msg;
-  el.style.background = isError ? "#991b1b" : "#0f172a";
+  el.style.background = isError ? "#8f3527" : "#173a30";
   el.style.display = "block";
   clearTimeout(el._t);
   el._t = setTimeout(() => { el.style.display = "none"; }, 3200);
@@ -327,7 +447,7 @@ async function loadTargets(preferPath = null) {
     return;
   }
   sel.innerHTML = state.targets.map(t =>
-    `<option value="${esc(t.rel_path)}">[${esc(t.kind)}] ${esc(t.label)}</option>`
+    `<option value="${esc(t.rel_path)}">${esc([t.rel_path === "." ? t.name : t.rel_path, t.label.replace(/ \([^()]*\)$/, "")].filter((x, i, a) => a.indexOf(x) === i).join("｜"))}（${esc(label(t.kind))}）</option>`
   ).join("");
   const next = preferPath && state.targets.some(t => t.rel_path === preferPath)
     ? preferPath
@@ -361,6 +481,9 @@ async function loadDetail(branchOverride = null) {
     bSel.style.display = "none";
   }
   state.compareResult = null;
+  state.report = null;
+  if (!detail.chamber.columns.some(c => c.key === state.column)) state.column = detail.chamber.columns[0]?.key || null;
+  if (!detail.chamber.people.some(p => p.id === state.selectedActor)) state.selectedActor = detail.chamber.people[0]?.id || null;
   if (detail.trajectories && detail.trajectories.length && !detail.trajectories.some(t => t.actor_id === state.selectedActor)) {
     state.selectedActor = detail.trajectories[0].actor_id;
   }
@@ -375,7 +498,7 @@ function renderDistBars(obj) {
   return entries.map(([k, v]) => {
     const pct = Math.round((v / total) * 100);
     return `<div class="bar-row">
-      <span style="min-width:110px">${esc(k)}</span>
+      <span style="min-width:110px" title="${esc(k)}">${esc(label(k))}</span>
       <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
       <span style="min-width:68px;text-align:right">${v} (${pct}%)</span>
     </div>`;
@@ -400,8 +523,8 @@ function renderOverview(d) {
     const cfgRes = d.config?.resolution;
     const cfgResMode = typeof cfgRes === "string" ? cfgRes : (cfgRes?.mode || "collect_only");
     const effectiveResText = (res.mode && res.mode !== cfgResMode)
-      ? `${cfgResMode}（当前决定覆写：${res.mode}）`
-      : cfgResMode;
+      ? `${label(cfgResMode)}（当前决定覆写：${label(res.mode)}）`
+      : label(cfgResMode);
     const props = d.proposals || [];
     const roster = d.roster;
     const warnings = (roster && roster.audit && roster.audit.warnings) ? roster.audit.warnings : [];
@@ -420,9 +543,10 @@ function renderOverview(d) {
         </dl>
       </div>
 
-      <div class="grid-3">
+      ${renderRoundTable(d)}
+      ${coverage.public_n || coverage.private_n || coverage.action_n ? `<div class="grid-3">
         <div class="card">
-          <h3>公开层结果 <span class="badge accent">${esc(res.mode || "")}</span></h3>
+          <h3>公开层结果 ${res.mode ? `<span class="badge accent">${esc(label(res.mode))}</span>` : ""}</h3>
           <div class="muted" style="margin-bottom:8px">冲突率：${((pub.conflict_rate || 0) * 100).toFixed(1)}% · ${decision ? `已记录决定 ${esc(decision.event_id)}` : "本版汇总"}：${esc(res.tied ? `平票（${res.tied.join("、")}），需另行决定` : res.winner ?? res.decision ?? res.consensus_value ?? (res.choice_source ? choiceLabel : res.reached === false ? "未达成共识" : "仅收集意见"))}</div>
           ${renderDistBars(pub.public_attitude)}
         </div>
@@ -439,7 +563,7 @@ function renderOverview(d) {
           ${decision && res.choice_source ? `<h4>决定 ${esc(decision.event_id)} 时的购买选择（私下意向）</h4>
             ${d.decision_choices == null ? "无可用快照" : renderDistBars(d.decision_choices)}` : ""}
         </div>
-      </div>
+      </div>` : ""}
 
       <div class="grid-2">
         <div class="card">
@@ -460,7 +584,7 @@ function renderOverview(d) {
                 <td>${esc(Array.isArray(m.reasons) && m.reasons.length ? m.reasons.join("；") : (m.invite_source || "—"))}</td>
               </tr>`).join("")}
             </tbody></table>` : ""}
-          ` : `<div class="muted">尚未生成邀请名单，可在“5. 项目控制台”按标签推荐邀请。</div>`}
+          ` : `<div class="muted">尚未生成邀请名单，可在“项目控制台”按标签推荐邀请。</div>`}
         </div>
       </div>
 
@@ -477,115 +601,323 @@ function renderOverview(d) {
     `;
   }
 
-  if (d.kind === "deliberation") {
-    return `<div class="card">
-      <h3>研讨运行总览 <span class="badge accent">${esc(d.name)}</span></h3>
-      <pre class="md-box">${esc(JSON.stringify(d.summary, null, 2))}</pre>
-    </div>`;
-  }
+  return `${renderRoundTable(d)}
+    ${d.kind === "diffusion" ? `<div class="card muted">因果事件 ${d.causal_graph_count || 0} 条，口碑转述 ${(d.edges || []).length} 条。详见“传播归因”。</div>` : ""}
+    <details class="card"><summary>运行汇总原始数据</summary><pre class="md-box">${esc(JSON.stringify(d.summary, null, 2))}</pre></details>`;
+}
 
-  if (d.kind === "diffusion") {
-    return `<div class="card">
-      <h3>传播与心智总览 <span class="badge accent">${esc(d.name)}</span></h3>
-      <div class="muted" style="margin-bottom:8px">因果事件总数：${d.causal_graph_count || 0} · 口碑边数：${(d.edges || []).length}</div>
-      <pre class="md-box">${esc(JSON.stringify(d.summary, null, 2))}</pre>
-    </div>`;
-  }
 
-  return `<div class="card">
-    <h3>群体反应总览 <span class="badge accent">${esc(d.name)}</span></h3>
-    ${d.report_md ? `<h4>效度裁剪报告（report.md）</h4><pre class="md-box">${esc(d.report_md)}</pre>` : ""}
-    <h4>运行汇总（summary.json）</h4>
-    <pre class="md-box">${esc(JSON.stringify(d.summary, null, 2))}</pre>
-  </div>`;
+function toneOf(v) {
+  if (v === null || v === undefined || v === "") return "#4c5a52";
+  if (TONES[v]) return TONES[v];
+  const seen = [...new Set(Object.values(state.detail.chamber.records)
+    .flatMap(col => Object.values(col).flat()).flatMap(r => [r.public, r.private])
+    .filter(x => x !== null && x !== undefined && !TONES[x]).map(String))].sort();
+  return CHOICE_TONES[seen.indexOf(String(v)) % CHOICE_TONES.length] || "#4c5a52";
+}
+
+const stance = v => `<span class="stance" style="--tone:${toneOf(v)}">${esc(label(v))}</span>`;
+const has = v => v !== null && v !== undefined && v !== "";
+
+function lastOf(recs, key) {
+  return (recs || []).map(r => r[key]).filter(has).at(-1);
+}
+
+function readTurn(recs) {
+  const spoke = (recs || []).some(r => r.kind === "speech" && r.speech);
+  const reaction = lastOf(recs, "reaction");
+  const pub = lastOf(recs, "public"), priv = lastOf(recs, "private");
+  const invalid = (recs || []).length > 0 && recs.every(r => r.kind === "invalid_turn");
+  const unreached = (recs || []).length > 0 && recs.every(r => r.kind === "unreached");
+  const word = invalid ? "回答无效" : unreached ? "没有接触到" : has(reaction) ? label(reaction)
+    : has(pub) ? label(pub) : has(priv) ? label(priv) : spoke ? "未表态" : "没有记录";
+  return {
+    spoke, reaction, pub, priv, invalid, unreached, word,
+    outer: has(reaction) ? reaction : pub, inner: has(reaction) ? reaction : priv,
+    turned: (recs || []).some(r => has(r.public_from) || has(r.private_from)),
+    apart: has(pub) && has(priv) && String(pub) !== String(priv),
+  };
+}
+
+const colTitle = c => `${c.stage_name} ${c.session}${c.stage === "diffusion" ? ` 第 ${c.round} 步`
+  : ["panel", "encounter"].includes(c.stage) ? "" : ` 第 ${c.round} 轮`}`;
+
+function seatPlan(n) {
+  const rows = n <= 9 ? [n] : [Math.round(n * 0.4), n - Math.round(n * 0.4)];
+  const radii = n <= 9 ? [290] : [205, 330];
+  return rows.flatMap((count, r) => Array.from({length: count}, (_, i) => {
+    const deg = count === 1 ? 90 : 170 - (160 * i) / (count - 1);
+    const rad = deg * Math.PI / 180;
+    return {x: 410 + radii[r] * Math.cos(rad) * 1.12, y: 392 - radii[r] * Math.sin(rad)};
+  }));
+}
+
+function renderHall(ch, col) {
+  const recs = ch.records[col.key] || {};
+  const together = col.setting === "together";
+  const people = together ? ch.people : ch.people.filter(p => recs[p.id]);
+  const counts = {};
+  const legendValues = {};
+  let legend = "", body = "";
+  const inner = people.map(p => readTurn(recs[p.id]));
+  inner.forEach(t => {
+    const v = has(t.inner) ? t.inner : (t.invalid ? "invalid" : null);
+    if (has(v)) { counts[v] = (counts[v] || 0) + 1; legendValues[v] = has(t.inner) ? toneOf(v) : "#4c5a52"; }
+  });
+  legend = Object.entries(counts).sort((a, b) => b[1] - a[1])
+    .map(([v, n]) => `<span><i class="swatch" style="background:${legendValues[v]}"></i>${esc(label(v))} ${n} 人</span>`).join("");
+
+  const booths = `<div class="booths">${people.map((p, i) => {
+      const t = inner[i];
+      return `<button class="booth ${p.id === state.selectedActor ? "selected" : ""}" data-seat="${esc(p.id)}">
+        <span class="face" style="background:${toneOf(t.inner)}">${esc([...p.name][0])}</span>${esc(p.name)}
+        <small>${esc(t.word)}${t.turned ? " · 改口" : ""}</small></button>`;
+    }).join("")}</div>`;
+  if (together && people.length <= 18) {
+    const plan = seatPlan(people.length);
+    const seats = people.map((p, i) => {
+      const t = inner[i], {x, y} = plan[i];
+      const said = !t.spoke ? "未发言" : has(t.pub) ? label(t.pub) : "未表态";
+      const tip = `${p.name}，当众：${said}，心里：${label(t.priv)}${t.turned ? "，这一轮改了口" : ""}`;
+      return `<g class="seat ${p.id === state.selectedActor ? "selected" : ""}" data-seat="${esc(p.id)}" role="button" tabindex="0" aria-label="${esc(tip)}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+        <title>${esc(tip)}</title>
+        <circle class="halo" r="31"></circle>
+        <circle r="25" fill="#173a30" stroke="${t.spoke ? toneOf(t.pub) : "#6f8a7f"}" stroke-width="5" ${t.spoke ? "" : `stroke-dasharray="3 5"`}></circle>
+        <circle r="19" fill="${toneOf(t.inner)}"></circle>
+        <text class="initial" y="6">${esc([...p.name][0])}</text>
+        <text y="45">${esc(p.name)}</text>
+        <text class="sub" y="61">${esc(t.invalid ? "回答无效" : said)}${t.turned ? " · 改口" : ""}</text>
+      </g>`;
+    }).join("");
+    const arcs = (people.length <= 9 ? [195] : [120, 245]).map(r => `<path class="desk" d="M ${410 - r * 1.12} 400 A ${r * 1.12} ${r} 0 0 1 ${410 + r * 1.12} 400"></path>`).join("");
+    const bottom = people.length <= 9 ? 55 : 15;
+    body = `<div class="narrow">${booths}</div><svg viewBox="0 ${bottom} 820 ${470 - bottom}" role="group" aria-label="${esc(colTitle(col))}席位图">
+      ${arcs}
+      <rect x="350" y="366" width="120" height="44" rx="2" fill="#21493d" stroke="#a07c3b"></rect>
+      <text x="410" y="394" text-anchor="middle" fill="#f3ecda" style="font:700 16px var(--serif)">主席台</text>
+      ${seats}</svg>
+      <div class="legend"><span class="wide">外圈是当众表态，虚线是没有发言；圆心是心里的态度</span>${legend}</div>`;
+  } else {
+    body = `${booths}<div class="legend">${legend}</div>`;
+  }
+  const note = {together: "同场进行，当众说的话彼此听得到", private: "私下沟通，只有对方听到", alone: "各自单独作答，彼此看不到"}[col.setting];
+  return `<section class="hall"><div class="hall-head"><b>${esc(colTitle(col))}</b><span>${esc(note)}</span></div>${body}</section>`;
+}
+
+function renderVoices(rec) {
+  const p = (v, cls = "") => has(v) ? `<p class="${cls}">${esc(v)}</p>` : "";
+  const row = (k, v) => has(v) ? `<p><span class="muted">${esc(k)}：</span>${esc(v)}</p>` : "";
+  const turn = (from, to) => has(from) ? `<p class="turned">改口：${esc(label(from))} → ${esc(label(to))}</p>` : "";
+  if (rec.kind === "invalid_turn") return `<div class="voice"><h4>回答无效</h4><p>这次回答没有计入统计。原因：${esc(rec.error || "未注明")}</p></div>`;
+  if (rec.kind === "unreached") return `<div class="voice"><h4>没有接触到</h4><p>这一步消息没有传到他这里，所以没有作答。</p></div>`;
+  const encounter = rec.kind === "encounter_response";
+  const discussion = rec.kind === "speech" || rec.kind === "observer_update";
+  const cites = (rec.citations || []).map(c => /^https?:\/\//.test(c.url || "")
+    ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}（${esc(c.date)}）</a>` : esc(c.title || "")).join("；");
+  const said = discussion ? `<div class="voice said"><h4>当众说${rec.heard_by ? `（${esc(rec.heard_by)}）` : ""}${rec.speech_act && rec.speech_act !== "pass" ? ` · ${esc(label(rec.speech_act))}` : ""}</h4>
+      ${rec.kind === "speech" && rec.speech ? p(rec.speech) : `<p class="muted">这一轮没有发言。</p>`}
+      ${rec.cut_off ? `<p class="muted">录制在这里截断，后面的内容缺失。</p>` : ""}
+      ${rec.kind === "speech" && has(rec.public) ? `<p>${stance(rec.public)}</p>` : ""}
+      ${turn(rec.public_from, rec.public)}${row("条件", rec.condition)}${row("修订意见", rec.amendment)}
+      ${cites ? `<p class="muted">出处：${cites}</p>` : ""}</div>`
+    : rec.speech ? `<div class="voice said"><h4>愿意说出口的一句话</h4>${p(rec.speech)}</div>` : "";
+  return `${encounter && rec.moment ? `<div class="voice"><h4>当时在做什么</h4>${p(rec.moment)}</div>` : ""}
+    ${said}
+    <div class="voice inner"><h4>${encounter ? "闪过的念头" : "心里想"}</h4>
+      ${p(rec.note) || `<p class="muted">没有记录。</p>`}
+      ${has(rec.private) ? `<p>${stance(rec.private)}</p>` : ""}
+      ${turn(rec.private_from, rec.private)}
+      ${rec.compliance ? `<p class="turned">当众的表态是表面服从</p>` : ""}
+      ${row("想说但没说", rec.unsent)}</div>
+    ${rec.understanding ? `<div class="voice"><h4>${encounter ? "以为自己会得到什么、付出什么" : "他看懂的内容"}</h4>${p(rec.understanding)}</div>` : ""}
+    ${has(rec.reaction) || has(rec.action) || has(rec.participation) || has(rec.stage) ? `<div class="voice"><h4>${encounter ? "他的反应" : "接下来打算"}</h4>
+      ${has(rec.reaction) ? `<p>${stance(rec.reaction)}</p>` : ""}${has(rec.action) ? `<p>${esc(label(rec.action))}</p>` : ""}
+      ${has(rec.stage) ? row("心智阶段", label(rec.stage)) : ""}${has(rec.participation) ? row("参与意愿", label(rec.participation)) : ""}</div>` : ""}`;
+}
+
+function renderFigure(ch, col) {
+  const person = ch.people.find(p => p.id === state.selectedActor);
+  if (!person) return `<aside class="card figure"><h2>请选一个席位</h2><p class="muted">点席位或下方议事记录中的一格，查看这个人当时的发言、内心和表态。</p></aside>`;
+  const recs = (ch.records[col?.key] || {})[person.id] || [];
+  const who = [has(person.age) ? `${person.age} 岁` : "", person.city, person.occupation].filter(Boolean).join(" · ") || label(person.role);
+  return `<aside class="card figure" aria-live="polite">
+    <h2>${esc(person.name)}</h2>
+    <div class="who">${esc(who)}${person.occupation && person.role === "expert" ? " · 行业专家" : ""}</div>
+    ${person.stakes ? `<p class="stakes">${esc(person.stakes)}</p>` : ""}
+    <div class="muted" style="margin-bottom:10px">${col ? esc(colTitle(col)) : "尚未开始"}${recs[0]?.version ? ` · 方案 ${esc(recs.at(-1).version)}` : ""}</div>
+    ${recs.map(renderVoices).join("") || `<div class="voice"><p class="muted">这一轮没有他的记录。</p></div>`}
+    <div class="voice"><button id="openProfile">查看完整档案</button>
+      <div class="muted" style="margin-top:8px">${person.model ? `由模型 ${esc(person.model)} 扮演 · ` : ""}${esc(recs.map(r => r.event_id).filter(Boolean).join("、") || person.id)}</div></div>
+  </aside>`;
+}
+
+function renderMinutes(ch) {
+  if (!ch.columns.length) return "";
+  return `<section class="card"><h3>议事记录</h3>
+    <div class="muted" style="margin-bottom:8px">每行一个人，每列一轮。点一格查看原话。</div>
+    <div class="minutes"><table style="min-width:${128 + ch.columns.length * 170}px"><thead><tr><th>人物</th>${ch.columns.map(c => `<th>${esc(colTitle(c))}</th>`).join("")}</tr></thead><tbody>
+    ${ch.people.map(p => `<tr><th scope="row"><b>${esc(p.name)}</b><div class="muted">${esc(p.occupation || label(p.role))}</div></th>${ch.columns.map(c => {
+      const recs = ch.records[c.key][p.id];
+      if (!recs) return `<td><div class="cell muted">—</div></td>`;
+      const t = readTurn(recs);
+      const line = lastOf(recs.filter(r => r.kind !== "observer_update"), "speech") || lastOf(recs, "note") || lastOf(recs, "error") || "";
+      const discussed = recs.some(r => r.kind === "speech" || r.kind === "observer_update");
+      const heads = t.invalid || t.unreached || !discussed ? (has(t.inner) ? stance(t.inner) : esc(t.word))
+        : `${t.spoke ? (has(t.pub) ? stance(t.pub) : "未表态") : "未发言"}${t.apart || !t.spoke ? ` <span class="muted">心里</span> ${has(t.priv) ? esc(label(t.priv)) : "—"}` : ""}`;
+      return `<td><button class="cell ${p.id === state.selectedActor && c.key === state.column ? "selected" : ""}" data-cell="${esc(c.key)}" data-person="${esc(p.id)}">
+        ${heads}${t.turned ? ` <span class="turned">改口</span>` : ""}<span class="line">${esc(line)}</span></button></td>`;
+    }).join("")}</tr>`).join("")}</tbody></table></div></section>`;
+}
+
+function renderChamber(d) {
+  const ch = d.chamber;
+  const col = ch.columns.find(c => c.key === state.column);
+  const proposal = (d.proposals || []).find(p => p.version === col?.version) || (d.proposals || []).at(-1);
+  const src = d.current_outcome?.provenance?.sources || {};
+  const srcText = src.real && !src.mock && !src.unknown ? "真实模型作答" : src.mock && !src.real ? "Mock 占位数据，不是真实回答" : src.mock ? "混有 Mock 占位数据" : "";
+  const title = d.config?.title || d.name || d.project_id;
+  const people = ch.people.length ? `<div class="hall-layout"><div>
+      ${col ? renderHall(ch, col) : `<section class="hall"><div class="hall-head"><b>尚未开始</b><span>已邀请 ${ch.people.length} 人</span></div><div class="booths">${ch.people.map(p => `<button class="booth ${p.id === state.selectedActor ? "selected" : ""}" data-seat="${esc(p.id)}"><span class="face" style="background:#4c5a52">${esc([...p.name][0])}</span>${esc(p.name)}<small>${esc(p.occupation || "")}</small></button>`).join("")}</div></section>`}
+      ${(col?.host || []).map(h => `<div class="host"><b>主持人${h.heard_by ? `（${esc(h.heard_by)}）` : ""}</b>${h.scripted ? ` <span class="muted">固定主持词</span>` : ""}<p>${esc(h.text)}</p></div>`).join("")}
+      ${renderMinutes(ch)}
+    </div>${renderFigure(ch, col)}</div>`
+    : `<div class="card">还没有人入席。请到“项目控制台”邀请人物。</div>`;
+  return `<section class="docket"><h2>${esc(title)}</h2>
+      <div class="muted">${ch.people.length} 人 · ${ch.columns.length} 轮次${srcText ? ` · ${srcText}` : ""}${col?.version ? ` · 方案 ${esc(col.version)}` : ""}</div>
+      ${proposal ? `<details><summary>查看议题原文</summary><p style="white-space:pre-line">${esc(proposal.content)}</p></details>` : ""}</section>
+    ${ch.columns.length > 1 ? `<div class="rounds" role="group" aria-label="选择轮次">${ch.columns.map(c => `<button data-column="${esc(c.key)}" class="${c.key === state.column ? "active" : ""}" aria-pressed="${c.key === state.column}">${esc(colTitle(c))}</button>`).join("")}</div>` : ""}
+    ${people}`;
+}
+
+function renderRoundTable(d) {
+  const ch = d.chamber;
+  if (!ch.columns.length) return "";
+  const tally = (col, key) => {
+    const n = {};
+    Object.values(ch.records[col.key]).forEach(recs => { const v = lastOf(recs, key); if (has(v)) n[v] = (n[v] || 0) + 1; });
+    return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([v, k]) => `${esc(label(v))} ${k} 人`).join("<br>") || "—";
+  };
+  const reactions = ch.columns.some(c => c.stage === "encounter");
+  return `<div class="card"><h3>各轮表态</h3><div class="table" style="overflow-x:auto"><table><thead><tr><th>轮次</th><th>作答</th><th>当众</th><th>心里</th><th>打算</th>${reactions ? "<th>刷到时的反应</th>" : ""}<th>无效</th></tr></thead><tbody>
+    ${ch.columns.map(c => {
+      const all = Object.values(ch.records[c.key]);
+      const bad = all.filter(r => readTurn(r).invalid).length, away = all.filter(r => readTurn(r).unreached).length;
+      return `<tr><td>${esc(colTitle(c))}</td><td>${all.length - bad - away} 人</td><td>${tally(c, "public")}</td><td>${tally(c, "private")}</td><td>${tally(c, "action")}</td>${reactions ? `<td>${tally(c, "reaction")}</td>` : ""}<td>${bad} 人</td></tr>`;
+    }).join("")}</tbody></table></div>
+    <div class="muted" style="margin-top:8px">人数只描述这次推演，不代表现实比例。</div></div>`;
 }
 
 function renderTimeline(d) {
-  const events = d.events || [];
-  if (!events.length) {
-    return `<div class="card"><div class="muted">当前目标暂无会议实况事件（${esc(d.kind)}）。</div></div>`;
-  }
-  const sessions = [...new Set(events.map(e => e.session_id).filter(Boolean))];
-  const rounds = [...new Set(events.map(e => e.round).filter(r => r !== null && r !== undefined))];
+  const ch = d.chamber;
+  const byEvent = {};
+  const synthetic = [];
+  ch.columns.forEach(c => Object.entries(ch.records[c.key]).forEach(([pid, recs]) => recs.forEach(rec => {
+    byEvent[rec.event_id] = {rec, col: c};
+    synthetic.push({event_id: rec.event_id, event_type: rec.kind, session_id: c.session, round: c.round, actor_id: pid, col: c});
+  })));
+  const events = d.events || synthetic;
+  if (!events.length) return `<div class="card muted">还没有实录。</div>`;
+  const names = Object.fromEntries(ch.people.map(p => [p.id, p.name]));
+  const uniq = key => [...new Set(events.map(e => e[key]).filter(has))];
   const filtered = events.filter(e =>
     (!state.filterSession || e.session_id === state.filterSession) &&
-    (!state.filterRound || String(e.round) === state.filterRound)
-  );
-
-  const itemsHtml = filtered.map(ev => {
-    const et = ev.event_type;
-    const pub = ev.public_payload || {};
-    const priv = ev.private_payload || {};
-    if (et !== "speech" && et !== "observer_update") {
-      return `<div class="timeline-sys">
-        <div class="timeline-meta">
-          <span class="badge accent">#${esc(ev.seq)} ${esc(et)}</span>
-          <span class="badge">场次: ${esc(ev.session_id)}</span>
-          ${ev.round ? `<span class="badge">第 ${esc(ev.round)} 轮</span>` : ""}
-          <span class="muted">${esc(ev.actor_name || ev.actor_id)}</span>
-        </div>
-        <div>${esc(pub.prompt || pub.content || pub.summary || pub.diff_note || JSON.stringify(pub))}</div>
-      </div>`;
+    (!state.filterRound || String(e.round) === state.filterRound) &&
+    (!state.filterActor || e.actor_id === state.filterActor));
+  const items = filtered.map(ev => {
+    const hit = byEvent[ev.event_id];
+    const name = names[ev.actor_id] || ev.actor_name || label(ev.actor_id);
+    if (!hit) {
+      const pub = ev.public_payload || {};
+      const text = pub.prompt || pub.share_text || pub.content || pub.summary || pub.diff_note;
+      return `<div class="timeline-sys"><div class="timeline-meta"><b>${esc(label(ev.event_type))}</b>
+        <span class="muted">${esc([ev.session_id, ev.round ? `第 ${ev.round} 轮` : "", ev.event_id].filter(Boolean).join(" · "))}</span></div>
+        ${text ? `<div style="white-space:pre-line">${esc(text)}</div>` : `<details><summary>查看原始记录</summary><pre class="md-box">${esc(JSON.stringify(pub, null, 2))}</pre></details>`}</div>`;
     }
-    const sc = priv.surface_compliance;
-    return `<div class="timeline-row">
-      <div class="timeline-pub">
-        <div class="timeline-meta">
-          <b>${esc(ev.actor_name || ev.actor_id)}</b>
-          <span class="badge">${esc(ev.actor_role || "stakeholder")}</span>
-          <span class="badge accent">${esc(pub.speech_act || et)}</span>
-          ${ev.round ? `<span class="badge">R${esc(ev.round)}</span>` : ""}
-          ${ev.proposal_version ? `<span class="badge">${esc(ev.proposal_version)}</span>` : ""}
-          ${ev.addressed_to ? `<span class="muted">→ 回应 ${esc(ev.addressed_to)}</span>` : ""}
-        </div>
-        ${et === "speech"
-          ? `<div>${esc(pub.speech || "（无公开发言正文）")}</div>
-             <div class="muted" style="margin-top:6px">公开态度：<b>${esc(pub.public_attitude ?? "—")}</b>${pub.condition ? ` · 条件：${esc(pub.condition)}` : ""}</div>
-             ${(pub.citations || []).length ? `<div class="muted" style="margin-top:6px">出处：${pub.citations.map(c => `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}（${esc(c.date)}）</a>`).join("；")}</div>` : ""}`
-          : `<div class="muted">（本轮旁听未公开发言）</div>`}
-      </div>
-      <div class="timeline-priv">
-        <div class="timeline-meta">
-          <span class="badge priv">同期内心</span>
-          <span>真实态度：<b>${esc(priv.private_attitude ?? "—")}</b></span>
-          ${sc ? `<span class="badge danger">表面服从</span>` : ""}
-          ${priv.emotion_tension !== undefined && priv.emotion_tension !== null ? `<span class="muted">情绪张力 ${Number(priv.emotion_tension).toFixed(2)}</span>` : ""}
-        </div>
-        <div>${esc(priv.private_note || "（无私下独白）")}</div>
-        ${priv.action_intent ? `<div class="muted" style="margin-top:6px">行动倾向：<b>${esc(priv.action_intent)}</b></div>` : ""}
-        ${priv.participation ? `<div class="muted" style="margin-top:6px">参与意愿：<b>${esc({speak: "主动说", if_asked: "被问再说", listen: "只听", leave: "离开"}[priv.participation] || priv.participation)}</b></div>` : ""}
-      </div>
-    </div>`;
+    return `<article class="card"><div class="timeline-meta"><b style="font:700 17px var(--serif)">${esc(name)}</b>
+      <span class="muted">${esc(`${colTitle(hit.col)} · 方案 ${hit.rec.version || "—"} · ${ev.event_id}`)}</span></div>${renderVoices(hit.rec)}</article>`;
   }).join("");
+  const select = (id, all, values, current, text) => `<select id="${id}" aria-label="${all}"><option value="">${all}</option>${values.map(v => `<option value="${esc(v)}" ${String(v) === current ? "selected" : ""}>${esc(text(v))}</option>`).join("")}</select>`;
+  return `<div class="form-inline" style="max-width:900px;margin:0 auto 14px">
+      ${select("filterSessionSel", "全部场次", uniq("session_id"), state.filterSession, v => v)}
+      ${select("filterRoundSel", "全部轮次", uniq("round"), state.filterRound, v => `第 ${v} 轮`)}
+      ${select("filterActorSel", "全部人物", ch.people.map(p => p.id), state.filterActor, v => names[v])}
+      <span class="muted" style="margin-left:auto">${filtered.length} / ${events.length} 条</span></div>
+    <div style="max-width:900px;margin:auto">${items || `<div class="card muted">没有符合条件的记录。</div>`}</div>`;
+}
 
-  return `
-    <div class="card">
-      <div class="form-inline">
-        <div>
-          <label class="muted">场次筛选</label><br/>
-          <select id="filterSessionSel">
-            <option value="">全部场次</option>
-            ${sessions.map(s => `<option value="${esc(s)}" ${state.filterSession === s ? "selected" : ""}>${esc(s)}</option>`).join("")}
-          </select>
-        </div>
-        <div>
-          <label class="muted">轮次筛选</label><br/>
-          <select id="filterRoundSel">
-            <option value="">全部轮次</option>
-            ${rounds.map(r => `<option value="${esc(r)}" ${state.filterRound === String(r) ? "selected" : ""}>第 ${esc(r)} 轮</option>`).join("")}
-          </select>
-        </div>
-        <span class="muted" style="margin-left:auto">共显示 ${filtered.length} / ${events.length} 条记录</span>
-      </div>
-    </div>
-    ${itemsHtml}
-  `;
+function inlineMd(raw) {
+  const kept = [];
+  const keep = html => `\u0000${kept.push(html) - 1}\u0000`;
+  let t = String(raw).replace(/\u0000/g, "").replace(/\\([\\`*\[\]<>|!~#_])/g, (_, c) => keep(esc(c)));
+  t = esc(t).replace(/`([^`]+)`/g, (_, c) => keep(`<code>${c}</code>`))
+    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>")
+    .replace(/&quot;([a-z_]+)&quot;: /g, (m, k) => LABELS[k] ? `${LABELS[k]}：` : m);
+  return t.replace(/\u0000(\d+)\u0000/g, (_, i) => kept[i]);
+}
+
+function renderMarkdown(md) {
+  const lines = md.split(/\r?\n/), out = [];
+  const isRow = l => /^\s*\|.*\|\s*$/.test(l || "");
+  const cells = l => l.trim().slice(1, -1).split(/(?<!\\)\|/).map(c => c.trim());
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    let m;
+    if (!l.trim()) continue;
+    if (/^```/.test(l)) {
+      const code = [];
+      while (++i < lines.length && !/^```/.test(lines[i])) code.push(lines[i]);
+      out.push(`<pre class="md-box">${esc(code.join("\n"))}</pre>`);
+    } else if ((m = l.match(/^(#{1,4})\s+(.*)/))) {
+      out.push(`<h${m[1].length}>${inlineMd(m[2])}</h${m[1].length}>`);
+    } else if (isRow(l) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] || "")) {
+      const head = cells(l), rows = [];
+      i++;
+      while (isRow(lines[i + 1])) rows.push(cells(lines[++i]));
+      out.push(`<div class="table"><table><thead><tr>${head.map(c => `<th>${inlineMd(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${LABELS[c] ? esc(LABELS[c]) : inlineMd(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+    } else if (/^\s*[-*] /.test(l)) {
+      const items = [l];
+      while (/^\s*[-*] /.test(lines[i + 1] || "")) items.push(lines[++i]);
+      out.push(`<ul>${items.map(x => `<li>${inlineMd(x.replace(/^\s*[-*] /, ""))}</li>`).join("")}</ul>`);
+    } else if (/^>/.test(l)) {
+      const quote = [l];
+      while (/^>/.test(lines[i + 1] || "")) quote.push(lines[++i]);
+      out.push(`<blockquote>${quote.map(x => inlineMd(x.replace(/^>\s?/, ""))).join("<br>")}</blockquote>`);
+    } else out.push(`<p>${inlineMd(l)}</p>`);
+  }
+  return out.join("");
+}
+
+function reportSources(d) {
+  return [...(d.kind === "project" ? [{key: "live", name: "按当前记录生成"}] : []),
+    ...(d.reports || []).map((r, i) => ({key: `saved:${i}`, name: `当时存下的：${r.name}`, markdown: r.markdown}))];
+}
+
+async function openReport(key) {
+  const d = state.detail;
+  const source = reportSources(d).find(s => s.key === key);
+  try {
+    const markdown = source.markdown
+      ?? (await apiPost("/api/project/report", {path: state.currentPath, branch: state.currentBranch})).markdown;
+    if (state.detail === d) state.report = {key, markdown};
+  } catch (e) {
+    if (state.detail === d) state.report = {key, error: e.message};
+  }
+  if (state.detail === d && state.activeTab === "report") render();
+}
+
+function renderReport(d) {
+  const sources = reportSources(d);
+  if (!sources.length) return `<div class="card muted">这次运行没有留下报告。可在“结果总览”查看汇总。</div>`;
+  if (!state.report) { openReport(sources[0].key); return `<div class="card muted">正在打开报告…</div>`; }
+  return `<div class="report-bar form-inline"><select id="reportSel" aria-label="选择报告">${sources.map(s => `<option value="${s.key}" ${s.key === state.report.key ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+      ${state.report.error ? "" : `<button id="downloadReport">下载 Markdown</button>`}<span class="muted">含内心记录的汇总，仅供内部使用</span></div>
+    <article class="card paper">${state.report.error ? `报告打不开：${esc(state.report.error)}` : renderMarkdown(state.report.markdown)}</article>`;
 }
 
 function renderDiffusion(d) {
   const diffSrc = d.kind === "diffusion" ? d : (d.kind === "project" ? d.diffusion : null);
   if (!diffSrc) {
-    return `<div class="card"><div class="muted">当前打开的是 ${esc(d.kind)} 类型。请在左上角切换到 diffusion 运行目录或包含传播场次的项目查看心智漏斗与口碑传播归因。</div></div>`;
+    return `<div class="card"><div class="muted">这次没有口碑传播环节。请在右上角切换到传播实验，或包含传播场次的项目。</div></div>`;
   }
   const stageBlocks = Object.entries(diffSrc.stage_counts || {}).map(([k, counts]) => `
     <div class="card">
@@ -611,7 +943,7 @@ function renderDiffusion(d) {
           <td>${esc(r.name)}</td>
           <td>${esc(r.variant_id)} / S${esc(r.step)}</td>
           <td><span class="badge">${esc(r.model_member || "—")}</span></td>
-          <td>${esc(r.stance || "—")} / ${esc(r.behavior || "—")}</td>
+          <td>${esc(label(r.stance))} / ${esc(label(r.behavior))}</td>
           <td><div class="muted">${esc(r.inner_reaction || "")}</div><div>${esc(r.quote || "")}</div></td>
         </tr>`).join("")}
       </tbody></table>
@@ -637,7 +969,7 @@ function renderPersonas(d) {
         <div class="muted" style="margin-bottom:8px">参与人物（${trajs.length} 人）</div>
         ${trajs.map(t => `<div class="persona-item ${t.actor_id === active.actor_id ? "active" : ""}" data-actor="${esc(t.actor_id)}">
           <div><b>${esc(t.name)}</b> <span class="muted">${esc(t.actor_id)}</span></div>
-          <div class="muted">${esc(t.role || "")}${t.model_member ? " · " + esc(t.model_member) : ""} · ${t.steps.length} 条记录</div>
+          <div class="muted">${esc(label(t.role))}${t.model_member ? " · " + esc(t.model_member) : ""} · ${t.steps.length} 条记录</div>
         </div>`).join("")}
       </div>
     </div>
@@ -645,7 +977,7 @@ function renderPersonas(d) {
       <div class="card">
         <h3>${esc(active.name)} <span class="badge accent">${esc(active.actor_id)}</span> ${active.model_member ? `<span class="badge">${esc(active.model_member)}</span>` : ""}</h3>
         <dl class="kv-list">
-          <dt>角色</dt><dd>${esc(active.role || "—")}</dd>
+          <dt>角色</dt><dd>${esc(label(active.role))}</dd>
           <dt>职业与地域</dt><dd>${esc(prof.occupation_title || "—")} · ${esc([prof.province, prof.city, prof.region, prof.city_tier].filter(Boolean).join(" ") || "—")}</dd>
           <dt>MBTI / 收入</dt><dd>${esc(prof.mbti_type || "—")} · ${esc(prof.income_band || "—")}</dd>
           ${prof.stakes ? `<dt>利害关系</dt><dd>${esc(prof.stakes)}</dd>` : ""}
@@ -658,11 +990,11 @@ function renderPersonas(d) {
           ${active.steps.map(s => `<tr ${s.event_id ? `id="step-${esc(s.event_id)}"` : ""}>
             <td>${esc(s.round ?? "—")}${s.event_id ? `<div class="muted">${esc(s.session_id)} · ${esc(s.event_id)}</div>` : ""}</td>
             <td>${esc(s.proposal_version || s.variant_id || "—")}</td>
-            <td><b>${esc(s.public_attitude ?? "—")}</b><div>${esc(s.speech || "")}</div></td>
-            <td><b>${esc(s.private_attitude ?? s.to_stage ?? "—")}</b> ${s.surface_compliance ? `<span class="badge danger">表面服从</span>` : ""}<div>${esc(s.private_note || (s.from_stage ? `${s.from_stage} → ${s.to_stage}` : ""))}</div>
+            <td><b>${esc(label(s.public_attitude))}</b><div>${esc(s.speech || "")}</div></td>
+            <td><b>${esc(label(s.private_attitude ?? s.to_stage))}</b> ${s.surface_compliance ? `<span class="badge danger">表面服从</span>` : ""}<div>${esc(s.private_note || (s.from_stage ? `${label(s.from_stage)} → ${label(s.to_stage)}` : ""))}</div>
               ${s.understanding ? `<div class="muted">以为自己会得到什么、付出什么：${esc(s.understanding)}</div>` : ""}
               ${s.recalled_event_ids?.length ? `<div class="muted">场前回忆：${s.recalled_event_ids.map(id => `<a href="#step-${esc(id)}">${esc(id)}</a>`).join("、")}</div>` : ""}</td>
-            <td>${esc(s.action_intent || REACTION_LABELS[s.reaction] || "—")}</td>
+            <td>${esc(label(s.action_intent || s.reaction))}</td>
           </tr>`).join("")}
         </tbody></table>
       </div>
@@ -674,13 +1006,13 @@ function renderConsole(d) {
   if (d.kind !== "project") {
     return `<div class="card">
       <h3>项目控制台（离线操作，0 模型调用）</h3>
-      <div class="muted">当前打开的是历史只读运行目录（${esc(d.kind)}）。请先点击右上角 <b>+ 新建项目</b>，或切换到某个项目工作区再执行邀请、修订、干预、分叉与决定操作。</div>
+      <div class="muted">当前打开的是历史只读记录（${esc(label(d.kind))}）。请先点击右上角 <b>+ 新建项目</b>，或切换到某个项目工作区再执行邀请、修订、干预、分叉与决定操作。</div>
     </div>`;
   }
   const branch = d.active_branch || "main";
   return `
     ${d.config?.suggested_stages ? `<p>建议流程（可跳过或重复）：${esc(d.config.suggested_stages.join(" → "))}</p>` : ""}
-    <p><button id="exportReport">导出当前分支审计报告（Markdown）</button> 含私下汇总，仅供内部使用</p>
+    <p><button id="exportReport">查看当前分支审计报告</button> 可在页面里下载 Markdown</p>
     <div class="grid-2">
       <div class="card">
         <h3>1. 按标签推荐邀请名单</h3>
@@ -775,7 +1107,9 @@ function render() {
     app.innerHTML = `<div class="card">暂无可展示的项目或运行目录。点击右上角 <b>+ 新建项目</b> 创建首个项目工作区。</div>`;
     return;
   }
-  if (state.activeTab === "overview") app.innerHTML = renderOverview(d);
+  if (state.activeTab === "chamber") app.innerHTML = renderChamber(d);
+  else if (state.activeTab === "report") app.innerHTML = renderReport(d);
+  else if (state.activeTab === "overview") app.innerHTML = renderOverview(d);
   else if (state.activeTab === "timeline") app.innerHTML = renderTimeline(d);
   else if (state.activeTab === "diffusion") app.innerHTML = renderDiffusion(d);
   else if (state.activeTab === "personas") app.innerHTML = renderPersonas(d);
@@ -784,18 +1118,52 @@ function render() {
 }
 
 function bindViewEvents() {
-  const exportBtn = document.getElementById("exportReport");
-  if (exportBtn) exportBtn.onclick = async () => {
-    try {
-      const branch = state.currentBranch;
-      const {markdown} = await apiPost("/api/project/report", {path: state.currentPath, branch});
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(new Blob([markdown], {type: "text/markdown;charset=utf-8"}));
-      link.download = `audit-${branch}.md`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    } catch (e) { toast(e.message, true); }
+  const go = tab => {
+    state.activeTab = tab;
+    document.querySelectorAll("#tabNav button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+    render();
   };
+  const redraw = selector => {
+    const box = document.querySelector(".minutes"), left = box?.scrollLeft || 0, y = window.scrollY;
+    render();
+    const next = document.querySelector(".minutes");
+    if (next) next.scrollLeft = left;
+    window.scrollTo(0, y);
+    document.querySelector(selector)?.focus({preventScroll: true});
+    if (state.selectedActor && window.matchMedia("(max-width: 1050px)").matches && !selector.startsWith("[data-column"))
+      document.querySelector(".figure")?.scrollIntoView({block: "start"});
+  };
+  document.querySelectorAll("[data-seat]").forEach(el => {
+    const pick = () => { state.selectedActor = el.dataset.seat; redraw(`[data-seat="${CSS.escape(el.dataset.seat)}"]`); };
+    el.onclick = pick;
+    if (el.tagName !== "BUTTON") el.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+  });
+  document.querySelectorAll("[data-column]").forEach(el => {
+    el.onclick = () => { state.column = el.dataset.column; redraw(`[data-column="${CSS.escape(el.dataset.column)}"]`); };
+  });
+  document.querySelectorAll("[data-cell]").forEach(el => {
+    el.onclick = () => {
+      state.column = el.dataset.cell;
+      state.selectedActor = el.dataset.person;
+      redraw(".cell.selected");
+    };
+  });
+  const profileBtn = document.getElementById("openProfile");
+  if (profileBtn) profileBtn.onclick = () => go("personas");
+  const openReportBtn = document.getElementById("exportReport");
+  if (openReportBtn) openReportBtn.onclick = () => go("report");
+  const reportSel = document.getElementById("reportSel");
+  if (reportSel) reportSel.onchange = () => openReport(reportSel.value);
+  const downloadBtn = document.getElementById("downloadReport");
+  if (downloadBtn) downloadBtn.onclick = () => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([state.report.markdown], {type: "text/markdown;charset=utf-8"}));
+    link.download = `audit-${state.currentBranch || "report"}.md`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
+  const fa = document.getElementById("filterActorSel");
+  if (fa) fa.onchange = () => { state.filterActor = fa.value; render(); };
   const fs = document.getElementById("filterSessionSel");
   if (fs) fs.onchange = () => { state.filterSession = fs.value; render(); };
   const fr = document.getElementById("filterRoundSel");
@@ -959,6 +1327,9 @@ document.getElementById("targetSelect").onchange = async (e) => {
   state.currentBranch = null;
   state.filterRound = "";
   state.filterSession = "";
+  state.filterActor = "";
+  state.column = null;
+  state.selectedActor = null;
   state.estimateResult = null;
   await loadDetail();
 };
