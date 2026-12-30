@@ -13,6 +13,8 @@ from typing import Any
 import pytest
 
 from mirosim.project.workspace import ProjectWorkspace
+from mirosim.web.chamber import build_chamber
+from mirosim.web.loader import discover_targets, load_target_detail
 from mirosim.web.server import create_server
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -458,3 +460,87 @@ def test_web_project_offline_operations_and_security(web_env):
     # 非回环监听必须拒绝
     with pytest.raises(ValueError, match="回环"):
         create_server(tmp_path, host="0.0.0.0", port=0)
+
+
+def test_nested_targets_are_listed_without_session_internals(tmp_path: Path):
+    nested = tmp_path / "16-ad" / "with-fine-print"
+    ProjectWorkspace.init(nested, project_id="p", title="广告", initial_proposal="39 元")
+    inner = nested / "sessions" / "e1"
+    inner.mkdir(parents=True, exist_ok=True)
+    (inner / "summary.json").write_text("{}", encoding="utf-8")
+    outside = tmp_path.parent / f"{tmp_path.name}_outside"
+    ProjectWorkspace.init(outside, project_id="o", title="外部", initial_proposal="x")
+    (tmp_path / "16-ad" / "link").symlink_to(outside)
+
+    found = discover_targets(tmp_path)
+    assert [t["rel_path"] for t in found] == ["16-ad/with-fine-print"]
+    assert found[0]["label"] == "广告 (16-ad/with-fine-print)"
+    assert [t["rel_path"] for t in discover_targets(nested)] == ["."]
+
+
+def test_chamber_records_from_archived_trials():
+    encounter = load_target_detail(ROOT / "trials/16-ad-encounter-daily-facts/with-fine-print", "project")
+    ch = encounter["chamber"]
+    assert len(ch["people"]) == 15 and len(ch["columns"]) == 1
+    assert ch["columns"][0]["setting"] == "alone"
+    recs = [r for rs in ch["records"][ch["columns"][0]["key"]].values() for r in rs]
+    assert all(r["moment"] and r["note"] and r["understanding"] for r in recs)
+    assert sum(r["reaction"] == "look_closer" for r in recs) == 4
+    assert encounter["reports"][0]["name"] == "审计报告.md"
+
+    meeting = load_target_detail(ROOT / "trials/13-expert-discussion-no-fine-print", "project")["chamber"]
+    assert [c["round"] for c in meeting["columns"]] == [1, 2]
+    assert all(c["setting"] == "together" and c["host"] for c in meeting["columns"])
+    ids = {p["name"]: p["id"] for p in meeting["people"]}
+    second = meeting["records"][meeting["columns"][1]["key"]]
+    assert second[ids["梁启帆"]][0]["public_from"] == "conditional"
+    assert second[ids["林幼薇"]][0]["private_from"] == "oppose"
+
+    panel = load_target_detail(ROOT / "trials/14-ad-panel-fine-print/with-fine-print", "project")["chamber"]
+    invalid = [r for rs in panel["records"][panel["columns"][0]["key"]].values() for r in rs if r["error"]]
+    assert len(invalid) == 1 and invalid[0]["private"] is None
+
+
+def test_chamber_keeps_parallel_versions_apart():
+    detail = load_target_detail(ROOT / "trials/04-diffusion", "diffusion")
+    ch = detail["chamber"]
+    assert [(c["version"], c["round"]) for c in ch["columns"]] == [("A", 0), ("A", 2), ("B", 0), ("B", 2)]
+    first_b = ch["records"][ch["columns"][2]["key"]]
+    assert not any("private_from" in r for rs in first_b.values() for r in rs)
+    assert any(r["kind"] == "unreached" for rs in first_b.values() for r in rs)
+
+
+def test_silent_drafts_are_not_public_remarks():
+    detail = load_target_detail(ROOT / "trials/05-deliberation", "deliberation")
+    recs = [r for col in detail["chamber"]["records"].values() for rs in col.values() for r in rs]
+    silent = [r for r in recs if r["kind"] == "observer_update"]
+    assert any(r["unsent_condition"] for r in silent)
+    assert not any(r["condition"] or r["speech"] for r in silent)
+    assert any(r["condition"] for r in recs if r["kind"] == "speech")
+
+
+def test_chamber_separates_versions_groups_and_private_talk():
+    def said(sid, stage, pid, attitude, version="v0", visibility="public"):
+        return {"event_id": f"{sid}{pid}{version}", "event_type": "speech", "session_id": sid, "stage_type": stage,
+                "round": 1, "actor_id": pid, "proposal_version": version, "visibility": visibility,
+                "public_payload": {"speech": "话", "public_attitude": attitude}, "private_payload": {}}
+
+    ch = build_chamber({"events": [
+        {"event_id": "m", "event_type": "moderator", "session_id": "d", "stage_type": "discussion", "round": 1,
+         "proposal_version": "v0", "visibility": "public", "public_payload": {"prompt": "请各位发言"}},
+        said("d", "discussion", "a", "support"), said("d", "discussion", "b", "oppose", "v1"),
+        said("g__1", "breakout", "a", "support", "v1", "group:1"),
+        said("g__2", "breakout", "b", "oppose", "v1", "group:2"),
+        said("c", "caucus", "a", "oppose", "v1", "private:a,b"),
+        said("e", "discussion", "a", "support", "v1"),
+    ]})
+    cols = {(c["session"], c["version"]): c for c in ch["columns"]}
+    assert cols[("d", "v0")]["split"] and cols[("d", "v1")]["split"] and not cols[("e", "v1")]["split"]
+    assert [[h["text"] for h in cols[k]["host"]] for k in (("d", "v0"), ("d", "v1"), ("e", "v1"))] == [
+        ["请各位发言"], ["请各位发言"], []]
+    seated = {k: set(ch["records"][c["key"]]) for k, c in cols.items()}
+    assert seated[("d", "v0")] == {"a"} and seated[("d", "v1")] == {"b"}
+    assert seated[("g__1", "v1")] == {"a"} and seated[("g__2", "v1")] == {"b"}
+    recs = [r for col in ch["records"].values() for rs in col.values() for r in rs]
+    assert [r["event_id"] for r in recs if r["confidential"]] == ["cav1"]
+    assert not any("public_from" in r for r in recs)
