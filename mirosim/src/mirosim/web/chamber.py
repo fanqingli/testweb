@@ -162,8 +162,10 @@ def build_chamber(detail: dict[str, Any], responses: list[tuple[dict[str, Any], 
     for col in cols:
         turns.setdefault((col["session"], col["stage"], col["round"]), []).append(col)
     for same in turns.values():
+        heard: list[dict[str, Any]] = []
         for col in same:
             col["split"] = len(same) > 1
+            heard = col["host"] = heard + col["host"]
     if not records:
         for m in (detail.get("roster") or {}).get("members") or []:
             people.setdefault(m["persona_id"], {

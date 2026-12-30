@@ -526,6 +526,8 @@ def test_chamber_separates_versions_groups_and_private_talk():
                 "public_payload": {"speech": "话", "public_attitude": attitude}, "private_payload": {}}
 
     ch = build_chamber({"events": [
+        {"event_id": "m", "event_type": "moderator", "session_id": "d", "stage_type": "discussion", "round": 1,
+         "proposal_version": "v0", "visibility": "public", "public_payload": {"prompt": "请各位发言"}},
         said("d", "discussion", "a", "support"), said("d", "discussion", "b", "oppose", "v1"),
         said("g__1", "breakout", "a", "support", "v1", "group:1"),
         said("g__2", "breakout", "b", "oppose", "v1", "group:2"),
@@ -534,6 +536,8 @@ def test_chamber_separates_versions_groups_and_private_talk():
     ]})
     cols = {(c["session"], c["version"]): c for c in ch["columns"]}
     assert cols[("d", "v0")]["split"] and cols[("d", "v1")]["split"] and not cols[("e", "v1")]["split"]
+    assert [[h["text"] for h in cols[k]["host"]] for k in (("d", "v0"), ("d", "v1"), ("e", "v1"))] == [
+        ["请各位发言"], ["请各位发言"], []]
     seated = {k: set(ch["records"][c["key"]]) for k, c in cols.items()}
     assert seated[("d", "v0")] == {"a"} and seated[("d", "v1")] == {"b"}
     assert seated[("g__1", "v1")] == {"a"} and seated[("g__2", "v1")] == {"b"}
