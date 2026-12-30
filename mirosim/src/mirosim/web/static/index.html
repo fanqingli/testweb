@@ -908,6 +908,7 @@ async function openReport(key) {
 function renderReport(d) {
   const sources = reportSources(d);
   if (!sources.length) return `<div class="card muted">这次运行没有留下报告。可在“结果总览”查看汇总。</div>`;
+  if (!state.report && has(sources[0].markdown)) state.report = sources[0];
   if (!state.report) { openReport(sources[0].key); return `<div class="card muted">正在打开报告…</div>`; }
   return `<div class="report-bar form-inline"><select id="reportSel" aria-label="选择报告">${sources.map(s => `<option value="${s.key}" ${s.key === state.report.key ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
       ${state.report.error ? "" : `<button id="downloadReport">下载 Markdown</button>`}<span class="muted">含内心记录的汇总，仅供内部使用</span></div>
