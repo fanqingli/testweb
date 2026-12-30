@@ -13,6 +13,7 @@ from typing import Any
 import pytest
 
 from mirosim.project.workspace import ProjectWorkspace
+from mirosim.web.chamber import build_chamber
 from mirosim.web.loader import discover_targets, load_target_detail
 from mirosim.web.server import create_server
 
@@ -507,3 +508,35 @@ def test_chamber_keeps_parallel_versions_apart():
     first_b = ch["records"][ch["columns"][2]["key"]]
     assert not any("private_from" in r for rs in first_b.values() for r in rs)
     assert any(r["kind"] == "unreached" for rs in first_b.values() for r in rs)
+
+
+def test_silent_drafts_are_not_public_remarks():
+    detail = load_target_detail(ROOT / "trials/05-deliberation", "deliberation")
+    recs = [r for col in detail["chamber"]["records"].values() for rs in col.values() for r in rs]
+    silent = [r for r in recs if r["kind"] == "observer_update"]
+    assert any(r["unsent_condition"] for r in silent)
+    assert not any(r["condition"] or r["speech"] for r in silent)
+    assert any(r["condition"] for r in recs if r["kind"] == "speech")
+
+
+def test_chamber_separates_versions_groups_and_private_talk():
+    def said(sid, stage, pid, attitude, version="v0", visibility="public"):
+        return {"event_id": f"{sid}{pid}{version}", "event_type": "speech", "session_id": sid, "stage_type": stage,
+                "round": 1, "actor_id": pid, "proposal_version": version, "visibility": visibility,
+                "public_payload": {"speech": "话", "public_attitude": attitude}, "private_payload": {}}
+
+    ch = build_chamber({"events": [
+        said("d", "discussion", "a", "support"), said("d", "discussion", "b", "oppose", "v1"),
+        said("g__1", "breakout", "a", "support", "v1", "group:1"),
+        said("g__2", "breakout", "b", "oppose", "v1", "group:2"),
+        said("c", "caucus", "a", "oppose", "v1", "private:a,b"),
+        said("e", "discussion", "a", "support", "v1"),
+    ]})
+    cols = {(c["session"], c["version"]): c for c in ch["columns"]}
+    assert cols[("d", "v0")]["split"] and cols[("d", "v1")]["split"] and not cols[("e", "v1")]["split"]
+    seated = {k: set(ch["records"][c["key"]]) for k, c in cols.items()}
+    assert seated[("d", "v0")] == {"a"} and seated[("d", "v1")] == {"b"}
+    assert seated[("g__1", "v1")] == {"a"} and seated[("g__2", "v1")] == {"b"}
+    recs = [r for col in ch["records"].values() for rs in col.values() for r in rs]
+    assert [r["event_id"] for r in recs if r["confidential"]] == ["cav1"]
+    assert not any("public_from" in r for r in recs)
