@@ -640,7 +640,7 @@ function readTurn(recs) {
 }
 
 const colTitle = c => `${c.stage_name} ${c.session}${c.stage === "diffusion" ? ` 第 ${c.round} 步`
-  : ["panel", "encounter"].includes(c.stage) ? "" : ` 第 ${c.round} 轮`}`;
+  : ["panel", "encounter"].includes(c.stage) ? "" : ` 第 ${c.round} 轮`}${c.split ? `（方案 ${c.version}）` : ""}`;
 
 function seatPlan(n) {
   const rows = n <= 9 ? [n] : [Math.round(n * 0.4), n - Math.round(n * 0.4)];
@@ -783,7 +783,7 @@ function renderChamber(d) {
     </div>${renderFigure(ch, col)}</div>`
     : `<div class="card">还没有人入席。请到“项目控制台”邀请人物。</div>`;
   return `<section class="docket"><h2>${esc(title)}</h2>
-      <div class="muted">${ch.people.length} 人 · ${ch.columns.length} 轮次${srcText ? ` · ${srcText}` : ""}${col?.version ? ` · 方案 ${esc(col.version)}` : ""}</div>
+      <div class="muted">${ch.people.length} 人 · ${new Set(ch.columns.map(c => `${c.session}|${c.stage}|${c.round}`)).size} 轮次${srcText ? ` · ${srcText}` : ""}${col?.version ? ` · 方案 ${esc(col.version)}` : ""}</div>
       ${proposal ? `<details><summary>查看议题原文</summary><p style="white-space:pre-line">${esc(proposal.content)}</p></details>` : ""}</section>
     ${ch.columns.length > 1 ? `<div class="rounds" role="group" aria-label="选择轮次">${ch.columns.map(c => `<button data-column="${esc(c.key)}" class="${c.key === state.column ? "active" : ""}" aria-pressed="${c.key === state.column}">${esc(colTitle(c))}</button>`).join("")}</div>` : ""}
     ${people}`;

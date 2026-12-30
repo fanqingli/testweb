@@ -127,9 +127,11 @@ def build_chamber(detail: dict[str, Any], responses: list[tuple[dict[str, Any], 
             continue
         stage, rnd = str(ev.get("stage_type") or ""), ev.get("round") or 1
         sid = str(ev.get("session_id") or "")
-        key = f"{sid}|{stage}|{rnd}"
+        # 一轮中途采纳修订后，前后的人看的是不同方案，分列统计
+        version = ev.get("proposal_version")
+        key = f"{sid}|{stage}|{rnd}|{version}"
         col = column(key, session=sid, stage=stage, stage_name=_STAGE_NAMES.get(stage, stage), round=rnd,
-                     line="main", setting=_SETTINGS.get(stage, "alone"), version=ev.get("proposal_version"))
+                     line="main", setting=_SETTINGS.get(stage, "alone"), version=version)
         if kind == "moderator":
             text = (ev.get("public_payload") or {}).get("prompt")
             if text:
@@ -156,6 +158,12 @@ def build_chamber(detail: dict[str, Any], responses: list[tuple[dict[str, Any], 
     if responses:
         cols.sort(key=lambda c: (c["line"], c["round"]))
     _mark_shifts(cols, records)
+    turns: dict[tuple[Any, ...], list[dict[str, Any]]] = {}
+    for col in cols:
+        turns.setdefault((col["session"], col["stage"], col["round"]), []).append(col)
+    for same in turns.values():
+        for col in same:
+            col["split"] = len(same) > 1
     if not records:
         for m in (detail.get("roster") or {}).get("members") or []:
             people.setdefault(m["persona_id"], {
