@@ -671,7 +671,7 @@ function renderHall(ch, col) {
       const t = inner[i];
       return `<button class="booth ${p.id === state.selectedActor ? "selected" : ""}" data-seat="${esc(p.id)}">
         <span class="face" style="background:${toneOf(t.inner)}">${esc([...p.name][0])}</span>${esc(p.name)}
-        <small>${esc(t.word)}${t.turned ? " · 改口" : ""}</small></button>`;
+        <small>${esc(together && !t.spoke && !t.invalid ? "未发言" : t.word)}${t.turned ? " · 改口" : ""}</small></button>`;
     }).join("")}</div>`;
   if (together && people.length <= 18) {
     const plan = seatPlan(people.length);
@@ -696,9 +696,9 @@ function renderHall(ch, col) {
       <rect x="350" y="366" width="120" height="44" rx="2" fill="#21493d" stroke="#a07c3b"></rect>
       <text x="410" y="394" text-anchor="middle" fill="#f3ecda" style="font:700 16px var(--serif)">主席台</text>
       ${seats}</svg>
-      <div class="legend"><span class="wide">外圈是当众表态，虚线是没有发言；圆心是心里的态度</span>${legend}</div>`;
+      <div class="legend"><span class="narrow">圆点是心里的态度，文字是当众表态</span><span class="wide">外圈是当众表态，虚线是没有发言；圆心是心里的态度</span>${legend}</div>`;
   } else {
-    body = `${booths}<div class="legend">${legend}</div>`;
+    body = `${booths}<div class="legend">${together ? "<span>圆点是心里的态度，文字是当众表态</span>" : ""}${legend}</div>`;
   }
   const note = {together: "同场进行，当众说的话彼此听得到", private: "私下沟通，只有对方听到", alone: "各自单独作答，彼此看不到"}[col.setting];
   return `<section class="hall"><div class="hall-head"><b>${esc(colTitle(col))}</b><span>${esc(note)}</span></div>${body}</section>`;
