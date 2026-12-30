@@ -655,7 +655,7 @@ function seatPlan(n) {
 function renderHall(ch, col) {
   const recs = ch.records[col.key] || {};
   const together = col.setting === "together";
-  const people = together ? ch.people : ch.people.filter(p => recs[p.id]);
+  const people = ch.people.filter(p => recs[p.id]);
   const counts = {};
   const legendValues = {};
   let legend = "", body = "";
