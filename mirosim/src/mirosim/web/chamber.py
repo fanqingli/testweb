@@ -29,6 +29,7 @@ def _event_record(ev: dict[str, Any]) -> dict[str, Any]:
         "speech": pub.get("speech") or priv.get("quote"),
         "speech_act": pub.get("speech_act") if kind == "speech" else None,
         "heard_by": _heard_by(str(ev.get("visibility") or "")),
+        "confidential": str(ev.get("visibility") or "").startswith("private:"),
         "addressed_to": ev.get("addressed_to"),
         "public": pub.get("public_attitude"),
         "condition": pub.get("condition"),
@@ -96,7 +97,7 @@ def _mark_shifts(columns: list[dict[str, Any]], records: dict[str, dict[str, lis
                     value = rec.get(layer)
                     if value is None:
                         continue
-                    key = (col["line"], pid, layer)
+                    key = (col["line"], pid, "confidential" if layer == "public" and rec.get("confidential") else layer)
                     if key in last and last[key] != value:
                         rec[f"{layer}_from"] = last[key]
                     last[key] = value

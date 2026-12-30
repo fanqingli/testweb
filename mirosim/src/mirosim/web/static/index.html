@@ -714,7 +714,7 @@ function renderVoices(rec) {
   const discussion = rec.kind === "speech" || rec.kind === "observer_update";
   const cites = (rec.citations || []).map(c => /^https?:\/\//.test(c.url || "")
     ? `<a href="${esc(c.url)}" target="_blank" rel="noopener">${esc(c.title)}（${esc(c.date)}）</a>` : esc(c.title || "")).join("；");
-  const said = discussion ? `<div class="voice said"><h4>当众说${rec.heard_by ? `（${esc(rec.heard_by)}）` : ""}${rec.speech_act && rec.speech_act !== "pass" ? ` · ${esc(label(rec.speech_act))}` : ""}</h4>
+  const said = discussion ? `<div class="voice said"><h4>${rec.confidential ? "私下说" : "当众说"}${rec.heard_by ? `（${esc(rec.heard_by)}）` : ""}${rec.speech_act && rec.speech_act !== "pass" ? ` · ${esc(label(rec.speech_act))}` : ""}</h4>
       ${rec.kind === "speech" && rec.speech ? p(rec.speech) : `<p class="muted">这一轮没有发言。</p>`}
       ${rec.cut_off ? `<p class="muted">录制在这里截断，后面的内容缺失。</p>` : ""}
       ${rec.kind === "speech" && has(rec.public) ? `<p>${stance(rec.public)}</p>` : ""}
@@ -802,7 +802,7 @@ function renderRoundTable(d) {
     ${ch.columns.map(c => {
       const all = Object.values(ch.records[c.key]);
       const bad = all.filter(r => readTurn(r).invalid).length, away = all.filter(r => readTurn(r).unreached).length;
-      return `<tr><td>${esc(colTitle(c))}</td><td>${all.length - bad - away} 人</td><td>${tally(c, "public")}</td><td>${tally(c, "private")}</td><td>${tally(c, "action")}</td>${reactions ? `<td>${tally(c, "reaction")}</td>` : ""}<td>${bad} 人</td></tr>`;
+      return `<tr><td>${esc(colTitle(c))}</td><td>${all.length - bad - away} 人</td><td>${c.setting === "private" ? "—" : tally(c, "public")}</td><td>${tally(c, "private")}</td><td>${tally(c, "action")}</td>${reactions ? `<td>${tally(c, "reaction")}</td>` : ""}<td>${bad} 人</td></tr>`;
     }).join("")}</tbody></table></div>
     <div class="muted" style="margin-top:8px">人数只描述这次推演，不代表现实比例。</div></div>`;
 }
