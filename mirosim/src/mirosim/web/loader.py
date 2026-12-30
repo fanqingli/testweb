@@ -393,7 +393,7 @@ def _load_deliberation_detail(
                 "speech_act": "statement" if spoke else "pass",
                 "speech": payload.get("speech") if spoke else "",
                 "public_attitude": payload.get("public_stance") if spoke else None,
-                "condition": payload.get("condition"),
+                "condition": payload.get("condition") if spoke else None,
             },
             "private_payload": {
                 "private_attitude": payload.get("private_stance"),
@@ -401,6 +401,7 @@ def _load_deliberation_detail(
                 "surface_compliance": bool(row.get("surface_compliance")),
                 "want_to_speak": payload.get("want_to_speak"),
                 "unsent_draft": payload.get("speech") if not spoke else None,
+                "unsent_condition": payload.get("condition") if not spoke else None,
             },
         }
         events.append(ev)

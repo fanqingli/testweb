@@ -728,7 +728,7 @@ function renderVoices(rec) {
       ${has(rec.private) ? `<p>${stance(rec.private)}</p>` : ""}
       ${turn(rec.private_from, rec.private)}
       ${rec.compliance ? `<p class="turned">当众的表态是表面服从</p>` : ""}
-      ${row("想说但没说", rec.unsent)}</div>
+      ${row("想说但没说", rec.unsent)}${row("没说出口的条件", rec.unsent_condition)}</div>
     ${rec.understanding ? `<div class="voice"><h4>${encounter ? "以为自己会得到什么、付出什么" : "他看懂的内容"}</h4>${p(rec.understanding)}</div>` : ""}
     ${has(rec.reaction) || has(rec.action) || has(rec.participation) || has(rec.stage) ? `<div class="voice"><h4>${encounter ? "他的反应" : "接下来打算"}</h4>
       ${has(rec.reaction) ? `<p>${stance(rec.reaction)}</p>` : ""}${has(rec.action) ? `<p>${esc(label(rec.action))}</p>` : ""}
